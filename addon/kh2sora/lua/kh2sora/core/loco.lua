@@ -1619,8 +1619,12 @@ local function pre(s, input, fresh, floor)
 	if s.mode == "adodge" and s.gfr < P("airDodgeFree") then
 		atk_free = false -- A160: range 1 from GFR 4 (DATA slot 810)
 	end
+	-- A confirmed basic link can spend its follow-up on a normal jump.
+	local jumpLink = input.jump_pressed and s.mode == "attack" and s.connected and s.cmd_lock <= 0
+		and not swung and formP == 0 and input.combo_ctx and input.aircombo and input.limits and input.limits.friends
+		and (s.atk == "a300" or s.atk == "a301" or s.atk == "a302") and MI(s.atk, s.gfr).allow_combo
 	if input.jump_pressed and not jumped and s.mode ~= "jump" and s.mode ~= "fall" and s.mode ~= "airrecover" and s.mode ~= "adodge" and not Glide.MODES[s.mode] and hurt_free
-		and not ATK[s.mode] and (s.mode ~= "roll" or s.gfr >= P("rollFreeFrom")) then
+		and (jumpLink or not ATK[s.mode]) and (s.mode ~= "roll" or s.gfr >= P("rollFreeFrom")) then
 		jumped = true
 		s.ev.airrec_refused = nil -- blowland from its free GFR 40: the normal jump, not a refused recovery
 		s.push.v = 0

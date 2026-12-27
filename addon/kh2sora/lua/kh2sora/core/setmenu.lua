@@ -138,7 +138,7 @@ function SetMenu.rows()
 		get = function(env) return env.sora and 1 or 0 end, args = function(_, v) return { "kh2sora_menu_become", text(v) } end })
 	add("list", "character", "Character", { cvar = "kh2sora_character",
 		hint = function(env) return modelHint(env, fighter(env)) end,
-		help = "Roxas chains two finishers. Xion strikes twice on the link. Axel opens with two hits and has longer reach. Tap Attack just before a link to queue it. Changes wait for the swing to end.",
+		help = "Choose Sora, Roxas, Xion, Axel or Kairi. Changes wait for your attack to end.",
 		get = fighter,
 		options = function(env)
 			local o = {}
@@ -667,7 +667,19 @@ function SetMenu.empty(st, env)
 	if SetMenu.searching(st) or SetMenu.CATS[st.cat].key ~= "bosses" then return "Nothing found. Try another word." end
 	return HostSet.why("bosses", isOn(env), env.may_switch) or BossPage.NONE
 end
+local fighterHelp = {
+	sora = "Sora uses your equipped combo abilities. Switch fighters after your attack ends.",
+	roxas = "Roxas can chain two finishers. Tap Attack again as the first finisher lands.",
+	xion = "Xion strikes twice on the middle swing. Keep the target in reach for both hits.",
+	axel = "Axel opens with two hits and has 18% more reach on basic swings.",
+	kairi = "Kairi finishes on the second swing. Stay close for both hits of the finisher."
+}
 function SetMenu.help(st, r, env)
+	if r and r.id == "character" then
+		local drop = st.drop
+		local key = drop and drop.id == r.id and drop.options[drop.cur][1] or fighter(env)
+		return fighterHelp[key]
+	end
 	if r then return SetMenu.say(r.help, env) end
 	return not SetMenu.searching(st) and SetMenu.CATS[st.cat].key == "bosses" and BossPage.HELP or "The search looks in the names and in the explanations."
 end

@@ -1641,7 +1641,6 @@ hook.Add("Move", "kh2sora_move", function(ply, mv)
 	local abilB = KH2Sora.AbilBOn() -- abilities_b task 2
 	local abilC = KH2Sora.AbilCOn() -- abilities_c task 1
 	local limits = (aircOn or afinOn or abilA or abilB or abilC) and abil.limits or nil
-	if aircOn and KH2Sora.Fighter then limits = Character.limits(KH2Sora.Fighter(ply), limits) end
 	local qrunOn = CV.QRunOn() -- wisdom task 8
 	local glideOn = CV.GlideOn() -- final task 4
 	local qrunBase = steps and qrunOn and KH2Sora.GrowthOn(ply, "quickrun") -- HUD H4: off on his ability screen (base Sora only; Square still rolls / guards)
@@ -1650,6 +1649,7 @@ hook.Add("Move", "kh2sora_move", function(ply, mv)
 	local rollLevel = steps and rollOn and Roll.clamp_level(KH2Sora.RollLevel(ply)) or 0 -- HUD H4: 0 when he switched it off
 	-- Attack / lock (phase 3 task 8): Keyblade out + the feature on (spec 7)
 	local keyblade = KH2Sora.HasKeyblade(ply)
+	if keyblade and aircOn and KH2Sora.Fighter then limits = Character.limits(KH2Sora.Fighter(ply), limits) end
 	-- weapons task 8: a combo melee weapon (crowbar, stunstick, fists, melee SWEP with damage) swings the KH2 combo too;
 	-- its press rides in IN_BULLRUSH (sh_weapons.lua's StartCommand remap, G3), the Keyblade's in IN_ATTACK
 	local melee = not keyblade and KH2Sora.ComboWeapon(ply)

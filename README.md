@@ -5,16 +5,19 @@ KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMO
 - **Roxas** can chain a second finisher after landing the first.
 - **Xion** strikes twice on the middle swing. The target has to stay in reach for both contacts.
 - **Axel** opens with two contacts and gets 18% more reach on basic swings. His tuning is experimental.
+- **Kairi** goes straight from the opener to a two-hit finisher on the ground or in the air. Stay close for both hits.
 
-Choose **Character** in GMODHearts settings or use `kh2sora_character` with `sora`, `roxas`, `xion` or `axel`. The menu shows which models are ready on your PC. You can pick any combat profile. If you change fighters during an attack, your last choice takes effect after the string ends.
+Choose **Character** in GMODHearts settings or use `kh2sora_character` with `sora`, `roxas`, `xion`, `axel` or `kairi`. Highlight a fighter to see their play style and local model status. You can pick any combat profile. If you change fighters during an attack, your last choice takes effect after the string ends.
 
-**Linking attacks in 0.2.0** — Keep air combos enabled. With Roxas, Xion or Axel, tap Attack up to six motion frames early (about 100 ms) for a ground or air follow-up. One tap queues one swing. The usual hit check still applies, including Combo Master. With Roxas, tap again as the first finisher lands to chain the second. Sora and Drive Forms keep their usual timing.
+**Linking attacks in 0.3.0** — Keep air combos enabled. With Roxas, Xion, Axel or Kairi, equip the Keyblade and tap Attack up to six motion frames early (about 100 ms) for a ground or air follow-up. One tap queues one swing. The usual hit check still applies, including Combo Master. With Roxas, tap again as the first finisher lands to chain the second. Sora and Drive Forms keep their usual timing.
 
-Basic duel contacts use Arena scoring before the server HP multiplier. A complete four-contact ground string scores 35 for Roxas or 24 for Xion.
+**Jump cancels** — Land a basic ground swing with one of those four fighters. When you could link the next attack, press Jump instead. Tap Attack after takeoff to start a fresh air combo. A miss or a finisher won’t let you jump early.
 
-**Models** — Setup builds Roxas. Xion and Axel use Sora’s model until you [import a compatible local pack](#local-model-packs). They keep the base animations, voice and weapons. Your saved costume stays available when you switch back to Sora or Roxas.
+Basic duel contacts use Arena scoring before the server HP multiplier. A complete four-contact ground string scores 35 for Roxas or 24 for Xion. Kairi scores 23 for three contacts.
 
-[Download KHDMC 0.2.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.2.0/KHDMC-0.2.0.zip) · [Installation](#install)
+**Models** — Setup builds Roxas. Xion, Axel and Kairi use Sora’s model until you [import a compatible local pack](#local-model-packs). They keep the base animations, voice and weapons. Your saved costume stays available when you switch back to Sora or Roxas.
+
+[Download KHDMC 0.3.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.3.0/KHDMC-0.3.0.zip) · [Installation](#install)
 
 <p align="center">
 <a href="#install">Install</a> &nbsp;·&nbsp;
@@ -199,7 +202,7 @@ pictures on this page show.
 
 <p align="center"><img src="branding/png/setup-window.jpg" alt="Setup's window while it makes the light effects, with a bar and a list of what is done" width="640"></p>
 
-4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.2.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.2.0/KHDMC-0.2.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
+4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.3.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.3.0/KHDMC-0.3.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
 
 Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **Become Sora**.
 
@@ -211,9 +214,9 @@ Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **
 
 Optional, on each PC that should display the models. Use only files you have permission to use. Keep the output private and out of Workshop, server downloads and shared folders.
 
-1. Finish PC Setup above and keep its `build` folder. Close Garry’s Mod and Setup. Back up `builder\gmod\costumes.py`. Extract [the importer](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.2.0/KHDMC-0.2.0-importer.zip) beside `Setup.cmd`, merging the `builder` folder.
-2. Point `--looks` at a folder containing `xion\obj\P_EX100.mdlx` or `axel\obj\P_EX100.mdlx`. Point `--obj` at a flat folder with your compatible reference rig and motions (`P_EX100.mdlx`, `P_EX100.mset`, `W_EX010.mdlx`, `W_EX010.mset`). The pack must match the first 228 body bones. Only the base mesh is imported. It keeps the same appearance through all six Drive Forms.
-3. In PowerShell in the Setup folder, adjust the paths and run the following commands. For Axel change both occurrences of `xion` to `axel`.
+1. Finish PC Setup above and keep its `build` folder. Close Garry’s Mod and Setup. Back up `builder\gmod\costumes.py` and any existing `builder\import_fighter.py`. Extract [the importer](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.3.0/KHDMC-0.3.0-importer.zip) beside `Setup.cmd`, merging the `builder` folder.
+2. Point `--looks` at a folder containing `xion\obj\P_EX100.mdlx`, `axel\obj\P_EX100.mdlx` or `kairi\obj\P_EX100.mdlx`. Point `--obj` at a flat folder with your compatible reference rig and motions (`P_EX100.mdlx`, `P_EX100.mset`, `W_EX010.mdlx`, `W_EX010.mset`). The pack must match the first 228 body bones. Only the base mesh is imported. It keeps the same appearance through all six Drive Forms.
+3. In PowerShell in the Setup folder, adjust the paths and run the following commands. For Axel or Kairi, replace both occurrences of `xion` with `axel` or `kairi`. The importer reads the source pack without changing it.
 
 ```powershell
 $env:DOTNET_ROOT = (Resolve-Path .\kit\dotnet).Path

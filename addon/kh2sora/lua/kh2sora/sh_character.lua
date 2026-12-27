@@ -35,7 +35,7 @@ if SERVER then
 	return
 end
 
-CreateClientConVar(NW, "sora", true, true, "fighter: sora, roxas, xion or axel")
+CreateClientConVar(NW, "sora", true, true, "fighter: sora, roxas, xion, axel or kairi")
 local has = {}
 function KH2Sora.HasFile(path) -- this PC's build; it stays as it is while the game runs
 	if has[path] == nil then has[path] = file.Exists(path, "GAME") end

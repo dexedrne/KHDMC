@@ -517,9 +517,9 @@ check.run("Friends taps survive prediction, wait for contact and fire once", fun
 		check.eq(s.link_queued, false)
 		return s.swing, s.atk
 	end
-	for _, key in ipairs({ "roxas", "xion", "axel" }) do
+	for _, key in ipairs({ "roxas", "xion", "axel", "kairi" }) do
 		local n, name = runLink(key, "a300", 17, true)
-		check.eq(n, 2); check.eq(name, "a302")
+		check.eq(n, 2); check.eq(name, key == "kairi" and "a304" or "a302")
 		check.eq(runLink(key, "a300", 16, true), 1, "too early")
 		check.eq(runLink(key, "a300", 18, false), 1, "miss")
 		check.eq(runLink(key, "a300", 18, true, true), 2, "between steps")
@@ -527,4 +527,22 @@ check.run("Friends taps survive prediction, wait for contact and fire once", fun
 		check.eq(runLink(key, "a304", 30, true), key == "roxas" and 2 or 1, "extra finisher")
 	end
 	check.eq(runLink("sora", "a300", 18, true), 1)
+end)
+
+check.run("Friends jump cancels stay on basic ground links", function()
+	local C = require("kh2sora.core.character")
+	require("kh2sora.core.combo").set_data(require("fixtures.combat_ref"))
+	local function attempt(name, frame, form, enabled)
+		local s = Loco.new(0)
+		s.mode, s.atk, s.gfr, s.form = "attack", name, frame - 2, form
+		s.d74, s.d75, s.swing = 1, 1, 1
+		Loco.step(s, { drive_on = true, jump_pressed = true, aircombo = enabled, connected = true,
+			limits = C.limits("roxas", {}), combo_ctx = { targets = {} } }, { on_ground = true, got_dz = 0, req_dz = 0 })
+		return s.mode
+	end
+	check.eq(attempt("a300", 23, 0, true), "jump")
+	check.eq(attempt("a302", 44, 0, true), "jump")
+	check.eq(attempt("a300", 23, 0, false), "attack")
+	check.eq(attempt("a300", 36, 1, true), "attack")
+	check.eq(attempt("a304", 36, 0, true), "attack")
 end)

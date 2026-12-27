@@ -16,7 +16,7 @@ VM.Normalize = function(a) local l = math.sqrt(a:LengthSqr()); a.x, a.y, a.z = a
 -- a straight blade: grip at 100 cm height, along KH +z (his front), one window 0..10 of group 1, power 100
 local seg = {}
 for g = 0, 12 do seg[g] = { 0, 100, 0, 0, 100, 100 } end
-local function swing() return { a300 = { win = { { 0, 10, 7, 1, 100 } }, seg = seg }, a301 = { win = { { 0, 12, 7, 1, 100 } }, seg = seg } } end
+local function swing() return { a304 = { win = { { 0, 10, 7, 1, 100 } }, seg = seg }, a300 = { win = { { 0, 10, 7, 1, 100 } }, seg = seg }, a301 = { win = { { 0, 12, 7, 1, 100 } }, seg = seg } } end
 local GEN = {
 	["kh2sora/gen/blade.lua"] = swing(),
 	["kh2sora/gen/valor_blade.lua"] = { r = swing(), l = swing() },
@@ -260,6 +260,11 @@ check.run("Friends contacts require a fresh collision and keep their fighter for
 	near = {}
 	step(sw, 3, 9)
 	check.eq(#hit.dmg, 1, "target left the sweep")
+	K.Fighter = function() return "kairi" end
+	targets(); sw = newSwing(); step(sw, nil, 3, 0, "a304", 2)
+	check.eq(#near[1].dmg, 1)
+	step(sw, 3, 9, 0, "a304", 2)
+	check.eq(#near[1].dmg, 2)
 	K.Fighter = function() return "xion" end
 	targets(); step(newSwing(), nil, 9, 0, "a300", 2)
 	check.eq(got(), "20+10  ", "Xion link, both contacts in one command")

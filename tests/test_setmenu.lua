@@ -291,7 +291,7 @@ check.run("the fighter menu works even without a Roxas build", function()
 	local r, had, built = row("character"), cv.kh2sora_character, env.roxas
 	env.roxas = false
 	check.eq(M.why(r, env), nil)
-	for i, key in ipairs({ "sora", "roxas", "xion", "axel" }) do
+	for i, key in ipairs({ "sora", "roxas", "xion", "axel", "kairi" }) do
 		local option = r.options(env)[i]
 		check.eq(option[1], key)
 		check.eq(not option.grey, true)
@@ -575,6 +575,11 @@ check.run("each fighter lists the local model status without blocking combat sel
 	local r = row("character")
 	check.eq(r.hint(env), "Model ready")
 	check.eq(r.options(env)[4].hint, "Uses Sora model")
+	st.drop = { id = r.id, options = r.options(env), cur = 5 }
+	check.eq(M.help(st, r, env):match("^Kairi"), "Kairi")
+	check.eq(r.get(env), "xion")
+	st.drop = nil
+	check.eq(M.help(st, r, env):match("^Xion"), "Xion")
 	check.eq(row("costume").get(env), "none")
 	check.eq(M.why(row("costume"), env), "Costumes are for Sora and Roxas.")
 	cv.kh2sora_character = "axel"

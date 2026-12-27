@@ -3,7 +3,7 @@ local C = require("kh2sora.core.character")
 local function all() return true end
 local function none() return false end
 check.run("test_character_clean", function()
-	check.eq(C.clean("Roxas"), "roxas"); check.eq(C.clean("sora"), "sora"); check.eq(C.clean("kairi"), "sora"); check.eq(C.clean(nil), "sora")
+	check.eq(C.clean("Roxas"), "roxas"); check.eq(C.clean("sora"), "sora"); check.eq(C.clean("Kairi"), "kairi"); check.eq(C.clean("other"), "sora"); check.eq(C.clean(nil), "sora")
 end)
 check.run("test_character_shown", function()
 	check.eq(C.shown("roxas", all), "roxas"); check.eq(C.shown("roxas", none), "sora", "not in this PC's build")
@@ -52,7 +52,7 @@ check.run("Roxas's own clothes in the forms: which skin of his models, only what
 end)
 
 check.run("Friends model lookup is local and cannot change the fighter", function()
-	for _, key in ipairs({ "xion", "axel" }) do
+	for _, key in ipairs({ "xion", "axel", "kairi" }) do
 		local path = "models/kh2sora/" .. key .. "/sora_body.mdl"
 		local function installed(p) return p == path end
 		check.eq(C.shown(key, installed), key)
@@ -78,6 +78,7 @@ check.run("Friends powers, contact windows and form exclusions", function()
 	end
 	check.eq(arena({ power("roxas", 1), power("roxas", 2), power("roxas", 3), power("roxas", 4, 2) }), 35)
 	check.eq(arena({ power("xion", 1), power("xion", 2), power("xion", 3) }), 24)
+	check.eq(arena({ power("kairi", 1), C.swing("kairi", "a332", 2, 1) }), 23)
 	check.eq(C.swing("xion", "a331", 2)[2], 33)
 	check.eq(C.swing("sora", "a300", 1), nil)
 	check.eq(C.swing("axel", "m042", 1), nil)

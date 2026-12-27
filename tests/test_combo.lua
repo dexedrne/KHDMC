@@ -941,3 +941,11 @@ check.run("Roxas links a second finisher without giving it to the other players"
 	check.eq(shared.comboGround, 4)
 	check.eq(C.limits("sora", shared), shared)
 end)
+
+check.run("Kairi finishes on the second air swing", function()
+	local C = require("kh2sora.core.character")
+	Combo.set_data(fixture)
+	local seq, _, e = air_chain(2, {}, C.limits("kairi", {}), true)
+	check.eq(seq, "A330 A332")
+	check.eq(e.finisher, true)
+end)

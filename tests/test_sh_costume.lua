@@ -150,7 +150,7 @@ check.run("an outfit with the switch off: nobody, no file asked for", function()
 end)
 
 check.run("local fighters keep their own mesh in forms and never inherit a saved outfit", function()
-	for _, key in ipairs({ "xion", "axel" }) do
+	for _, key in ipairs({ "xion", "axel", "kairi" }) do
 		load(false)
 		local p = player(1)
 		p.nw.kh2sora_character, p.nw.kh2sora_costume = key, "valor"

@@ -1,7 +1,7 @@
 local check = require("lib.check")
 local H = require("lib.move_harness")
 local ref = require("fixtures.combat_ref")
-local function route(key, server, rate)
+local function realm(key, server, rate)
 	local r = H.realm({ server = server, tick = 1 / rate, cvars = {
 		kh2sora_feature_combat = 1, kh2sora_feature_aircombo = 1, kh2sora_feature_chaintime = 1 },
 		gen = { ["kh2sora/gen/combat.lua"] = ref } })
@@ -9,6 +9,11 @@ local function route(key, server, rate)
 	r.env.CreateClientConVar, r.env.CreateMaterial = function() end, function() end
 	r.env.include("kh2sora/sh_character.lua")
 	p:SetNW2String("kh2sora_character", key)
+	return r
+end
+local function route(key, server, rate)
+	local r = realm(key, server, rate)
+	local p = r.ply
 	local starts, tapped = {}, {}
 	for i = 1, rate * 3 do
 		local g, swing = p:GetModeGFR(), p:GetKS_swing()
@@ -25,12 +30,55 @@ local function route(key, server, rate)
 	return table.concat(starts, " ")
 end
 check.run("Friends ground strings through the client and server Move hooks", function()
-	for _, key in ipairs({ "roxas", "axel", "xion", "sora" }) do
+	for _, key in ipairs({ "roxas", "axel", "xion", "kairi", "sora" }) do
 		for _, rate in ipairs({ 33, 66, 100 }) do
 			local a, b = route(key, true, rate), route(key, false, rate)
-			local want = key == "roxas" and "a300 a302 a304 a303" or key == "sora" and "a300" or "a300 a302 a304"
+			local want = key == "roxas" and "a300 a302 a304 a303" or key == "kairi" and "a300 a304" or key == "sora" and "a300" or "a300 a302 a304"
 			check.eq(a, want, key .. " at " .. rate)
 			check.eq(a, b)
 		end
+	end
+end)
+
+local function jumpRoute(key, server, rate, at, hit, switch)
+	local r = realm(key, server, rate)
+	local p = r.ply
+	local sent, jump, air
+	for i = 1, rate do
+		local g = p:GetModeGFR()
+		local keys = i == 6 and H.IN.ATTACK or 0
+		if p:GetKS_swing() == 1 and not sent then
+			if hit and g >= 14 then p:SetKS_connected(true) end
+			if g >= at then
+				if switch then p.keyblade = false end
+				keys, sent = H.IN.JUMP, true
+			end
+		elseif jump and not air and g >= 10 then
+			keys, air = H.IN.ATTACK, true
+		end
+		for _, s in ipairs(r:cmd({ keys = keys })) do
+			if s.ev.jump_start then
+				check.eq(s.ev.swing_end, true)
+				check.eq(p:GetKS_link_queued(), false)
+				jump = true
+			elseif s.ev.swing_start and sent then
+				return s.atk
+			end
+		end
+	end
+	return jump and "jump" or "ground"
+end
+
+check.run("jump from a confirmed Friends link into a fresh air combo", function()
+	for _, server in ipairs({ true, false }) do
+		for _, rate in ipairs({ 33, 66, 100 }) do
+			for _, key in ipairs({ "roxas", "xion", "axel", "kairi" }) do
+				check.eq(jumpRoute(key, server, rate, 24, true), "a330", key .. " at " .. rate)
+			end
+		end
+		check.eq(jumpRoute("roxas", server, 66, 24, false), "ground")
+		check.eq(jumpRoute("roxas", server, 66, 16, true), "ground")
+		check.eq(jumpRoute("sora", server, 66, 24, true), "ground")
+		check.eq(jumpRoute("kairi", server, 66, 24, true, true), "ground")
 	end
 end)

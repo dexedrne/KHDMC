@@ -13,7 +13,7 @@
 --     table): his own; where he has none his row 7 (the shout at a spell; the user was told), never Sora's clip; nil where Sora is silent too
 local Costume = include and include("kh2sora/core/costume.lua") or require("kh2sora.core.costume")
 local Character = {}
-Character.LIST = { { "sora", "Sora" }, { "roxas", "Roxas" }, { "xion", "Xion" }, { "axel", "Axel" } }
+Character.LIST = { { "sora", "Sora" }, { "roxas", "Roxas" }, { "xion", "Xion" }, { "axel", "Axel" }, { "kairi", "Kairi" } }
 local function guest(key)
 	return Costume.FIGHTERS[key] == true
 end
@@ -102,7 +102,8 @@ function Character.limits(key, limits)
 	if not limits or key ~= "roxas" and not guest(key) then return limits end
 	local own = {}
 	for k, v in pairs(limits) do own[k] = v end
-	own.comboGround, own.comboAir = 3, 3
+	local length = key == "kairi" and 2 or 3
+	own.comboGround, own.comboAir = length, length
 	own.friends = true
 	own.finisherCount = key == "roxas" and 2 or 1
 	return own
@@ -113,7 +114,8 @@ end
 local profiles = {
 	roxas = { { 100 }, { 80 }, { 200 }, { 200 } },
 	xion = { { 100 }, { 65, 33 }, { 250 } },
-	axel = { { 75, 75 }, { 110 }, { 175 } }
+	axel = { { 75, 75 }, { 110 }, { 175 } },
+	kairi = { { 110 }, { 110 }, { 115, 145 } }
 }
 
 function Character.swing(key, name, step, finishers)

@@ -58,7 +58,7 @@ local function four(stem, has)
 	return out
 end
 
-Costume.FIGHTERS = { xion = true, axel = true }
+Costume.FIGHTERS = { xion = true, axel = true, kairi = true }
 local function parts(key, body, has)
 	if not bodies[body] or not (known[key] or Costume.FIGHTERS[key]) then return nil end
 	return four(DIR .. key .. "/" .. body .. "_", has)
