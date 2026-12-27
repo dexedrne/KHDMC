@@ -1432,7 +1432,7 @@ local function pre(s, input, fresh, floor)
 		if limits and limits.friends and input.combo_ctx and (s.mode == "attack" or s.mode == "airattack") then
 			local opens = Combo.link_frame(s.atk, s.d75, limits)
 			local at = s.kq and input.attack_sub == 1 and g_mid or s.gfr
-			if opens and (pending or at >= opens - 6 and at < opens) then
+			if opens and (pending or at >= opens - limits.buffer and at < opens) then
 				s.link_queued = s.gfr < opens
 				input = setmetatable({ attack_pressed = not s.link_queued, attack_sub = 0 }, { __index = input })
 			end
@@ -1621,7 +1621,7 @@ local function pre(s, input, fresh, floor)
 	end
 	-- A confirmed basic link can spend its follow-up on a normal jump.
 	local jumpLink = input.jump_pressed and s.mode == "attack" and s.connected and s.cmd_lock <= 0
-		and not swung and formP == 0 and input.combo_ctx and input.aircombo and input.limits and input.limits.friends
+		and not swung and formP == 0 and input.combo_ctx and input.aircombo and input.limits and input.limits.jumpCancel
 		and (s.atk == "a300" or s.atk == "a301" or s.atk == "a302") and MI(s.atk, s.gfr).allow_combo
 	if input.jump_pressed and not jumped and s.mode ~= "jump" and s.mode ~= "fall" and s.mode ~= "airrecover" and s.mode ~= "adodge" and not Glide.MODES[s.mode] and hurt_free
 		and (jumpLink or not ATK[s.mode]) and (s.mode ~= "roll" or s.gfr >= P("rollFreeFrom")) then

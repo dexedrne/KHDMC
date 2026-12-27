@@ -1,0 +1,17 @@
+-- Run beside battle.lua and profiles.lua with lua duel.lua [fighter] [distance percent].
+local battle, profiles = dofile("battle.lua"), dofile("profiles.lua")
+local distance = assert(tonumber(arg[2] or "100"), "expected a distance in percent")
+assert(not arg[1] or profiles[arg[1]], "pick roxas, xion, axel or kairi")
+for _, key in ipairs({ "roxas", "xion", "axel", "kairi" }) do
+	if not arg[1] or key == arg[1] then
+		local p, hits, score = profiles[key], 0, 0
+		for _, slot in ipairs(battle.sequence(p)) do
+			if distance <= p.reach then
+				for _, power in ipairs(p.moves[slot]) do
+					hits, score = hits + 1, score + battle.arena(power)
+				end
+			end
+		end
+		print(string.format("%s  %d contacts  %d points  reach %d%%", key, hits, score, p.reach))
+	end
+end

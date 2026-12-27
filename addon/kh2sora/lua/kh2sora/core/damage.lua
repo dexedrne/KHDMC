@@ -71,10 +71,7 @@ function Damage.to_gmod(kh2, scale)
 	return math.max(kh2 * scale, 1)
 end
 
--- Friends May Cry Arena: one score per melee contact, independent of the equipped blade.
-function Damage.arena(power)
-	if power <= 0 then return 6 end
-	return math.min(12, math.floor((power * 6 + 99) / 100))
-end
+local Battle = include and include("kh2sora/core/battle.lua") or require("kh2sora.core.battle")
+Damage.arena = Battle.arena
 
 return Damage

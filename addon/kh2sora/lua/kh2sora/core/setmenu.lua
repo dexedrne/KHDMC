@@ -667,18 +667,17 @@ function SetMenu.empty(st, env)
 	if SetMenu.searching(st) or SetMenu.CATS[st.cat].key ~= "bosses" then return "Nothing found. Try another word." end
 	return HostSet.why("bosses", isOn(env), env.may_switch) or BossPage.NONE
 end
-local fighterHelp = {
-	sora = "Sora uses your equipped combo abilities. Switch fighters after your attack ends.",
-	roxas = "Roxas can chain two finishers. Tap Attack again as the first finisher lands.",
-	xion = "Xion strikes twice on the middle swing. Keep the target in reach for both hits.",
-	axel = "Axel opens with two hits and has 18% more reach on basic swings.",
-	kairi = "Kairi finishes on the second swing. Stay close for both hits of the finisher."
-}
 function SetMenu.help(st, r, env)
 	if r and r.id == "character" then
 		local drop = st.drop
 		local key = drop and drop.id == r.id and drop.options[drop.cur][1] or fighter(env)
-		return fighterHelp[key]
+		local p = Character.profiles[key]
+		if not p then return "Sora uses your equipped combo abilities. Changes wait for your attack to end." end
+		local name = drop and drop.id == r.id and drop.options[drop.cur][2] or key:gsub("^%l", string.upper)
+		local hits = {}
+		for i, slot in ipairs(Character.sequence(p)) do hits[i] = #p.moves[slot] end
+		return name .. " hits " .. table.concat(hits, " + ") .. " times. Reach " .. p.reach .. "%. Queue " .. p.buffer
+			.. " frames early." .. (p.jump and " Jump on a ground link." or "")
 	end
 	if r then return SetMenu.say(r.help, env) end
 	return not SetMenu.searching(st) and SetMenu.CATS[st.cat].key == "bosses" and BossPage.HELP or "The search looks in the names and in the explanations."

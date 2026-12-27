@@ -518,7 +518,9 @@ if SERVER then
 	AddCSLuaFile("kh2sora/core/sheath.lua") -- L3: the Keyblade away / out; the crown on / off
 	AddCSLuaFile("kh2sora/sh_sheath.lua")
 	AddCSLuaFile("kh2sora/sh_crown.lua")
-	AddCSLuaFile("kh2sora/core/character.lua") -- Sora or Roxas
+	AddCSLuaFile("kh2sora/core/battle.lua")
+	AddCSLuaFile("kh2sora/core/profiles.lua")
+	AddCSLuaFile("kh2sora/core/character.lua")
 	AddCSLuaFile("kh2sora/core/hem.lua") -- the hem of Roxas' jacket
 	AddCSLuaFile("kh2sora/sh_character.lua")
 	AddCSLuaFile("kh2sora/core/costume.lua") -- what Sora wears

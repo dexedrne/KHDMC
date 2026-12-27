@@ -1,0 +1,37 @@
+local check = require("lib.check")
+local B = require("kh2sora.core.battle")
+local C = require("kh2sora.core.character")
+local Loco = require("kh2sora.core.loco")
+local Combo = require("kh2sora.core.combo")
+Combo.set_data(require("fixtures.combat_ref"))
+
+check.run("Tools profile changes feed the combat and selection rules", function()
+	local p = { length = 2, finishers = 2, jump = false, buffer = 2, reach = 120,
+		moves = { { 70 }, { 80 }, { 115, 120 }, { 90, 90 } } }
+	check.eq(table.concat(B.sequence(p)), "134")
+	check.eq(B.swing(p, "a332", 2, 1)[2], 120)
+	check.eq(B.swing(p, "a303", 3, 2)[1], 90)
+	local limits = B.limits(p, {})
+	check.eq(limits.comboGround, 2)
+	check.eq(limits.comboAir, 2)
+	check.eq(limits.finisherCount, 2)
+	local function step(frame, jump)
+		local s = Loco.new(0)
+		s.mode, s.atk, s.gfr = "attack", "a300", frame - 2
+		s.d74, s.d75, s.swing = 1, 1, 1
+		Loco.step(s, { aircombo = true, jump_pressed = jump, attack_pressed = not jump,
+			limits = limits, connected = true, combo_ctx = { targets = {} } },
+			{ on_ground = true, got_dz = 0, req_dz = 0 })
+		return s
+	end
+	check.eq(step(20).link_queued, false)
+	check.eq(step(21).link_queued, true)
+	check.eq(step(24, true).mode, "attack")
+	check.eq(C.profiles.roxas.jump, true)
+end)
+
+check.run("Tools standard link frames match the combo data", function()
+	for name, frame in pairs({a300=23, a302=44, a304=35, a330=22, a331=20, a332=21}) do
+		check.eq(Combo.link_frame(name, 1, { finisherCount = 2 }), frame)
+	end
+end)

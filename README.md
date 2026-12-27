@@ -2,6 +2,12 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
+**[Download KHDMC Tools 1.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.0.0/KHDMC-Tools-1.0.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.0.0/KHDMC-Tools-1.0.0-GMod.zip)
+
+Extract the tools ZIP and open `KHDMC Tools.html` offline. Tune combo length, finishers, split hits, reach, input buffering and jump cancels. Try a battle script, save a JSON project or export Lua for the included scripts. The [bridge instructions](tools/khdmc/README.txt) cover using the same profiles in KHDMC 0.3.0.
+
+## Combat preview
+
 - **Roxas** can chain a second finisher after landing the first.
 - **Xion** strikes twice on the middle swing. The target has to stay in reach for both contacts.
 - **Axel** opens with two contacts and gets 18% more reach on basic swings. His tuning is experimental.

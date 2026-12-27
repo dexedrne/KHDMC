@@ -97,48 +97,19 @@ function Character.voice_row(n, sora, his)
 	return nil
 end
 
--- Movement reads the same replicated choice on both sides. Never change the cached ability set.
-function Character.limits(key, limits)
-	if not limits or key ~= "roxas" and not guest(key) then return limits end
-	local own = {}
-	for k, v in pairs(limits) do own[k] = v end
-	local length = key == "kairi" and 2 or 3
-	own.comboGround, own.comboAir = length, length
-	own.friends = true
-	own.finisherCount = key == "roxas" and 2 or 1
-	return own
-end
+local Battle = include and include("kh2sora/core/battle.lua") or require("kh2sora.core.battle")
+local Profiles = include and include("kh2sora/core/profiles.lua") or require("kh2sora.core.profiles")
 
--- Base Keyblade contacts only. Powers use the GMod attack scale, so defense and boosts still apply.
--- Split contacts use the local blade window; the second half needs another collision.
-local profiles = {
-	roxas = { { 100 }, { 80 }, { 200 }, { 200 } },
-	xion = { { 100 }, { 65, 33 }, { 250 } },
-	axel = { { 75, 75 }, { 110 }, { 175 } },
-	kairi = { { 110 }, { 110 }, { 115, 145 } }
-}
+Character.profiles = Profiles
+Character.contact = Battle.contact
+Character.sequence = Battle.sequence
+
+function Character.limits(key, limits)
+	return Battle.limits(Profiles[key], limits)
+end
 
 function Character.swing(key, name, step, finishers)
-	local chain = profiles[key]
-	if not chain then return nil end
-	if not name then return nil end
-	name = string.lower(name)
-	if name == "a303" or name == "a304" or name == "a332" or name == "a333" then
-		return chain[2 + (finishers or 1)]
-	end
-	if name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" then
-		return chain[step == 2 and 2 or 1]
-	end
-end
-
-function Character.contact(move, win, frame)
-	if not move or (win.power or 0) <= 0 then return nil end
-	-- The standard link already has two separate attack windows. Keep the gap between them.
-	if move[2] and (win.atkp == 128 or win.atkp == 147) then
-		return win.atkp == 128 and 1 or 2
-	end
-	if move[2] and frame >= math.ceil((win.start + win.over) / 2) then return 2 end
-	return 1
+	return Battle.swing(Profiles[key], name, step, finishers)
 end
 
 return Character

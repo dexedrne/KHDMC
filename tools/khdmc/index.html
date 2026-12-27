@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>KHDMC Tools · Battle Lab</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#101318;--ink:#f4f6f9;--panel:#191e26;--line:#343b47;--dim:#abb6c6;--accent:#bcf662;--blue:#88c9ff;--warn:#ffb782;font:15px/1.46 system-ui,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink)}
+header{border-bottom:1px solid var(--line);background:#14181e}
+nav,main{max-width:1240px;margin:auto;padding:0 30px}
+nav,.row,.actions,.stats,.head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{min-height:76px;padding-block:14px}
+.logo{display:flex;align-items:center;gap:10px;letter-spacing:-1px;font-size:21px;font-weight:900;font-style:italic}
+.logo span{font-weight:450}
+svg{width:36px;fill:var(--accent)}
+main{padding-block:26px}
+h1,h2,p{margin:0}h1{font-size:32px;line-height:1.2;letter-spacing:-1.4px}
+h2{font-size:18px;letter-spacing:-.4px}
+small,.muted,summary,footer{font-size:13px;color:var(--dim)}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;background:#11151b;min-width:0}
+button,select,summary,input[type=checkbox]{cursor:pointer}
+button{background:#222933;font-weight:600;font-size:14px;padding:9px 15px}
+button:hover,select:hover,input:hover,textarea:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.primary{background:var(--accent);border-color:var(--accent);color:#151c0a}
+.primary:hover{background:#d3ff98}
+.actions{margin-left:auto}
+#fighters{display:flex;gap:3px;padding:4px;background:#080a0e;border-radius:9px;max-width:100%}
+#fighters button{border:1px solid transparent;background:transparent;color:var(--dim);min-width:82px}
+#fighters button[aria-pressed=true]{color:var(--accent);border-color:#526637;background:#293424}
+#fighters button:hover{color:white}
+.head,.row{justify-content:space-between}
+.head{margin-bottom:22px}
+.workspace{display:grid;grid-template-columns: minmax(340px, 4fr) minmax(450px, 6fr);gap:18px;align-items:start}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:16px 0}
+label{font-size:14px;color:#d6dce6}
+input,select{display:block;width:100%;margin-top:6px;padding:8px 10px;font-variant-numeric:tabular-nums;font-size:15px}
+.toggle{display:flex;align-items:center;gap:9px}
+input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+hr{border:0;border-bottom:1px solid var(--line);margin:21px 0}
+#powers{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:9px;align-items:center;margin:16px 0 10px}
+#powers input{margin:0}
+#powers span{font-weight:550}
+#powers small, .cap,.stats small{font-size:11px;font-weight:650;letter-spacing:1px;text-transform:uppercase;color:var(--dim)}
+#powers small:not(:first-child){text-align:center}
+#powers input{text-align:center}
+#powers .off,input:disabled{opacity:.42}
+.link{padding:4px 6px;color:var(--dim);background:none;border-color:transparent;font-size:13px}
+#preview{position:relative;overflow:hidden;background:linear-gradient(125deg,#1f2929,#191e26 60%)}
+.stats{margin:14px 0;gap:30px}
+.stats b{display:block;font-size:33px;font-weight:730;line-height:1.17;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.stats div:first-child b,.live{color:var(--accent)}
+.live:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px}
+#events{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));margin:15px 0 8px}
+.event{background:#10151bc9;border-radius:6px;padding:10px 11px;font-size:14px;border-top:2px solid var(--accent)}
+.event.air{border-color:var(--blue)}.event.missed{border-color:var(--warn)}
+.event b{font-size:20px;display:block;margin-top:2px}
+.event small{font-size:12px;white-space:nowrap;display:block}
+#message,#error{color:var(--warn);font-size:14px;margin-top:8px}
+#error:empty,#message:empty{display:none}
+#distance{display:inline-block;width:78px;margin:0 6px}
+#script{font:15px/1.58 ui-monospace,Consolas,monospace;color:#c2e2ff;width:100%;padding:12px 14px;display:block;resize:vertical;margin:12px 0;min-height:110px;tab-size:2}
+#presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#presets button{font-size:13px;padding:6px 11px}
+details{margin-top:15px;font-size:14px}
+details p{margin-top:9px;color:#d1d8e1}
+code{color:var(--blue)}
+footer{margin:16px 0}
+#timing{margin-top:12px;font-size:14px;font-variant-numeric:tabular-nums}
+#timing div{display:grid;grid-template-columns:1.2fr 1fr 1fr;padding:5px 0;border-bottom:1px solid var(--line)}
+#timing span:not(:first-child){text-align:right;color:var(--blue)}
+@media(max-width:930px){.workspace{grid-template-columns:1fr}nav,main{padding-inline:16px}section{padding:18px}.actions{margin-left:0}nav{justify-content:space-between}}
+@media(max-width:550px){.head{gap:16px}#fighters{width:100%}#fighters button{flex:1;min-width:0;padding:7px 3px}.actions{gap:6px}button{padding:8px 10px}nav,main{padding-inline:12px}.controls{gap:10px}.stats{gap:21px}section{padding:15px}.workspace{display:flex;flex-direction:column}.workspace section{width:100%}.head{margin-bottom:14px}}
+</style>
+<header><nav>
+<div class="logo"><svg viewBox="0 0 44 34" aria-hidden="true"><path d="M11 2h9L9 32H0zm15 0h11L22 16l8 16H19l-7-15zM38 20h6l-5 12h-6z"/></svg>KHDMC <span>TOOLS</span></div>
+<div class="actions"><input hidden id="file" type="file" accept=".json" style="display:none"><button id="load">Open project</button><button id="save">Save project</button><button id="export" class="primary">Export Lua ↓</button></div>
+</nav></header>
+<main>
+<div class="head"><h1>Battle lab</h1><div id="fighters" aria-label="Fighter"></div></div>
+<p id="error" role="alert"></p>
+<div class="workspace">
+<section>
+<div class="row"><h2 id="profile">Fighter settings</h2><button id="reset" class="link">Reset fighter</button></div>
+<div class="controls">
+<label>First finisher<select id="length"><option value="2">Swing 2</option><option value="3">Swing 3</option></select></label>
+<label>Finishers<select id="finishers"><option>1</option><option>2</option></select></label>
+<label>Reach (%)<input type="number" id="reach" min="50" max="150" required></label>
+<label>Input buffer (frames)<input type="number" id="buffer" min="0" max="12" required></label>
+</div>
+<label class="toggle"><input type="checkbox" id="jump">Jump cancel on a ground hit</label>
+<hr>
+<h2>Contact power</h2>
+<div id="powers"></div>
+<p class="muted">Set hit 2 to zero for a single strike. Each hit needs its own collision.</p>
+<hr>
+<h2>Link windows</h2>
+<div id="timing"></div>
+<p class="muted">First accepted tap → link frame. Jump uses the link frame with no early buffer.</p>
+</section>
+<section id="preview">
+<div class="row"><h2>Combo trace</h2><span class="live cap">Live preview</span></div>
+<div class="stats" aria-live="polite">
+<div><small>Arena points</small><b id="score"></b></div><div><small>Contacts</small><b id="hits"></b></div><div><small>Power</small><b id="power"></b></div>
+</div>
+<div id="events"></div><p id="message" role="status"></p>
+<hr>
+<div class="row"><h2>Battle script</h2><label>Target distance<input id="distance" type="number" min="0" max="150" required>%</label></div>
+<div id="presets" aria-label="Replace script with example"><button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button></div>
+<textarea id="script" aria-label="Battle script" rows="5" maxlength="2048" spellcheck="false"></textarea>
+<p class="muted">Frames count from the start of the previous swing. Editing a setting keeps your inputs. Choose a preset to recalculate them.</p>
+<details><summary>Script commands and assumptions</summary>
+<p>Start with <code>ground hit</code> or <code>air hit</code>. Continue with <code>attack 17 hit</code> to tap Attack on frame 17. Replace <code>hit</code> with <code>first</code> for one contact or <code>miss</code> for none. Use <code>#</code> for notes.</p>
+<p>Try <code>jump 24</code> after a ground opener, then <code>air hit</code> after takeoff. Each trace covers one string and stops at its first rejected command.</p>
+<p>Standard base Keyblade windows at 60 motion frames per second, with air combos enabled and Combo Master off. Distance is a fixed percentage of base reach. The trace assumes the contacts you specify within that range. It omits animation, physics, defense and the server HP multiplier.</p>
+</details>
+<details><summary>Save and use your build</summary>
+<p>Save a project to keep all four fighters and their scripts. Changes stay in this tab until saved. Open project replaces your current settings.</p>
+<p>Export Lua writes all four profiles to <code>profiles.lua</code>. The battle script is a local test. Only the combat settings go into Lua. Use the file with the included Lua scripts or the optional KHDMC bridge. See <code>README.txt</code> for installation.</p>
+</details>
+</section>
+</div>
+<footer>KHDMC Tools 1.0 · Offline editor · Save your project before closing the tab.</footer>
+</main>
+<script src="battle.js"></script>
+<script src="editor.js"></script>
+</html>
