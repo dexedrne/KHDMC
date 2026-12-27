@@ -1,0 +1,13 @@
+# Test a split contact and a range change on default Axel.
+vitals 75 100 0
+range 118
+ground first
+expect hits 1
+range 119
+attack 23 hit
+expect hits 1
+recover
+range 90
+ground hit
+expect hits 3
+expect score 15

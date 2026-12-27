@@ -54,11 +54,11 @@ hr{border:0;border-bottom:1px solid var(--line);margin:21px 0}
 .stats b{display:block;font-size:33px;font-weight:730;line-height:1.17;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .stats div:first-child b,.live{color:var(--accent)}
 .live:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px}
-#events{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));margin:15px 0 8px}
+#events{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin:15px 0 8px}
 .event{background:#10151bc9;border-radius:6px;padding:10px 11px;font-size:14px;border-top:2px solid var(--accent)}
 .event.air{border-color:var(--blue)}.event.missed{border-color:var(--warn)}
 .event b{font-size:20px;display:block;margin-top:2px}
-.event small{font-size:12px;white-space:nowrap;display:block}
+.event small{font-size:12px;display:block}
 #message,#error{color:var(--warn);font-size:14px;margin-top:8px}
 #error:empty,#message:empty{display:none}
 #distance{display:inline-block;width:78px;margin:0 6px}
@@ -72,6 +72,33 @@ footer{margin:16px 0}
 #timing{margin-top:12px;font-size:14px;font-variant-numeric:tabular-nums}
 #timing div{display:grid;grid-template-columns:1.2fr 1fr 1fr;padding:5px 0;border-bottom:1px solid var(--line)}
 #timing span:not(:first-child){text-align:right;color:var(--blue)}
+[hidden]{display:none!important}
+#meters{display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;margin-top:16px}
+#meters label{font-size:13px;font-weight:500}
+#meters b{float:right;font-variant-numeric:tabular-nums}
+progress{width:100%;height:7px;border:none;background:#0c1015;display:block;margin-top:5px;border-radius:3px;overflow:hidden;accent-color:var(--bar);--bar:var(--accent)}
+progress::-webkit-progress-bar{background:#0c1015}
+progress::-webkit-progress-value{background:var(--bar)}
+progress::-moz-progress-bar{background:var(--bar)}
+#target{--bar:var(--warn)}#focus{--bar:var(--blue)}#armor{--bar:#c5b0ff}
+#controls{flex-wrap:nowrap;gap:6px}
+#step{flex:1;accent-color:var(--accent);padding:0;margin:0 7px;cursor:pointer}
+#controls button{padding:2px 10px;font-size:20px}
+#controls #locate{font-size:13px;font-weight:450;padding:6px;min-width:103px;color:var(--blue)}
+button:disabled{opacity:.45;cursor:default}
+#events{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:10px}
+.event{text-align:left;font-weight:500;overflow-wrap:anywhere}
+.event[aria-current=true]{background:#26332d;border-color:var(--accent)}
+.event.missed[aria-current=true]{background:#3b3029;border-color:var(--warn)}
+.event small{font-size:11px}
+#presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#presets button{padding:7px 3px}
+#presets button:nth-child(n+5){color:var(--blue)}
+#preview hr{margin:15px 0}
+#message.ok{color:var(--accent)}
+#findError{color:var(--blue);padding:0}
+@media(max-width:1050px){.event{padding:7px;font-size:13px}}
+@media(max-width:550px){#events,#presets{grid-template-columns:1fr 1fr}}
 @media(max-width:930px){.workspace{grid-template-columns:1fr}nav,main{padding-inline:16px}section{padding:18px}.actions{margin-left:0}nav{justify-content:space-between}}
 @media(max-width:550px){.head{gap:16px}#fighters{width:100%}#fighters button{flex:1;min-width:0;padding:7px 3px}.actions{gap:6px}button{padding:8px 10px}nav,main{padding-inline:12px}.controls{gap:10px}.stats{gap:21px}section{padding:15px}.workspace{display:flex;flex-direction:column}.workspace section{width:100%}.head{margin-bottom:14px}}
 </style>
@@ -86,8 +113,10 @@ footer{margin:16px 0}
 <section>
 <div class="row"><h2 id="profile">Fighter settings</h2><button id="reset" class="link">Reset fighter</button></div>
 <div class="controls">
-<label>First finisher<select id="length"><option value="2">Swing 2</option><option value="3">Swing 3</option></select></label>
+<label>Ground finisher<select id="length"><option value="2">Swing 2</option><option value="3">Swing 3</option></select></label>
 <label>Finishers<select id="finishers"><option>1</option><option>2</option></select></label>
+<label>Air finisher<select id="airLength"><option value="">Match ground</option><option value="2">Swing 2</option><option value="3">Swing 3</option></select></label>
+<label>Air power (%)<input type="number" id="airPower" min="50" max="150" required></label>
 <label>Reach (%)<input type="number" id="reach" min="50" max="150" required></label>
 <label>Input buffer (frames)<input type="number" id="buffer" min="0" max="12" required></label>
 </div>
@@ -102,28 +131,43 @@ footer{margin:16px 0}
 <p class="muted">First accepted tap → link frame. Jump uses the link frame with no early buffer.</p>
 </section>
 <section id="preview">
-<div class="row"><h2>Combo trace</h2><span class="live cap">Live preview</span></div>
+<div class="row"><h2>Battle replay</h2><span id="outcome" class="live cap">Preview</span></div>
+<div id="meters">
+<label><span id="player">Player HP</span><b id="hpValue"></b><progress id="hp"></progress></label>
+<label>Target HP<b id="targetValue"></b><progress id="target"></progress></label>
+<label>Focus<b id="focusValue"></b><progress id="focus"></progress></label>
+<label>Armor<b id="armorValue"></b><progress id="armor"></progress></label></div>
 <div class="stats" aria-live="polite">
 <div><small>Arena points</small><b id="score"></b></div><div><small>Contacts</small><b id="hits"></b></div><div><small>Power</small><b id="power"></b></div>
 </div>
+<div class="row" id="controls">
+<button id="back" aria-label="Previous event">‹</button>
+<input id="step" aria-label="Replay event" type="range" min="1" max="1" value="1">
+<button id="forward" aria-label="Next event">›</button>
+<button id="locate" title="Select source line"></button>
+</div>
 <div id="events"></div><p id="message" role="status"></p>
+<button id="findError" class="link" hidden>Go to error</button>
 <hr>
-<div class="row"><h2>Battle script</h2><label>Target distance<input id="distance" type="number" min="0" max="150" required>%</label></div>
-<div id="presets" aria-label="Replace script with example"><button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button></div>
-<textarea id="script" aria-label="Battle script" rows="5" maxlength="2048" spellcheck="false"></textarea>
-<p class="muted">Frames count from the start of the previous swing. Editing a setting keeps your inputs. Choose a preset to recalculate them.</p>
-<details><summary>Script commands and assumptions</summary>
-<p>Start with <code>ground hit</code> or <code>air hit</code>. Continue with <code>attack 17 hit</code> to tap Attack on frame 17. Replace <code>hit</code> with <code>first</code> for one contact or <code>miss</code> for none. Use <code>#</code> for notes.</p>
-<p>Try <code>jump 24</code> after a ground opener, then <code>air hit</code> after takeoff. Each trace covers one string and stops at its first rejected command.</p>
-<p>Standard base Keyblade windows at 60 motion frames per second, with air combos enabled and Combo Master off. Distance is a fixed percentage of base reach. The trace assumes the contacts you specify within that range. It omits animation, physics, defense and the server HP multiplier.</p>
+<div class="row"><h2>Battle script</h2><label>Start distance<input id="distance" type="number" min="0" max="150" required>%</label></div>
+<div id="presets" aria-label="Replace script with example"><button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button>
+<button data-kind="parry">Parry</button><button data-kind="launch">Launcher</button><button data-kind="boss">Boss drill</button><button data-kind="rescue">Recovery</button></div>
+<textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
+<div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Script commands and examples</summary>
+<p>Try Boss drill and drag the replay slider. Select a line number to jump to that command. Set starting player HP, target HP and armor with <code>vitals 60 75 10</code>. Armor absorbs points first.</p>
+<p>Start with <code>ground hit</code> or <code>air hit</code>. Use <code>attack 17 hit</code> to attack on frame 17 of the previous swing. Use <code>first</code> for one contact or <code>miss</code> for none. Try <code>range 90</code> to change distance or <code>recover</code> for a fresh combo.</p>
+<p>Each basic string contact builds 20 focus. Use <code>jump 24</code> or spend 20 on <code>launch 24</code> after breaking armor. Follow with <code>air hit</code> and finish the air string for a slam. At 60 focus use <code>burst</code>.</p>
+<p><code>enemy 24 guard 3</code> guards three frames before impact. Guard 0–3 to parry, then use <code>counter</code>. Guard 4–15 to block. Use <code>enemy 24 dodge 7</code> to dodge 0–7 frames early, or <code>enemy 24 take</code> to take the hit.</p>
+<p>Test a value with <code>expect hp 60</code>. Check hp, target, armor, focus, distance, hits, score or power. Use # for comments. The replay ends at the first rejected command or failed check.</p>
 </details>
 <details><summary>Save and use your build</summary>
 <p>Save a project to keep all four fighters and their scripts. Changes stay in this tab until saved. Open project replaces your current settings.</p>
-<p>Export Lua writes all four profiles to <code>profiles.lua</code>. The battle script is a local test. Only the combat settings go into Lua. Use the file with the included Lua scripts or the optional KHDMC bridge. See <code>README.txt</code> for installation.</p>
+<p>Export Lua writes all four profiles to <code>profiles.lua</code>. The battle script is a local test. Air length and power go into Lua with the other profile settings. Enemy actions, armor, launchers and focus are standalone simulations. Use the file with the included Lua scripts or the optional KHDMC bridge. See <code>README.txt</code> for installation.</p>
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.0 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.1 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>

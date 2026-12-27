@@ -1,0 +1,9 @@
+# Leave the player at 1 HP. A late dodge loses the fight.
+vitals 40 41 0
+enemy 39 take
+enemy 24 dodge 7
+enemy 40 guard 2
+counter
+burst
+expect hp 1
+expect target 0

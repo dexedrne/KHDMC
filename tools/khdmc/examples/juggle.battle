@@ -1,0 +1,10 @@
+# Built for the default Roxas air route.
+ground hit
+launch 23
+air hit
+attack 16 hit
+attack 14 hit
+attack 15 hit
+expect hits 7
+expect score 56
+expect focus 100

@@ -1,70 +1,120 @@
-KHDMC Tools 1.0
+KHDMC Tools 1.1
 ===============
 
-Open KHDMC Tools.html in a current desktop browser. The editor works offline
-without a game, a server or a Lua installation.
+Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
+The editor runs offline without a game, a server or a Lua installation.
+Open project reads projects saved by Tools 1.0.
 
-Try a build
------------
+Try an encounter
+----------------
 
-1. Pick Roxas, Xion, Axel or Kairi. Choose Ground to load a full combo.
-2. Change the buffer from 6 to 3. The old tap now comes too early. Choose
-   Ground again to see the first accepted frame with the shorter buffer.
-3. Change the first finisher to swing 2 to skip the link. Turn on a second
-   finisher for an encore. Set Hit 2 above zero for a split strike.
-4. Save project keeps all four profiles and test scripts in one JSON file.
-   Open project restores them. Reset fighter resets one profile and its
-   script. The target distance setting is shared.
+1. Pick Roxas and choose Boss drill. Drag the replay slider back to Parry.
+   Step forward to Counter and watch the target's armor break. Select the
+   line number beside the slider to jump to the matching command.
+2. Change "enemy 30 guard 2" to "enemy 30 guard 5". The block costs HP
+   and leaves no opening for the counter. Go to error selects that line.
+3. Choose Launcher. Set Air finisher to Swing 2 and Air power to 75%.
+   The old script still has the longer string. Choose Launcher again to
+   rebuild the inputs. Ground swings keep their original length and power.
+4. Save script writes a .battle text file for one fighter. Save project
+   keeps all four builds, their scripts and the shared starting distance.
+   Reset fighter resets one build and script. Presets replace one script.
 
-Scripts
--------
+Use Open script with examples/guard.battle or examples/comeback.battle.
+Use default Roxas for juggle.battle and default Axel for spacing.battle.
+The examples include checks you can change as you tune the fighters.
 
-Each attack frame counts from the start of the previous swing. One example
+Script reference
+----------------
 
-    ground hit
-    jump 24
-    air hit
-    attack 22 first
+One command per line. Use # for notes. A script holds up to 4096 characters.
+The first rejected action or failed check stops the replay.
 
-Use hit for every contact, first for a single contact, or miss. Add notes
-after #. A jump starts a new air string after takeoff. The trace stops at the
-first rejected input. Presets replace the current script.
+  vitals 60 75 10      Start with 60 HP against 75 HP and 10 armor.
+                       Optional first line. Defaults are 60, 150 and 0.
+  range 90             Move to 90% of base reach. Range is 0 to 150.
+  ground hit           Start a ground string. Use air hit for an air string.
+  attack 17 hit        Tap Attack 17 frames into the previous swing.
+                       Use first for one contact or miss for a whiff.
+  jump 24              Cancel a basic ground hit at frame 24. Follow with
+                       air hit. Jumps use the open link without buffering.
+  launch 24            Spend 20 focus to launch at the same jump window.
+                       Break armor first. Finish the resulting air string
+                       to slam the target for one extra 150-power contact.
+  recover              End the current string and return to neutral.
+  enemy 24 guard 3     Guard three frames before an incoming 24 damage.
+                       At 0 to 3 frames, parry and gain 30 focus. At 4 to
+                       15, take a quarter damage rounded up. Earlier fails.
+  enemy 24 dodge 7     Dodge 0 to 7 frames early for 10 focus. Earlier fails.
+  enemy 24 take        Take the full hit and lose up to 20 focus.
+  counter              Strike immediately after a parry for 180 power.
+                       A successful counter builds 20 focus.
+  burst                Spend 60 focus on hits of 150, 150 and 200 power.
+  expect hp 54         Check hp, target, armor, focus, distance, hits,
+                       score or power against a whole number. Only checks
+                       can follow a knockout.
 
-The trace uses the standard base Keyblade routes and motion frames with air
-combos on and Combo Master off. Distance compares a fixed target position
-with the chosen reach percentage. The script supplies collisions. Animation,
-movement, latency, defense, ability substitutions and HP scaling are outside
-the simulation. Arena points are calculated per contact before HP scaling.
+Enemy actions interrupt the current string. Regular combo contacts build
+20 focus each, capped at 100. The launcher costs focus even on a short
+route. Armor absorbs Arena points before target HP. The score counts all
+points, including absorbed damage and overkill. Defense timing counts how
+many frames remain until impact. Attack timing counts from the last swing.
+
+The replay uses standard base Keyblade routes at 60 motion frames per second
+with air combos on and Combo Master off. The script supplies collisions.
+Physics, animation, latency and server HP scaling are outside this model.
+
+Run scripts from a terminal
+---------------------------
+
+With Node.js installed, run these from the scripts folder. No packages are
+needed. A rejected command or failed check gives a nonzero exit status.
+
+    node run.js ../examples/guard.battle ../examples/comeback.battle
+    node run.js axel ../examples/spacing.battle
+    node run.js ../examples/juggle.battle
+    node run.js KHDMC.json
+    node run.js KHDMC.json xion ../examples/guard.battle
+
+Use your saved project's path in place of KHDMC.json. Running just a project
+uses its selected fighter, saved script and starting distance. A fighter
+name overrides the selection. With no project, the runner uses default builds.
 
 Standalone Lua
 --------------
 
-Export Lua saves profiles.lua for all four fighters. Put that file beside
-battle.lua in the scripts folder. Keep a copy of the original for comparison.
-From that folder, use a Lua 5.1 or newer interpreter or LuaJIT to run
+Export Lua saves all four fighter profiles. Put profiles.lua beside battle.lua
+in the scripts folder. Keep the original for comparison. From that folder
+use Lua 5.1 or newer or LuaJIT to run
 
     lua duel.lua
+    lua duel.lua roxas 100 air
     lua duel.lua axel 115
     lua contacts.lua 3
     lua contacts.lua 9
 
-duel.lua compares a complete string at a fixed distance. contacts.lua checks
-when a target leaves a split opener. Edit either script to try other rules.
-The browser's test commands stay in the JSON project. Only profile settings
-are exported to Lua.
+duel.lua scores a full string at a fixed distance. contacts.lua checks
+when a target leaves a split opener.
 
 Optional Garry's Mod bridge
 ---------------------------
 
-Use KHDMC-Tools-1.0.0-GMod.zip with KHDMC 0.3.0 already installed. Close
-the game and back up the existing kh2sora folder outside addons. Merge
-the bridge's kh2sora into GarrysMod/garrysmod/addons and replace matching
-files. Put your exported profiles.lua in
+Use KHDMC-Tools-1.1.0-GMod.zip with KHDMC 0.3.0 already installed. Close
+the game and back up kh2sora outside addons, including any custom profiles.
+Merge the bridge's kh2sora into GarrysMod/garrysmod/addons and replace the
+matching files. Put your exported profiles.lua in
 
     GarrysMod/garrysmod/addons/kh2sora/lua/kh2sora/core/
 
-Keep the bridge and profiles identical on the server and clients. Restart
-after every change. Use the Keyblade with air combos on. Sora and Drive
-Forms keep their own rules. Restore the backup to remove the bridge.
+Use the same bridge and profiles on the server and clients. Restart after
+changes. Equip the Keyblade with air combos on. Sora and Drive Forms keep
+their own rules. Restore the backup to remove the bridge.
 
+The bridge reads combo lengths, air power, finishers, contact power, reach,
+input buffers and jump cancels. Air power scales each aerial contact before
+damage rounding. Use the 1.1 bridge for the new air settings. Existing 1.0
+profiles default to matching ground length and 100% power.
+
+Enemy scripts, defense drills, armor, focus, launchers, slams and bursts
+are standalone encounter mechanics. The bridge only loads fighter settings.
 Use only Lua files you trust. No game assets are included.

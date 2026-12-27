@@ -1,9 +1,9 @@
 local Battle = {}
 
 -- Move slots are opener, link, first finisher and second finisher.
-function Battle.sequence(profile)
+function Battle.sequence(profile, air)
 	local slots = { 1 }
-	if profile.length == 3 then slots[#slots + 1] = 2 end
+	if (air and profile.airLength or profile.length) == 3 then slots[#slots + 1] = 2 end
 	for i = 1, profile.finishers do slots[#slots + 1] = i + 2 end
 	return slots
 end
@@ -12,24 +12,35 @@ function Battle.limits(profile, limits)
 	if not limits or not profile then return limits end
 	local own = {}
 	for k, v in pairs(limits) do own[k] = v end
-	own.comboGround, own.comboAir = profile.length, profile.length
+	own.comboGround, own.comboAir = profile.length, profile.airLength or profile.length
 	own.friends = true
 	own.finisherCount = profile.finishers
 	own.buffer, own.jumpCancel = profile.buffer, profile.jump
 	return own
 end
 
+function Battle.move(profile, slot, air)
+	local move = profile.moves[slot]
+	local scale = air and profile.airPower or 100
+	if scale == 100 then return move end
+	local scaled = {}
+	for i, power in ipairs(move) do scaled[i] = math.floor((power * scale + 50) / 100) end
+	return scaled
+end
+
+local AIR = { a330 = true, a331 = true, a332 = true, a333 = true }
+
 function Battle.swing(profile, name, step, finishers)
 	if not profile or not name then return nil end
-	local chain = profile.moves
 	name = string.lower(name)
+	local slot
 	if name == "a303" or name == "a304" or name == "a332" or name == "a333" then
 		local n = finishers or 1
-		if n <= profile.finishers then return chain[2 + n] end
+		if n <= profile.finishers then slot = 2 + n end
+	elseif name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" then
+		slot = step == 2 and 2 or 1
 	end
-	if name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" then
-		return chain[step == 2 and 2 or 1]
-	end
+	if slot then return Battle.move(profile, slot, AIR[name]) end
 end
 
 function Battle.contact(move, win, frame)

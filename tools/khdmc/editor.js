@@ -9,31 +9,74 @@ let project = {
 };
 const current = () => project.profiles[project.fighter];
 
+let trace;
+function showStep() {
+  const count = trace.events.length, step = count ? Number(el("step").value) : 0;
+  const event = trace.events[step - 1];
+  const state = event ? event.state : trace;
+  for (const k of ["score","hits","power"]) el(k).textContent = state[k];
+  el("player").textContent = title(project.fighter) + " HP";
+  for (const [k,max] of Object.entries({hp:trace.maxHp,target:trace.maxTarget,focus:100,armor:trace.maxArmor})) {
+    el(k).max = max || 1;
+    el(k).value = state[k];
+    el(k + "Value").textContent = max ? state[k] + " / " + max : "None";
+  }
+  el("outcome").textContent = !state.hp ? "Defeat" : !state.target ? "Victory" : step < count ? "Replay" : "Preview";
+  el("back").disabled = step <= 1;
+  el("forward").disabled = step >= count;
+  el("locate").disabled = !event;
+  el("locate").textContent = event ? step + "/" + count + " · L" + event.line : "No events";
+  el("events").replaceChildren();
+  const first = Math.max(0,Math.min(step - 2,count - 4));
+  trace.events.slice(first,first + 4).forEach((e,i) => {
+    const card = document.createElement("button");
+    const missed = ["Miss","Out of range"].includes(e.note) || e.name === "Hit taken";
+    card.className = "event" + (e.score ? "" : missed ? " missed" : " air");
+    card.setAttribute("aria-current",String(step === first+i+1));
+    const points = document.createElement("b"), note = document.createElement("small");
+    points.textContent = e.score ? "+" + e.score : "L" + e.line;
+    note.textContent = e.note;
+    card.append(e.name,points,note);
+    card.onclick = () => { el("step").value = first+i+1; showStep(); el("step").focus(); };
+    el("events").append(card);
+  });
+}
+function locate(line) {
+  const box = el("script"), lines = box.value.split("\n");
+  const start = lines.slice(0,line - 1).reduce((n,s) => n + s.length + 1,0);
+  box.focus();
+  box.setSelectionRange(start,start + lines[line-1].length);
+  box.scrollTop = (line - 3) * parseFloat(getComputedStyle(box).lineHeight);
+}
+el("step").oninput = showStep;
+el("back").onclick = () => { el("step").stepDown(); showStep(); };
+el("forward").onclick = () => { el("step").stepUp(); showStep(); };
+el("locate").onclick = () => locate(trace.events[el("step").value - 1].line);
+el("findError").onclick = () => locate(trace.errorLine);
+
 function render() {
   const p = current();
-  const slots = sequence(p);
+  const slots = sequence(p), air = sequence(p,true);
   document.querySelectorAll("#powers input").forEach(input => {
-    input.disabled = !slots.includes(Number(input.dataset.slot));
+    input.disabled = !slots.includes(Number(input.dataset.slot)) && !air.includes(Number(input.dataset.slot));
   });
   el("timing").innerHTML = "<div><small>AFTER</small><small>GROUND</small><small>AIR</small></div>";
-  for (const slot of slots.slice(0,-1)) {
+  for (const slot of (slots.length >= air.length ? slots : air).slice(0,-1)) {
     const pair = mode => {
+      if (!(mode === "air" ? air : slots).includes(slot)) return "—";
       const open = timing[mode][slot][0];
       return (open - p.buffer) + " → " + open;
     };
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${labels[slot]}</span><span>${pair("ground")}</span><span>${pair("air")}</span></div>`);
   }
-  const result = simulate(p, project.scripts[project.fighter], project.distance);
-  for (const k of ["score","hits","power"]) el(k).textContent = result[k];
-  el("message").textContent = result.error || "";
-  el("events").replaceChildren();
-  for (const event of result.events) {
-    const jump = event.name === "Jump";
-    const card = document.createElement("div");
-    card.className = "event" + (jump ? " air" : event.hits.length ? "" : " missed");
-    card.innerHTML = `${event.name}<b>${jump ? "↑" : "+" + event.score}</b><small>${event.note}</small>`;
-    el("events").append(card);
-  }
+  trace = simulate(p, project.scripts[project.fighter], project.distance);
+  el("step").max = Math.max(1,trace.events.length);
+  el("step").value = el("step").max;
+  el("step").disabled = trace.events.length < 2;
+  showStep();
+  el("message").classList.toggle("ok",!trace.error);
+  el("message").textContent = trace.error || (trace.checks ? trace.checks + (trace.checks === 1 ? " check passed" : " checks passed") : "");
+  el("findError").hidden = !trace.errorLine;
 }
 
 function populate() {
@@ -43,6 +86,8 @@ function populate() {
   el("profile").textContent = title(project.fighter) + " settings";
   const p = current();
   for (const key of Object.keys(bounds)) el(key).value = p[key];
+  el("airLength").value = p.airLength || "";
+  el("airPower").value = p.airPower || 100;
   el("jump").checked = p.jump;
   el("distance").value = project.distance;
   el("script").value = project.scripts[project.fighter];
@@ -76,13 +121,18 @@ labels.forEach((name,slot) => {
     el("powers").append(input);
   }
 });
-for (const key of [...Object.keys(bounds),"distance"]) {
+for (const key of [...Object.keys(bounds),"distance","airPower"]) {
   el(key).oninput = () => {
     if (!el(key).validity.valid) return;
     (key === "distance" ? project : current())[key] = Number(el(key).value);
     render();
   };
 }
+el("airLength").onchange = () => {
+  if (el("airLength").value) current().airLength = Number(el("airLength").value);
+  else delete current().airLength;
+  render();
+};
 el("jump").onchange = () => { current().jump = el("jump").checked; render(); };
 el("script").oninput = () => { project.scripts[project.fighter] = el("script").value; render(); };
 for (const button of el("presets").children) {
@@ -113,12 +163,30 @@ function download(name, contents) {
 }
 el("export").onclick = () => download("profiles.lua", exportLua(project));
 el("save").onclick = () => download("KHDMC.json", JSON.stringify(project,null,2));
+el("saveDrill").onclick = () => download(project.fighter + ".battle",el("script").value);
+el("importDrill").onclick = () => el("drillFile").click();
+el("drillFile").onchange = async () => {
+  const file = el("drillFile").files[0];
+  if (!file) return;
+  try {
+    const text = file.size > 16384 ? null : (await file.text()).replace(/\r\n?/g,"\n");
+    if (!text || text.length > 4096) throw Error("Choose a script with 1 to 4096 characters.");
+    if (!confirm("Replace this fighter’s test script?")) return;
+    el("error").textContent = "";
+    el("script").value = text;
+    el("script").oninput();
+  } catch (error) {
+    el("error").textContent = error.message;
+  } finally {
+    el("drillFile").value = "";
+  }
+};
 el("load").onclick = () => el("file").click();
 el("file").onchange = async () => {
   const file = el("file").files[0];
   if (!file) return;
   try {
-    if (file.size > 65536) throw Error("Project exceeds 64 KB.");
+    if (file.size > 262144) throw Error("Project exceeds 256 KB.");
     const next = validate(JSON.parse(await file.text()));
     if (!confirm("Replace the current fighters and scripts with this project?")) return;
     project = next;

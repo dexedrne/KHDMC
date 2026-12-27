@@ -1,0 +1,14 @@
+# Chip damage, dodge, then parry and break armor.
+vitals 60 85 10
+enemy 24 guard 4
+expect hp 54
+enemy 24 dodge 7
+expect hp 54
+enemy 24 guard 3
+counter
+expect armor 0
+expect target 84
+expect focus 60
+burst
+expect focus 0
+expect target 54

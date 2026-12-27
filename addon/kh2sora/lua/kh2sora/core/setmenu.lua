@@ -676,8 +676,9 @@ function SetMenu.help(st, r, env)
 		local name = drop and drop.id == r.id and drop.options[drop.cur][2] or key:gsub("^%l", string.upper)
 		local hits = {}
 		for i, slot in ipairs(Character.sequence(p)) do hits[i] = #p.moves[slot] end
-		return name .. " hits " .. table.concat(hits, " + ") .. " times. Reach " .. p.reach .. "%. Queue " .. p.buffer
-			.. " frames early." .. (p.jump and " Jump on a ground link." or "")
+		return name .. " hits " .. table.concat(hits, " + ") .. " on ground. Air finisher on swing "
+			.. (p.airLength or p.length) .. " at " .. (p.airPower or 100) .. "% power. Reach " .. p.reach
+			.. "%. Buffer " .. p.buffer .. " frames." .. (p.jump and " Jump on a ground link." or "")
 	end
 	if r then return SetMenu.say(r.help, env) end
 	return not SetMenu.searching(st) and SetMenu.CATS[st.cat].key == "bosses" and BossPage.HELP or "The search looks in the names and in the explanations."
