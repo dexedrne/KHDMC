@@ -1949,7 +1949,7 @@ hook.Add("Move", "kh2sora_move", function(ply, mv)
 				for i = 1, #cands do if cands[i].id == aimId then ac = cands[i] end end
 				if ac == nil and (s.form or 0) == 0 and (s.mode == "blow" or s.mode == "airattack" and s.atk == "a321") then ac = Target.near(cands, sora) end -- (ours: Attack.carry)
 				ctx.aim = ac and KH2Sora.TargetAim(ac, sora) or nil
-				ctx.edge_ahead = (cl.atk and world.on_ground) and KH2Sora.EdgeAhead(ply, pos, s.yaw) or false
+				ctx.edge_ahead = ((cl.atk or s.link_queued) and world.on_ground) and KH2Sora.EdgeAhead(ply, pos, s.yaw) or false
 				input.combo_ctx = ctx
 				input.connected = connected
 				connected = false

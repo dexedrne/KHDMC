@@ -568,3 +568,16 @@ check.run("the extras of Sephiroth's fight: three rows beside the start scene's,
 	open({ kh2sora_boss_entrance = "own", kh2sora_boss_feathers = "1", kh2sora_boss_mood = "2" }); local sent = {}; for _, c in ipairs(M.reset(rows, "screen", env)) do sent[line(c)] = true end
 	check.eq(sent["kh2sora_boss_entrance kh2"] and sent["kh2sora_boss_feathers 0"] and sent["kh2sora_boss_mood 0"], true, "reset")
 end)
+
+check.run("each fighter lists the local model status without blocking combat selection", function()
+	fresh({ kh2sora_character = "xion", kh2sora_feature_costumes = "1", kh2sora_costume = "valor" })
+	env.fighters = { xion = true, axel = false }
+	local r = row("character")
+	check.eq(r.hint(env), "Model ready")
+	check.eq(r.options(env)[4].hint, "Uses Sora model")
+	check.eq(row("costume").get(env), "none")
+	check.eq(M.why(row("costume"), env), "Costumes are for Sora and Roxas.")
+	cv.kh2sora_character = "axel"
+	check.eq(r.hint(env), "Uses Sora model")
+	check.eq(M.why(r, env), nil)
+end)

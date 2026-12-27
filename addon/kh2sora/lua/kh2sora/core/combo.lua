@@ -420,6 +420,17 @@ function Combo.retaliate(cs, ctx)
 	return make_entry(idx, e), "blow"
 end
 
+function Combo.link_frame(name, finishers, limits)
+	local row = Combo.motion_row(name)
+	if not row then return nil end
+	if name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" then
+		return row.combo_from
+	end
+	if (name == "a303" or name == "a304" or name == "a332" or name == "a333") and finishers < limits.finisherCount then
+		return row.fin and row.fin[1]
+	end
+end
+
 function Combo.press(cs, ctx)
 	local S = set_of(ctx.form)
 	local d74, d75, miss = cs.d74, cs.d75, {}

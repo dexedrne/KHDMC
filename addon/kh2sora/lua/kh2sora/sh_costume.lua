@@ -70,6 +70,7 @@ function KH2Sora.CostumeOf(ply)
 end
 
 local function outfit(ply) -- -> his outfit | nil, does he play Roxas
+	if Costume.FIGHTERS[KH2Sora.Fighter(ply)] then return nil end
 	local key = on() and Costume.outfit(ply:GetNW2String(NW, "none")) or nil
 	return key, key and Character.clean(ply:GetNW2String("kh2sora_character", "sora")) == "roxas"
 end

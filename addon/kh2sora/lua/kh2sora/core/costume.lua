@@ -58,8 +58,9 @@ local function four(stem, has)
 	return out
 end
 
-function Costume.models(key, body, has)
-	if not known[key] or not bodies[body] then return nil end
+Costume.FIGHTERS = { xion = true, axel = true }
+local function parts(key, body, has)
+	if not bodies[body] or not (known[key] or Costume.FIGHTERS[key]) then return nil end
 	return four(DIR .. key .. "/" .. body .. "_", has)
 end
 
@@ -85,12 +86,20 @@ end
 
 function Costume.has(key, has)
 	for _, b in ipairs(Costume.BODIES) do
-		local m = Costume.models(key, b, has)
+		local m = parts(key, b, has)
 		if not m then return false end
 		-- a .mdl alone is a red ERROR sign: its corners must have come too (a copy broken off)
-		for i = 1, #m do if not has((m[i][2]:gsub("%.mdl$", ".vvd"))) then return false end end
+		for i = 1, #m do
+			local stem = m[i][2]:sub(1, -5)
+			if not has(stem .. ".vvd") or Costume.FIGHTERS[key] and not has(stem .. ".dx90.vtx") then return false end
+		end
 	end
 	return true
+end
+
+function Costume.models(key, body, has)
+	if Costume.FIGHTERS[key] and not Costume.has(key, has) then return nil end
+	return parts(key, body, has)
 end
 
 function Costume.shown(want, char, built)

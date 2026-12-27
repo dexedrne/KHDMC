@@ -81,7 +81,13 @@ SetMenu.GROUPS = {
 
 local function num(env, cvar) return tonumber(env.str(cvar)) or 0 end
 local function isOn(env) return function(cvar) return num(env, cvar) ~= 0 end end
-local function isRoxas(env) return Character.clean(env.str("kh2sora_character")) == "roxas" end
+local function fighter(env) return Character.clean(env.str("kh2sora_character")) end
+local function isRoxas(env) return fighter(env) == "roxas" end
+local function modelHint(env, key)
+	if key == "sora" then return nil end
+	if env.fighters and env.fighters[key] or key == "roxas" and env.roxas then return "Model ready" end
+	return "Uses Sora model"
+end
 local function text(n) return string.format("%.10g", n) end -- 0.8, not 0.80000001
 
 local function blades(env)
@@ -131,12 +137,12 @@ function SetMenu.rows()
 	add("check", "become", "Become Sora", { help = "Turns you into Sora, or back.",
 		get = function(env) return env.sora and 1 or 0 end, args = function(_, v) return { "kh2sora_menu_become", text(v) } end })
 	add("list", "character", "Character", { cvar = "kh2sora_character",
-		hint = function(env) return not env.roxas and "Roxas model missing" or nil end,
-		help = "Roxas chains two finishers. Xion strikes twice on the link. Axel opens with two hits and has longer reach. Missing models use Sora.",
-		get = function(env) return Character.clean(env.str("kh2sora_character")) end,
+		hint = function(env) return modelHint(env, fighter(env)) end,
+		help = "Roxas chains two finishers. Xion strikes twice on the link. Axel opens with two hits and has longer reach. Tap Attack just before a link to queue it. Changes wait for the swing to end.",
+		get = fighter,
 		options = function(env)
 			local o = {}
-			for i, c in ipairs(Character.LIST) do o[i] = { c[1], c[2] } end
+			for i, c in ipairs(Character.LIST) do o[i] = { c[1], c[2], hint = modelHint(env, c[1]) } end
 			return o
 		end,
 		args = function(_, v) return { "kh2sora_character", v } end })
@@ -144,6 +150,7 @@ function SetMenu.rows()
 		words = "outfit valor wisdom limit master final anti form clothes",
 		help = "What you wear in your normal state. A world also changes Sora's Drive Forms, his Keyblade's colours and his portrait. A Drive Form's clothes are only a look: no powers, no other moves. Everyone sees it.",
 		get = function(env)
+			if Costume.FIGHTERS[fighter(env)] then return "none" end
 			local s = env.str("kh2sora_costume")
 			return Costume.outfit(s) or not isRoxas(env) and Costume.clean(s) or "none" -- (Roxas wears none of the worlds')
 		end,
@@ -156,6 +163,7 @@ function SetMenu.rows()
 		end,
 		args = function(_, v) return { "kh2sora_costume", v } end,
 		why = function(env)
+			if Costume.FIGHTERS[fighter(env)] then return "Costumes are for Sora and Roxas." end
 			for _, there in pairs((isRoxas(env) and env.roxas_outfits or not isRoxas(env) and env.costumes) or {}) do if there then return nil end end
 			return "Not in your build. Run Setup again to add them."
 		end })

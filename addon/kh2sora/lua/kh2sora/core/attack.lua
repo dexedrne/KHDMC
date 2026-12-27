@@ -106,7 +106,7 @@ local function begin(s, entry, mode)
 	s.anim = nil
 	s.atk = string.lower(entry.name)
 	s.swing = (s.swing or 0) + 1
-	s.connected = false
+	s.connected, s.link_queued = false, false
 	s.takeoff, s.no_steer, s.land_age = 0, 0, -1
 	s.held, s.released, s.ceiling_hit = false, false, false
 	s.roll_air = false

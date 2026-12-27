@@ -86,7 +86,11 @@ local function lists() -- what can only change while it is closed
 		env.looks[i] = { key = d.key, label = d.label, here = rel == nil or file.Exists("lua/" .. rel, "GAME") }
 	end
 	env.models = models()
-	env.roxas = KH2Sora.HasFile ~= nil and Character.has(KH2Sora.HasFile)
+	env.fighters = {}
+	for _, c in ipairs(Character.LIST) do
+		env.fighters[c[1]] = KH2Sora.HasFile ~= nil and Character.shown(c[1], KH2Sora.HasFile) == c[1]
+	end
+	env.roxas = env.fighters.roxas
 	env.form_clothes = env.roxas and KH2Sora.FormClothesBuilt ~= nil and KH2Sora.FormClothesBuilt()
 	env.anti_form = KH2Sora.HasFile ~= nil and KH2Sora.HasFile("models/kh2sora/anti_body.mdl")
 end

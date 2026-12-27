@@ -11,10 +11,11 @@
 --     swings; at = { mid, sway, last, every }: only frames mid +- sway of its 0 .. last, back and forth in `every` seconds; nil = it plays
 --   Character.voice_row(n, sora, his) -> row number | nil   the row of `his` (his own voice rows) for Sora's row n (sora = that row of the playing
 --     table): his own; where he has none his row 7 (the shout at a spell; the user was told), never Sora's clip; nil where Sora is silent too
+local Costume = include and include("kh2sora/core/costume.lua") or require("kh2sora.core.costume")
 local Character = {}
 Character.LIST = { { "sora", "Sora" }, { "roxas", "Roxas" }, { "xion", "Xion" }, { "axel", "Axel" } }
 local function guest(key)
-	return key == "xion" or key == "axel"
+	return Costume.FIGHTERS[key] == true
 end
 
 function Character.clean(s)
@@ -29,6 +30,8 @@ end
 
 function Character.models(key, body, has)
 	if guest(key) then
+		local parts = Costume.models(key, body, has)
+		if parts then return parts end
 		local path = directory(key) .. body .. "_body.mdl"
 		if has(path) then return { { "body", path } } end
 		return nil

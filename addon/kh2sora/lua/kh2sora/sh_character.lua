@@ -25,6 +25,7 @@ if SERVER then
 		if not KH2Sora.Arrived(ply) then return end
 		local is, was = Character.clean(ply:GetInfo(NW)), ply:GetNW2Var(NW) -- a bot has no setting: Sora; was = nil: not said yet
 		if was == is then return end
+		if was and ply.GetKS_atk and ply:GetKS_atk() ~= 0 then return end
 		ply:SetNW2String(NW, is)
 		if is ~= (was or "sora") then KH2Sora.Log("CHARACTER ply=%d is=%s", ply:EntIndex(), is) end
 	end
@@ -40,16 +41,13 @@ function KH2Sora.HasFile(path) -- this PC's build; it stays as it is while the g
 	if has[path] == nil then has[path] = file.Exists(path, "GAME") end
 	return has[path]
 end
-local said, whole = false, nil -- whole = this PC's build has all of him: asked once (HasFile)
-local function built()
-	if whole == nil then whole = Character.has(KH2Sora.HasFile) end
-	return whole
-end
+local shown, said = {}, {}
 function KH2Sora.CharacterOf(ply)
 	local want = KH2Sora.Fighter(ply)
-	local is = Character.shown(want, KH2Sora.HasFile, built)
-	if is ~= want and not said then
-		said = true
+	shown[want] = shown[want] or Character.shown(want, KH2Sora.HasFile)
+	local is = shown[want]
+	if is ~= want and not said[want] then
+		said[want] = true
 		KH2Sora.Log("CHARACTER missing model for %s: drawing Sora", want)
 	end
 	return is

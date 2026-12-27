@@ -175,11 +175,25 @@ def fur_normals(pos, tris):
     return n
 
 
-def prepare(args, key, bodies, sk):
+def source_links(links):
+    """Keep the strongest three influences after computing the full reference position."""
+    if not links or any(w < 0 or not np.isfinite(w) for _, w in links):
+        raise ValueError("invalid mesh weights")
+    best = sorted(links, key=lambda link: -link[1])[:3]
+    total = sum(w for _, w in best)
+    if total <= 0:
+        raise ValueError("unweighted vertex")
+    return [(b, w / total) for b, w in best if w > 0]
+
+
+def prepare(args, key, bodies, sk, *, fighter=None):
     """bodies = {body: its reference pose}, sk = his skeleton -> compile_jobs' job, its form = "costume_<key>", tris = how many triangles, skin =
     {body: the material with his face | None} for face.py, made = {texture: file} (whole VTFs), glow = {body: {glowing material: the still one}}"""
     from . import compile as c   # (it imports this file)
-    files = {b: os.path.join(args.bake, "out", *p.split("/")) for b, p in zip(roster.BODIES, roster.outputs(key))}
+    if fighter is None:
+        files = {b: os.path.join(args.bake, "out", *p.split("/")) for b, p in zip(roster.BODIES, roster.outputs(key))}
+    else:
+        files = {"sora": fighter}
     lack = [b for b, p in files.items() if not os.path.isfile(p)]
     if lack:
         raise ValueError(f"the bake has no {', '.join(lack)} body")
@@ -192,7 +206,11 @@ def prepare(args, key, bodies, sk):
             raise ValueError(f"{body}: a corner hangs on a bone that is not Sora's")
         first = np.concatenate([[0], np.cumsum(mdl.verts["n"])]).astype(int)
         links = [[(int(b), float(p[3])) for b, p in zip(mdl.infl["b"][a:z], mdl.infl["p"][a:z])] for a, z in zip(first, first[1:])]
+        if fighter is not None:
+            links = [source_links(row) for row in links]
         ref_s, pos = c.source_mats(ref_k, args.scale), c.source_points(skrg.positions(mdl, ref_k), args.scale)
+        if not np.isfinite(pos).all():
+            raise ValueError(f"{body}: invalid vertex position")
         tris = [(g, t) for g in mdl.groups for t in mdl.idx[g.first:g.first + g.n].reshape(-1, 3).astype(np.int64)]
         if not tris:
             raise ValueError(f"{body}: no triangles")
@@ -225,12 +243,17 @@ def prepare(args, key, bodies, sk):
             name = model(key, body, p.name)
             with open(os.path.join(args.work, f"{name}.smd"), "w", encoding="ascii", newline="\n") as f:
                 f.write(smd.write_text(names, sp, c.frames_for(ref_s[None], p.all, sp), out))
-            qcp = os.path.join(args.work, name.replace("/", "_") + ".qc")
-            with open(qcp, "w", encoding="ascii", newline="\n") as f:
-                f.write(qc_text(key, body, p.name, f"{name}.smd", names))
-            job["qcs"].append(qcp)
-            job["models"].append((name, names))
+            # A fighter keeps the same mesh, but each form supplies its own sequences.
+            for target in roster.BODIES if fighter is not None else (body,):
+                dest = model(key, target, p.name)
+                qcp = os.path.join(args.work, dest.replace("/", "_") + ".qc")
+                with open(qcp, "w", encoding="ascii", newline="\n") as f:
+                    f.write(qc_text(key, target, p.name, f"{name}.smd", names))
+                job["qcs"].append(qcp)
+                job["models"].append((dest, names))
             job["tris"] += n
+        if fighter is not None:
+            continue
         t = roster.FACE[key]
         job["skin"][body] = next((m[0] for (g, _), m in zip(tris, layers) if g.tex == t and not g.attr & skrg.ATTR_ALPHA and m), None)
     matdir = c.blade_mat_dir(args.out)
@@ -245,7 +268,7 @@ def prepare(args, key, bodies, sk):
     for name, look in sorted(pics.mats.items()):
         with open(os.path.join(matdir, f"{name}.vmt"), "w", encoding="ascii", newline="\n") as f:
             f.write(textures.vmt_costume(*look))
-    c.log(f"costume {key} ({roster.label(key)}): {len(job['models'])} models, {job['tris']} tris, {len(pics.tex)} pictures")
+    c.log(f"costume {key} ({roster.label(key) if fighter is None else 'local fighter'}): {len(job['models'])} models, {job['tris']} tris, {len(pics.tex)} pictures")
     return job
 
 

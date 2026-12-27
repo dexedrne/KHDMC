@@ -6,11 +6,15 @@ KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMO
 - **Xion** strikes twice on the middle swing. The target has to stay in reach for both contacts.
 - **Axel** opens with two contacts and gets 18% more reach on basic swings. His tuning is experimental.
 
-Choose **Character** in the GMODHearts settings or use `kh2sora_character roxas`, `kh2sora_character xion`, `kh2sora_character axel` or `kh2sora_character sora`. Keep air combos enabled for the Friends combo lengths. These profiles use the existing ground and air animations. In duels, basic melee hits use Arena scoring before the server HP multiplier. A complete four-contact ground string scores 35 for Roxas or 24 for Xion.
+Choose **Character** in GMODHearts settings or use `kh2sora_character` with `sora`, `roxas`, `xion` or `axel`. The menu shows which models are ready on your PC. You can pick any combat profile. If you change fighters during an attack, your last choice takes effect after the string ends.
 
-**Model support** — Setup builds Roxas. Xion and Axel use Sora’s model unless a compatible local model is installed. For model authors, the base mesh paths are `models/kh2sora/xion/sora_body.mdl` and `models/kh2sora/axel/sora_body.mdl`. Each needs a complete mesh rigged to the GMODHearts Sora body with its sequences. Voice and weapon assets come from the base addon.
+**Linking attacks in 0.2.0** — Keep air combos enabled. With Roxas, Xion or Axel, tap Attack up to six motion frames early (about 100 ms) for a ground or air follow-up. One tap queues one swing. The usual hit check still applies, including Combo Master. With Roxas, tap again as the first finisher lands to chain the second. Sora and Drive Forms keep their usual timing.
 
-[Download the KHDMC preview](https://github.com/dexedrne/KHDMC/releases/tag/khdmc-v0.1.0) · [Installation](#install)
+Basic duel contacts use Arena scoring before the server HP multiplier. A complete four-contact ground string scores 35 for Roxas or 24 for Xion.
+
+**Models** — Setup builds Roxas. Xion and Axel use Sora’s model until you [import a compatible local pack](#local-model-packs). They keep the base animations, voice and weapons. Your saved costume stays available when you switch back to Sora or Roxas.
+
+[Download KHDMC 0.2.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.2.0/KHDMC-0.2.0.zip) · [Installation](#install)
 
 <p align="center">
 <a href="#install">Install</a> &nbsp;·&nbsp;
@@ -195,13 +199,30 @@ pictures on this page show.
 
 <p align="center"><img src="branding/png/setup-window.jpg" alt="Setup's window while it makes the light effects, with a bar and a list of what is done" width="640"></p>
 
-4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.1.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.1.0/KHDMC-0.1.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
+4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.2.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.2.0/KHDMC-0.2.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
 
 Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **Become Sora**.
 
-**Restore GMODHearts** by running its original 2.0.0 Setup again.
+**Restore GMODHearts** by running its original 2.0.0 Setup again. Remove any separate local fighter folders you installed.
 
 **Steam Deck (not tested by us):** run Setup on a Windows PC, then press **Copy for my Steam Deck** in its window. More in the [player guide](docs/PLAYER_GUIDE.md), section 8.
+
+### Local model packs
+
+Optional, on each PC that should display the models. Use only files you have permission to use. Keep the output private and out of Workshop, server downloads and shared folders.
+
+1. Finish PC Setup above and keep its `build` folder. Close Garry’s Mod and Setup. Back up `builder\gmod\costumes.py`. Extract [the importer](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.2.0/KHDMC-0.2.0-importer.zip) beside `Setup.cmd`, merging the `builder` folder.
+2. Point `--looks` at a folder containing `xion\obj\P_EX100.mdlx` or `axel\obj\P_EX100.mdlx`. Point `--obj` at a flat folder with your compatible reference rig and motions (`P_EX100.mdlx`, `P_EX100.mset`, `W_EX010.mdlx`, `W_EX010.mset`). The pack must match the first 228 body bones. Only the base mesh is imported. It keeps the same appearance through all six Drive Forms.
+3. In PowerShell in the Setup folder, adjust the paths and run the following commands. For Axel change both occurrences of `xion` to `axel`.
+
+```powershell
+$env:DOTNET_ROOT = (Resolve-Path .\kit\dotnet).Path
+.\kit\python\python.exe -I -B .\builder\import_fighter.py xion --looks "D:\looks" --obj "D:\obj" --sorabake ".\build\kh2.work\cs\sorabake\sorabake.exe" --game "D:\SteamLibrary\steamapps\common\GarrysMod\garrysmod" --out ".\build\khdmc_xion"
+```
+
+4. Move the finished `khdmc_xion` folder from `build` into `GarrysMod\garrysmod\addons`. Keep it separate from `kh2sora`. Restart and check **Character** for **Model ready**. The importer requires a new output folder. Move an older build aside before replacing it.
+
+For an offline conversion check, replace `--game` and its path with `--prepare-only`. This produces compiler inputs for inspection. Only the compiled addon belongs in the game.
 
 <details>
 <summary><b>Setup step by step: PS2 disc, options, what it touches, uninstall</b></summary>

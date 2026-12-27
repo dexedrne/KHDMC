@@ -113,6 +113,32 @@ class Made(unittest.TestCase):
         for b in ("b090", "b086"):
             self.assertIn(f'$bonemerge "{b}"', qc)
 
+    def test_local_fighter(self):
+        mesh = next(iter(self.models))
+        job = costumes.prepare(self.args, "xion", self.bodies, self.sk, fighter=mesh)
+        self.assertEqual(len(job["qcs"]), 28)
+        self.assertEqual(job["skin"], {})
+        for path in job["qcs"]:
+            qc = self.text(path)
+            name, part = os.path.basename(path)[:-3].split("_")[-2:]
+            self.assertIn(f'$modelname "kh2sora/costume/xion/{name}_{part}.mdl"', qc)
+            self.assertIn(f'$includemodel "kh2sora/{name}_{part}.mdl"', qc)
+            self.assertIn(f'"costume/xion/sora_{part}.smd"', qc)
+        failed, moved = self.compile([job])
+        self.assertEqual((failed, moved), ({}, 28 * 4))
+        self.assertIn("anti_coat.dx90.vtx", self.left("xion"))
+        self.models[mesh].infl["b"][0] = N
+        with self.assertRaisesRegex(ValueError, "bone"):
+            costumes.prepare(self.args, "xion", self.bodies, self.sk, fighter=mesh)
+
+    def test_fighter_weights(self):
+        links = costumes.source_links([(1, 0.1), (2, 0.35), (3, 0.2), (4, 0.35)])
+        self.assertEqual([b for b, _ in links], [2, 4, 3])
+        self.assertAlmostEqual(sum(w for _, w in links), 1)
+        for bad in (0, -1, float("nan")):
+            with self.assertRaises(ValueError):
+                costumes.source_links([(0, bad)])
+
     def test_says_where_the_face_is(self):
         """gmod/face.py looks for the face at that material; equal pictures are one, so its number is not KH2's"""
         for m in self.models.values():

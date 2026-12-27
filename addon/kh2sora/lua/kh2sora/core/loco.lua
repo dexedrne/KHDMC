@@ -657,6 +657,7 @@ local function set_mode(s, m)
 				s.ev.swing_end = true
 			end
 			s.atk = nil
+			s.link_queued = false
 		end
 		s.mode, s.gfr = m, 0
 		s.mseq = Loco.next_seq(s)
@@ -795,6 +796,7 @@ function Loco.new(yaw)
 		atk = nil, -- the swing's motion name ("a300" ...) in the attack modes
 		d74 = 0, d75 = 0, -- the combo counters (status +0xd74 / +0xd75; core/combo.lua)
 		cmd_lock = 0, -- GFR the attack command is refused (+0xb94; frame trigger 16 of A300-A302)
+		link_queued = false,
 		connected = false, -- this swing connected (+0x120 bit 25)
 		swing = 0, -- +1 per swing start
 		-- guard (guard task 3)
@@ -1420,6 +1422,21 @@ local function pre(s, input, fresh, floor)
 	-- the release watch (kairiphys.cpp 334; EXE step 3)
 	if s.held and not input.jump_down then
 		s.held, s.released = false, true
+	end
+
+	-- A Friends tap waits for the actual link frame. The ordinary gate still checks contact.
+	if s.link_queued or input.attack_pressed then
+		local pending = s.link_queued
+		s.link_queued = false
+		local limits = PRE.limits_of(input)
+		if limits and limits.friends and input.combo_ctx and (s.mode == "attack" or s.mode == "airattack") then
+			local opens = Combo.link_frame(s.atk, s.d75, limits)
+			local at = s.kq and input.attack_sub == 1 and g_mid or s.gfr
+			if opens and (pending or at >= opens - 6 and at < opens) then
+				s.link_queued = s.gfr < opens
+				input = setmetatable({ attack_pressed = not s.link_queued, attack_sub = 0 }, { __index = input })
+			end
+		end
 	end
 
 	-- C4: an attack press made on the frame between the steps (input.attack_sub == 1) is read there, at its own clock

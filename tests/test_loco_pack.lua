@@ -495,3 +495,36 @@ check.run("limit_modes_appended", function()
 	check.eq(Pack.mode_id("cast"), 23); check.eq(Pack.mode_id("hover"), 27); check.eq(Pack.mode_id("limit"), 28); check.eq(Pack.mode_id("airlimit"), 29)
 	check.eq(Pack.mode_name(Pack.mode_id("airlimit")), "airlimit")
 end)
+
+check.run("Friends taps survive prediction, wait for contact and fire once", function()
+	local Combo = require("kh2sora.core.combo")
+	local C = require("kh2sora.core.character")
+	Combo.set_data(require("fixtures.combat_ref"))
+	local function runLink(key, name, at, hit, sub)
+		local s = Loco.new(0)
+		local air = name == "a330"
+		s.atk, s.mode, s.gfr = name, air and "airattack" or "attack", at - 2
+		s.d74, s.d75, s.swing = name == "a304" and 3 or 1, 1, 1
+		local limits = C.limits(key, { comboGround = 3, comboAir = 3, finisherCount = 1 })
+		local ctx = { targets = { { dist = 100, dy = -10, cos = 1, h = 80 } } }
+		local world = { on_ground = not air, got_dz = 0, req_dz = 0 }
+		for i = 1, 6 do
+			s = Pack.unpack(Pack.pack(s))
+			Loco.step(s, { aircombo = true, limits = limits, combo_ctx = ctx, connected = hit and i == 2,
+				attack_pressed = i == 1, kh2clock = sub, attack_sub = sub and i == 1 and 1 or nil }, world)
+			if i == 1 then check.eq(s.swing, 1, "no early cut") end
+		end
+		check.eq(s.link_queued, false)
+		return s.swing, s.atk
+	end
+	for _, key in ipairs({ "roxas", "xion", "axel" }) do
+		local n, name = runLink(key, "a300", 17, true)
+		check.eq(n, 2); check.eq(name, "a302")
+		check.eq(runLink(key, "a300", 16, true), 1, "too early")
+		check.eq(runLink(key, "a300", 18, false), 1, "miss")
+		check.eq(runLink(key, "a300", 18, true, true), 2, "between steps")
+		check.eq(runLink(key, "a330", 16, true), 2, "air link")
+		check.eq(runLink(key, "a304", 30, true), key == "roxas" and 2 or 1, "extra finisher")
+	end
+	check.eq(runLink("sora", "a300", 18, true), 1)
+end)

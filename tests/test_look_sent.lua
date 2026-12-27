@@ -53,3 +53,18 @@ check.run("the server publishes independent Friends choices and rejects unknown 
 	check.eq(KH2Sora.Fighter(a), "sora")
 	check.eq(KH2Sora.Fighter(b), "xion")
 end)
+
+check.run("changing fighter mid-string waits for recovery and takes the latest choice", function()
+	local p = join({ kh2sora_character = "roxas" })
+	tick(); tick(); tick()
+	function p:GetKS_atk() return self.atk end
+	p.atk, p.info.kh2sora_character = 151, "xion"
+	tick()
+	check.eq(KH2Sora.Fighter(p), "roxas")
+	p.atk, p.info.kh2sora_character = 155, "axel"
+	tick()
+	check.eq(KH2Sora.Fighter(p), "roxas")
+	p.atk = 0
+	tick()
+	check.eq(KH2Sora.Fighter(p), "axel")
+end)

@@ -71,6 +71,7 @@ Pack.FIELDS = {
 	{ "adodge_ok", "Bool" },
 	-- final task 4 (appended): the glide leans left / right (its motion)
 	{ "gbank_l", "Bool" }, { "gbank_r", "Bool" },
+	{ "link_queued", "Bool" },
 	{ "hang_off", "Bool" }, -- ledge grab (appended): no new grab before the floor
 }
 
@@ -145,6 +146,7 @@ function Pack.pack(s, o)
 	o.adodge_ok = s.adodge_ok and true or false
 	o.gbank_l = s.bank == "l"
 	o.gbank_r = s.bank == "r"
+	o.link_queued = s.link_queued or false
 	o.hang_off = s.hang_off and true or false
 	return o
 end
@@ -180,6 +182,7 @@ function Pack.unpack(f)
 		drive_to = math.floor((f.drive_to or 0) + 0.5),
 		adodge_ok = f.adodge_ok and true or false,
 		bank = f.gbank_l and "l" or f.gbank_r and "r" or nil,
+		link_queued = f.link_queued or false,
 		hang_off = f.hang_off and true or false,
 	}
 end

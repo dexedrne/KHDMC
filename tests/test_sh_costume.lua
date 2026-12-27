@@ -148,4 +148,24 @@ check.run("an outfit with the switch off: nobody, no file asked for", function()
 	check.eq(KH2Sora.OutfitOf(p), nil); check.eq(KH2Sora.LookOf(p), "sora"); check.eq(KH2Sora.OutfitSkin(p), 0); check.eq(next(files), nil)
 	p.nw.kh2sora_character = "roxas"; check.eq(KH2Sora.OutfitSkin(p), 0)
 end)
+
+check.run("local fighters keep their own mesh in forms and never inherit a saved outfit", function()
+	for _, key in ipairs({ "xion", "axel" }) do
+		load(false)
+		local p = player(1)
+		p.nw.kh2sora_character, p.nw.kh2sora_costume = key, "valor"
+		check.eq(KH2Sora.LookOf(p), key)
+		check.eq(KH2Sora.OutfitOf(p), nil)
+		local m = KH2Sora.LookModels(key, "anti")
+		check.eq(#m, 4)
+		check.eq(m[4][2], "models/kh2sora/costume/" .. key .. "/anti_coat.mdl")
+		load(false)
+		file.Exists = function(path)
+			return path:find("/costume/", 1, true) ~= nil and not path:find("anti_coat.dx90.vtx", 1, true)
+		end
+		check.eq(KH2Sora.LookOf(p), "sora")
+		check.eq(KH2Sora.Fighter(p), key)
+		check.eq(KH2Sora.LookModels(key, "sora"), nil)
+	end
+end)
 _G.include = old.include
