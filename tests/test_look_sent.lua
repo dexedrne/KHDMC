@@ -15,6 +15,7 @@ local function join(info)
 	local p = { info = info or {}, nw = {}, sets = 0 }
 	function p:GetInfo(k) return self.info[k] or "" end
 	function p:GetNW2Var(k) return self.nw[k] end
+	function p:GetNW2String(k, fallback) return self.nw[k] or fallback end
 	local function set(self, k, v) self.nw[k], self.sets = v, self.sets + 1 end
 	p.SetNW2String, p.SetNW2Bool = set, set
 	local id = #players + 1
@@ -41,4 +42,14 @@ end)
 check.run("costumes off as he joins: said once they are on", function()
 	on = false local p = join({ kh2sora_costume = "none" }) for _ = 1, 4 do tick() end check.eq(p.nw.kh2sora_costume, nil)
 	on = true tick() check.eq(p.nw.kh2sora_costume, "none")
+end)
+
+check.run("the server publishes independent Friends choices and rejects unknown keys", function()
+	local a, b = join({ kh2sora_character = "Axel" }), join({ kh2sora_character = "Xion" })
+	tick(); tick(); tick()
+	check.eq(KH2Sora.Fighter(a), "axel")
+	check.eq(KH2Sora.Fighter(b), "xion")
+	a.info.kh2sora_character = "bad-key"; tick()
+	check.eq(KH2Sora.Fighter(a), "sora")
+	check.eq(KH2Sora.Fighter(b), "xion")
 end)

@@ -576,6 +576,7 @@ local pushOn = false -- this Move call's kh2sora_feature_actorpush (hull() reads
 
 -- ---------------------------------------------------------------- collision (decision 0001 mode a, from the spike)
 -- an actor Sora can overlap (NPC / NextBot / another player / a boss: core/actor.lua): the separation rule below applies to these only
+local Character = include("kh2sora/core/character.lua")
 local Actor = include("kh2sora/core/actor.lua")
 local function isActor(ent) return IsValid(ent) and Actor.is(ent) end
 -- the overlap kind M.overlap_skips takes: actor / world / physics (a free physics prop: M.prop_kind, from the class and
@@ -1640,6 +1641,7 @@ hook.Add("Move", "kh2sora_move", function(ply, mv)
 	local abilB = KH2Sora.AbilBOn() -- abilities_b task 2
 	local abilC = KH2Sora.AbilCOn() -- abilities_c task 1
 	local limits = (aircOn or afinOn or abilA or abilB or abilC) and abil.limits or nil
+	if aircOn and KH2Sora.Fighter then limits = Character.limits(KH2Sora.Fighter(ply), limits) end
 	local qrunOn = CV.QRunOn() -- wisdom task 8
 	local glideOn = CV.GlideOn() -- final task 4
 	local qrunBase = steps and qrunOn and KH2Sora.GrowthOn(ply, "quickrun") -- HUD H4: off on his ability screen (base Sora only; Square still rolls / guards)

@@ -1,7 +1,6 @@
--- Whom a player plays as (the Roxas skin; our notes). Only the look and the voice: moves, forms and rules are
--- Sora's. Pure: no GMod globals (glue: sh_character.lua).
+-- Player choices and local model packs. Combat uses the server choice even when a mesh is missing.
 --   Character.LIST = { { key, label } .. }
---   Character.clean(s) -> "sora" | "roxas"            anything else = "sora"
+--   Character.clean(s) -> fighter key            anything else = "sora"
 --   Character.shown(want, has) -> key                 has(path) = this PC's build has the file
 --   Character.has(has) -> bool                       this PC's build has him (all his parts on Sora's own body)
 --   Character.models(key, body, has) -> { { part, path } .. } | nil      body = "sora" | a form's key; nil = draw Sora's own
@@ -13,26 +12,39 @@
 --   Character.voice_row(n, sora, his) -> row number | nil   the row of `his` (his own voice rows) for Sora's row n (sora = that row of the playing
 --     table): his own; where he has none his row 7 (the shout at a spell; the user was told), never Sora's clip; nil where Sora is silent too
 local Character = {}
-Character.LIST = { { "sora", "Sora" }, { "roxas", "Roxas" } }
-local DIR = "models/kh2sora/roxas/"
+Character.LIST = { { "sora", "Sora" }, { "roxas", "Roxas" }, { "xion", "Xion" }, { "axel", "Axel" } }
+local function guest(key)
+	return key == "xion" or key == "axel"
+end
 
 function Character.clean(s)
-	return string.lower(tostring(s or "")) == "roxas" and "roxas" or "sora"
+	local key = string.lower(tostring(s or ""))
+	if key == "roxas" or guest(key) then return key end
+	return "sora"
+end
+
+local function directory(key)
+	return "models/kh2sora/" .. key .. "/"
 end
 
 function Character.models(key, body, has)
+	if guest(key) then
+		local path = directory(key) .. body .. "_body.mdl"
+		if has(path) then return { { "body", path } } end
+		return nil
+	end
 	if key ~= "roxas" then return nil end
 	local out = {}
-	for i, part in ipairs({ "body", "fingers", "own" }) do -- own = hair and jacket
-		local p = DIR .. body .. "_" .. part .. ".mdl"
-		if not has(p) then return nil end -- never half of him
+	for i, part in ipairs({ "body", "fingers", "own" }) do
+		local p = directory(key) .. body .. "_" .. part .. ".mdl"
+		if not has(p) then return nil end
 		out[i] = { part, p }
 	end
 	return out
 end
 
 function Character.moves(key, has)
-	local p = DIR .. "sora_moves.mdl"
+	local p = directory("roxas") .. "sora_moves.mdl"
 	return key == "roxas" and has(p) and p or nil
 end
 
@@ -66,8 +78,10 @@ end
 
 function Character.has(has) return Character.models("roxas", "sora", has) ~= nil end
 
-function Character.shown(want, has, whole) -- whole() = Character.has(has), known already
-	return Character.clean(want) == "roxas" and (whole or Character.has)(has) and "roxas" or "sora"
+function Character.shown(want, has, whole)
+	local key = Character.clean(want)
+	if guest(key) then return Character.models(key, "sora", has) and key or "sora" end
+	return key == "roxas" and (whole or Character.has)(has) and "roxas" or "sora"
 end
 
 local CAST = 7
@@ -78,6 +92,48 @@ function Character.voice_row(n, sora, his)
 		if c.key then return his[CAST] and CAST or nil end
 	end
 	return nil
+end
+
+-- Movement reads the same replicated choice on both sides. Never change the cached ability set.
+function Character.limits(key, limits)
+	if not limits or key ~= "roxas" and not guest(key) then return limits end
+	local own = {}
+	for k, v in pairs(limits) do own[k] = v end
+	own.comboGround, own.comboAir = 3, 3
+	own.friends = true
+	own.finisherCount = key == "roxas" and 2 or 1
+	return own
+end
+
+-- Base Keyblade contacts only. Powers use the GMod attack scale, so defense and boosts still apply.
+-- Split contacts use the local blade window; the second half needs another collision.
+local profiles = {
+	roxas = { { 100 }, { 80 }, { 200 }, { 200 } },
+	xion = { { 100 }, { 65, 33 }, { 250 } },
+	axel = { { 75, 75 }, { 110 }, { 175 } }
+}
+
+function Character.swing(key, name, step, finishers)
+	local chain = profiles[key]
+	if not chain then return nil end
+	if not name then return nil end
+	name = string.lower(name)
+	if name == "a303" or name == "a304" or name == "a332" or name == "a333" then
+		return chain[2 + (finishers or 1)]
+	end
+	if name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" then
+		return chain[step == 2 and 2 or 1]
+	end
+end
+
+function Character.contact(move, win, frame)
+	if not move or (win.power or 0) <= 0 then return nil end
+	-- The standard link already has two separate attack windows. Keep the gap between them.
+	if move[2] and (win.atkp == 128 or win.atkp == 147) then
+		return win.atkp == 128 and 1 or 2
+	end
+	if move[2] and frame >= math.ceil((win.start + win.over) / 2) then return 2 end
+	return 1
 end
 
 return Character

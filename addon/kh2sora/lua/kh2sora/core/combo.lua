@@ -431,6 +431,8 @@ function Combo.press(cs, ctx)
 		local idx, e = by_id(S, ID_COUNTERGUARD, c, ctx.form)
 		if idx then return make_entry(idx, e), "reflect" end
 	end
+	-- Keep automatic ability substitutions from replacing the Friends string.
+	if ctx.limits and ctx.limits.friends then c.stats = nil end
 	local cur = motion_id(ctx.motion)
 	local marks = {}
 	for _, t in ipairs(ctx.targets or {}) do

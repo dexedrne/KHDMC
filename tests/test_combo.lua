@@ -919,3 +919,25 @@ check.run("mb_pick", function() -- Magnet Burst: an air finisher (rows 22 / 25),
 	check.eq(fin({ GLK(400) }, 1, st).idx, 25, "his lock-on target far ahead"); check.eq(fin({ GLK(200) }, 1, st).name, "A332", "near: the plain one")
 	check.eq(fin({ GT(100, 60) }, nil, nil).name ~= "A346", true, "not equipped")
 end)
+
+check.run("Roxas links a second finisher without giving it to the other players", function()
+	local C = require("kh2sora.core.character")
+	local shared = { comboGround = 4, comboAir = 4, finisherCount = 1 }
+	Combo.set_data(fixture)
+	for _, key in ipairs({ "roxas", "xion", "axel" }) do
+		local limits = C.limits(key, shared)
+		local cs = Combo.new()
+		local motion
+		for i, gfr in ipairs({ 0, 23, 44 }) do
+			local entry = Combo.press(cs, ctx{ motion = motion, gfr = gfr, connected = i > 1,
+				limits = limits, stats = { [90] = true, [93] = true, [94] = true },
+				targets = { { dist = 100, dy = -10, cos = 1, h = 80 } } })
+			motion = entry.name
+			check.eq(motion, ({ "A300", "A302", "A304" })[i])
+		end
+		local e = Combo.press(cs, ctx{ motion = "A304", gfr = 40, connected = true, limits = limits })
+		check.eq(e ~= nil, key == "roxas")
+	end
+	check.eq(shared.comboGround, 4)
+	check.eq(C.limits("sora", shared), shared)
+end)

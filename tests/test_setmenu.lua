@@ -287,14 +287,20 @@ check.run("search: every word, also in the help; empty = the page again", functi
 	end
 end)
 
-check.run("Sora or Roxas: grey with the reason without him in the build", function()
-	local r, had = row("character"), cv.kh2sora_character
-	cv.kh2sora_character, env.roxas = "roxas", false
-	check.eq(M.why(r, env), "Roxas is not in your build. Run Setup again to add him."); check.eq(r.options(env)[2].grey, true); check.eq(r.hint(env), "None in your build")
-	env.roxas = true
-	check.eq(M.why(r, env), nil); check.eq(r.options(env)[2].grey, false); check.eq(r.get(env), "roxas"); check.eq(table.concat(r.args(env, "sora"), " "), "kh2sora_character sora")
+check.run("the fighter menu works even without a Roxas build", function()
+	local r, had, built = row("character"), cv.kh2sora_character, env.roxas
+	env.roxas = false
+	check.eq(M.why(r, env), nil)
+	for i, key in ipairs({ "sora", "roxas", "xion", "axel" }) do
+		local option = r.options(env)[i]
+		check.eq(option[1], key)
+		check.eq(not option.grey, true)
+		cv.kh2sora_character = key
+		check.eq(r.get(env), key)
+		check.eq(table.concat(r.args(env, key), " "), "kh2sora_character " .. key)
+	end
 	cv.kh2sora_character = "somebody"; check.eq(r.get(env), "sora")
-	cv.kh2sora_character, env.roxas = had, nil
+	cv.kh2sora_character, env.roxas = had, built
 end)
 
 check.run("cursor, pages and scrolling: the cursor's row is always on the screen", function()

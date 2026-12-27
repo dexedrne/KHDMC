@@ -1,8 +1,16 @@
-<p align="center"><img src="branding/png/gmodhearts-logo-readme.png" alt="GMODHearts" width="800"></p>
+# KHDMC
 
-<h3 align="center">Play as Sora and Roxas from Kingdom Hearts II in Garry's Mod</h3>
+KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-<p align="center"><a href="https://github.com/cristinathegamer056/GMODHearts/releases/latest"><img src="https://img.shields.io/github/v/release/cristinathegamer056/GMODHearts?style=for-the-badge&label=Download&color=c8962e&labelColor=1f1b4d" alt="Download the latest release"></a></p>
+- **Roxas** can chain a second finisher after landing the first.
+- **Xion** strikes twice on the middle swing. The target has to stay in reach for both contacts.
+- **Axel** opens with two contacts and gets 18% more reach on basic swings. His tuning is experimental.
+
+Choose **Character** in the GMODHearts settings or use `kh2sora_character roxas`, `kh2sora_character xion`, `kh2sora_character axel` or `kh2sora_character sora`. Keep air combos enabled for the Friends combo lengths. These profiles use the existing ground and air animations. In duels, basic melee hits use Arena scoring before the server HP multiplier. A complete four-contact ground string scores 35 for Roxas or 24 for Xion.
+
+**Model support** — Setup builds Roxas. Xion and Axel use Sora’s model unless a compatible local model is installed. For model authors, the base mesh paths are `models/kh2sora/xion/sora_body.mdl` and `models/kh2sora/axel/sora_body.mdl`. Each needs a complete mesh rigged to the GMODHearts Sora body with its sequences. Voice and weapon assets come from the base addon.
+
+[Download the KHDMC preview](https://github.com/dexedrne/KHDMC/releases/tag/khdmc-v0.1.0) · [Installation](#install)
 
 <p align="center">
 <a href="#install">Install</a> &nbsp;·&nbsp;
@@ -113,8 +121,7 @@ pictures on this page show.
   - **Final Form**: two floating Keyblades and Glide.
   - **Anti Form**: sometimes it comes instead of the form you picked, as in KH2. If you want to choose it yourself, switch on **Choose Anti Form yourself** in the settings
     (3 bars; not in KH2).
-- **Roxas** as a second look: his own model, face, portrait and voice on Sora's moves. Each player picks Sora or Roxas in the
-  settings, and he stays Roxas in every Drive Form, with clothes of his own for each one (our idea, not in KH2; you can switch them off).
+- **Roxas** has his own model, face, portrait, voice and Drive Form clothes.
 - **Four costumes**: Sora as he looks in **Halloween Town**, **Christmas Town**, **Space Paranoids** and **Timeless River**, each with all its Drive Forms, Keyblade
   colours, portraits and moving faces. In Timeless River he is black and white, his effects too, and his voice sounds like an old film.
 - **A Drive Form's clothes as a costume**, for Sora and Roxas in the normal state. Only a look, no powers.
@@ -182,15 +189,17 @@ pictures on this page show.
 </details>
 
 ## Install
-1. **Download** both files from the [latest release](https://github.com/cristinathegamer056/GMODHearts/releases/latest): GMODHearts and the GMODHearts kit.
+1. **Download** both files from [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/releases/tag/v2.0.0): GMODHearts and the GMODHearts kit.
 2. **Unzip** both into one folder with a short path, best `C:\Games\GMODHearts`. If Windows asks, let it merge the `kit` folders.
 3. **Close Garry's Mod** and double-click **`Setup.cmd`**. A window opens: press **Make my Sora!** It took 50 to 65 minutes on our PC.
 
 <p align="center"><img src="branding/png/setup-window.jpg" alt="Setup's window while it makes the light effects, with a bar and a list of what is done" width="640"></p>
 
+4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.1.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.1.0/KHDMC-0.1.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
+
 Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **Become Sora**.
 
-**Update:** unzip the new version over the old one and run `Setup.cmd` again.
+**Restore GMODHearts** by running its original 2.0.0 Setup again.
 
 **Steam Deck (not tested by us):** run Setup on a Windows PC, then press **Copy for my Steam Deck** in its window. More in the [player guide](docs/PLAYER_GUIDE.md), section 8.
 

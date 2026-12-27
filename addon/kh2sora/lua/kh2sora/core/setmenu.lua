@@ -131,16 +131,15 @@ function SetMenu.rows()
 	add("check", "become", "Become Sora", { help = "Turns you into Sora, or back.",
 		get = function(env) return env.sora and 1 or 0 end, args = function(_, v) return { "kh2sora_menu_become", text(v) } end })
 	add("list", "character", "Character", { cvar = "kh2sora_character",
-		hint = function(env) return not env.roxas and "None in your build" or nil end,
-		help = "Who you look and sound like. Roxas has all of Sora's moves and Drive Forms. Only for you, and everyone sees it.",
+		hint = function(env) return not env.roxas and "Roxas model missing" or nil end,
+		help = "Roxas chains two finishers. Xion strikes twice on the link. Axel opens with two hits and has longer reach. Missing models use Sora.",
 		get = function(env) return Character.clean(env.str("kh2sora_character")) end,
 		options = function(env)
 			local o = {}
-			for i, c in ipairs(Character.LIST) do o[i] = { c[1], c[2], grey = c[1] == "roxas" and not env.roxas } end
+			for i, c in ipairs(Character.LIST) do o[i] = { c[1], c[2] } end
 			return o
 		end,
-		args = function(_, v) return { "kh2sora_character", v } end,
-		why = function(env) return not env.roxas and "Roxas is not in your build. Run Setup again to add him." or nil end })
+		args = function(_, v) return { "kh2sora_character", v } end })
 	add("list", "costume", "Costume", { cvar = "kh2sora_costume", on = "kh2sora_feature_costumes", anyway = true,
 		words = "outfit valor wisdom limit master final anti form clothes",
 		help = "What you wear in your normal state. A world also changes Sora's Drive Forms, his Keyblade's colours and his portrait. A Drive Form's clothes are only a look: no powers, no other moves. Everyone sees it.",

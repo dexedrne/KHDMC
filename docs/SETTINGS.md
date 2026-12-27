@@ -93,7 +93,7 @@ Your own (client; saved, where nothing else is said):
 
 | ConVar | Default | What it does |
 |---|---|---|
-| `kh2sora_character` | sora | `sora` or `roxas` (needs a build with Roxas) |
+| `kh2sora_character` | sora | `sora`, `roxas`, `xion` or `axel`. A missing model falls back to Sora while combat follows the selected profile. |
 | `kh2sora_costume` | none | What Sora wears: `none` = his normal clothes, `nm` = Halloween Town, `xm` = Christmas Town, `tr` = Space Paranoids, `wi` = Timeless River. Or a Drive Form's clothes, only as a look, for Roxas too: `valor`, `wisdom`, `limit`, `master`, `final`, `anti` (needs a build with them) |
 | `kh2sora_form_clothes` | 1 | 1 = your Roxas has clothes of his own in each Drive Form, and in Anti Form he is all dark; 0 = his normal clothes in all of them. Everybody sees it (needs a build with them) |
 | `kh2sora_anti_pick` | 0 | 1 = Anti Form stands last in your Drive list, for 3 bars, and when you chose it yourself you can go back at any time, in a fight too. It still comes by surprise as well. 0 = as in Kingdom Hearts II: you cannot choose it |

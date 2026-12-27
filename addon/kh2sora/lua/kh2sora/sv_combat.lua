@@ -92,6 +92,7 @@ local function need(path)
 	assert(m, "kh2sora: " .. path .. " did not load")
 	return m
 end
+local Character = need("kh2sora/core/character.lua")
 local Blade = need("kh2sora/core/blade.lua")
 local React = need("kh2sora/core/react.lua")
 local Strike = need("kh2sora/core/strike.lua")
@@ -239,6 +240,7 @@ end
 KH2Sora.CombatHands = handsFor
 -- the one-hit / repeat-hit window index of a sphere (R11: + 100 for the left blade)
 local function handWi(s)
+	if s.win.contact then return 1000 + s.win.contact end
 	return Blade.hand_wi(s.win.index, s.hand and HAND_OF[s.hand] or nil)
 end
 
@@ -246,7 +248,7 @@ end
 -- (EXE), so for him it is one; so it is for GMod's own things, a loose prop and a swung GMod weapon
 local ONCE = { player = true, sora = true, prop = true }
 local function copies(s, kind, wsw)
-	return (ONCE[kind] or wsw.melee) and 1 or Rehit.copies(s.win, s.f or s.g)
+	return (s.win.contact or ONCE[kind] or wsw.melee) and 1 or Rehit.copies(s.win, s.f or s.g)
 end
 local function copyKey(wi, c) return c == 2 and wi .. "+2" or wi end
 
@@ -517,6 +519,9 @@ end
 local function atkRow(win, form)
 	local gen = (form and form ~= 0 and KH2Sora.FormGen and KH2Sora.FormGen[form]) or KH2Sora.CombatGen -- drive task 7
 	local row = gen and gen.atkp and gen.atkp[win.atkp]
+	if win.fighterPower then
+		return setmetatable({ power = win.fighterPower, interval = 0, subs = false }, { __index = row or win })
+	end
 	return row or { power = win.power or 0, react = 0, ks1 = 0, ks2 = 0 }
 end
 
@@ -569,7 +574,12 @@ local function applyHit(ply, h)
 	if sup and not boss then sup.elem = elem end
 	local mrow = KH2Sora.MpRow and KH2Sora.MpRow(ply, row) or row -- magic 2 task 6: Berserk Charge
 	local kh2, gmod, supInfo = Strike.damage(mrow, isSora, scale, attack, sup)
-	if not sup and mpBoost and not boss then kh2, gmod = mpBoost(ply, kh2, gmod, row, scale) end
+	if h.win.fighterPower and isPly and KH2Sora.DuelCanHit(ply, ent) then
+		kh2 = Damage.arena(h.win.fighterPower)
+		gmod = Damage.to_gmod(kh2, scale)
+	elseif not sup and mpBoost and not boss then
+		kh2, gmod = mpBoost(ply, kh2, gmod, row, scale)
+	end
 	local plan = React.plan(row)
 	-- the push / blow direction: Sora -> the target on the ground plane (KH2 pushes away from the attacker); on top of
 	-- him: his facing
@@ -898,18 +908,27 @@ hook.Add("FinishMove", "kh2sora_combat", function(ply)
 			ply.kh2sora_galatch, gaS = Blade.ga_latch(ply.kh2sora_galatch, a.swing, started, ga or ab and Abil.B_MOTIONS[name] or cs ~= nil)
 			local p = a.pos
 			local kp = M.from_gmod(p.x, p.y, p.z)
+			local book = hitsFor(ply, a.swing)
+			if not book.fighter then
+				book.fighter = KH2Sora.Fighter and KH2Sora.Fighter(ply) or "sora"
+			end
+			local move
+			if not wsw.melee and not a.cast and (a.form or 0) == 0 then
+				move = Character.swing(book.fighter, name, a.d74, a.d75)
+			end
 			-- keyblades task 7: the swing's Keyblade (another melee weapon swings the Kingdom Key's blade line: not his Keyblade)
 			local kb = not wsw.melee and kbFor(ply, a.swing, a.form) or nil
 			local hands = handsFor(a.form, kb) -- drive task 7: a form's two blades
 			local ks
+			local reach = move and book.fighter == "axel" and 1.18 or 1
 			if hands then
 				ks = {}
 				local pow = gaS or (Forms.DEFS[a.form] and Forms.DEFS[a.form].powerOnly) -- final task 6; for a hand only the Power-0 rule
 				for _, hd in ipairs(hands) do
-					for _, sp in ipairs(Blade.step(name, f0, f1, kp, a.yaw, wsw.k, af, hd, pow)) do ks[#ks + 1] = sp end
+					for _, sp in ipairs(Blade.step(name, f0, f1, kp, a.yaw, wsw.k * reach, af, hd, pow)) do ks[#ks + 1] = sp end
 				end
 			else
-				ks = Blade.step(name, f0, f1, kp, a.yaw, wsw.k, af, nil, gaS) -- ga opens base group 6 itself (Flash Step 1897)
+				ks = Blade.step(name, f0, f1, kp, a.yaw, wsw.k * reach, af, nil, gaS) -- ga opens base group 6 itself (Flash Step 1897)
 			end
 			if cs then -- the sword lists the body's windows too (sorabake FBODY): only group 2 is the Keyblade's own in stage C (DATA)
 				local own = {}
@@ -926,8 +945,20 @@ hook.Add("FinishMove", "kh2sora_combat", function(ply)
 				for i, s in ipairs(BodyVol.step(name, f0, f1, kp, a.yaw, fd.key)) do body[i] = bodyToGmod(s) end
 			end
 			if #ks > 0 or #body > 0 then
-				local gs = {}
-				for i, s in ipairs(ks) do gs[i] = toGmod(s) end
+				local gs, windows = {}, {}
+				for i, s in ipairs(ks) do
+					local sphere = toGmod(s)
+					local contact = Character.contact(move, s.win, s.g)
+					if contact then
+						-- Never mutate the generated window shared by other players and swings.
+						local key = s.win.index * 2 + contact
+						if not windows[key] then
+							windows[key] = setmetatable({ contact = contact, fighterPower = move[contact] }, { __index = s.win })
+						end
+						sphere.win = windows[key]
+					end
+					gs[i] = sphere
+				end
 				sweeps[#sweeps + 1] = { swing = a.swing, yaw = a.yaw, spheres = gs, body = body, form = a.form, wsw = wsw, atk = name, d74 = a.d74, kb = kb,
 					rep = cs or a.cast, cast = a.cast } -- rep: KH2's repeat hits (Retaliating Slash, atkp 1582; a cast's) without kh2sora_feature_airfinish too
 			end

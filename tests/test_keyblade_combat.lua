@@ -80,8 +80,8 @@ local function npc(d)
 end
 local n = 0
 local function newSwing() n = n + 1; return n end
-local function step(sw, g0, g1, form, atk)
-	local s = { atk = atk or "a300", swing = sw, gfr = g1, pos = V(0, 0, 0), yaw = 0, form = form }
+local function step(sw, g0, g1, form, atk, stage)
+	local s = { atk = atk or "a300", swing = sw, gfr = g1, d74 = stage, pos = V(0, 0, 0), yaw = 0, form = form }
 	_G.KH2Sora.CombatStep(ply, g0 and { atk = atk or "a300", swing = sw, gfr = g0 } or {}, s)
 	hooks.FinishMove(ply)
 end
@@ -235,4 +235,46 @@ check.run("test_combat_react_body_window_end", function()
 	check.eq(last("^HIT") ~= "", true, "hit"); check.eq(lastSrc and lastSrc.stop, 9)
 	cv.kh2sora_feature_abilities_b = nil
 	K.BodyVol.set_data(nil)
+end)
+
+check.run("Friends contacts require a fresh collision and keep their fighter for the swing", function()
+	on, held = true, "00"
+	local K = _G.KH2Sora
+	K.Fighter = function() return "axel" end
+	targets()
+	local sw = newSwing()
+	step(sw, nil, 3)
+	check.eq(got(), "20  ", "Axel opener")
+	K.Fighter = function() return "sora" end
+	step(sw, 3, 6)
+	check.eq(got(), "20+20  ", "return stroke")
+	step(sw, 6, 9)
+	check.eq(got(), "20+20  ", "one per contact")
+	targets(); step(newSwing(), nil, 9)
+	check.eq(got(), "25  ", "next swing uses Sora")
+	K.Fighter = function() return "axel" end
+	targets(); step(newSwing(), nil, 9, 1)
+	check.eq(got(), "25+25  ", "Drive keeps both blades")
+	targets(); sw = newSwing(); step(sw, nil, 3)
+	local hit = near[1]
+	near = {}
+	step(sw, 3, 9)
+	check.eq(#hit.dmg, 1, "target left the sweep")
+	K.Fighter = function() return "xion" end
+	targets(); step(newSwing(), nil, 9, 0, "a300", 2)
+	check.eq(got(), "20+10  ", "Xion link, both contacts in one command")
+	K.Fighter = function() return "roxas" end
+	targets(); step(newSwing(), nil, 9, 0, "a300", 2)
+	check.eq(got(), "20  ", "Roxas has a single link")
+	local old = K.DuelCanHit
+	K.DuelCanHit = function() return true end
+	held = "m0"
+	local p = npc(250)
+	p.IsPlayer = function() return true end
+	p.Alive, p.Health = p.IsPlayer, function() return 100 end
+	near = { p }
+	step(newSwing(), nil, 9, 0, "a300", 2)
+	check.eq(got(), "25", "Roxas link in a duel: five Arena points even with Fenrir")
+	K.DuelCanHit = old
+	K.Fighter = nil
 end)

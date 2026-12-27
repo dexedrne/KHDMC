@@ -50,3 +50,43 @@ check.run("Roxas's own clothes in the forms: which skin of his models, only what
 	check.eq(C.outfit("wisdom", function(p) asked = p return true end), 2); check.eq(asked, "materials/models/kh2sora/roxas_wisdom_t0.vmt")
 	check.eq(C.outfits(none), false); check.eq(C.outfits(function(p) return p:find("roxas_limit_") ~= nil end), true)
 end)
+
+check.run("Friends model lookup is local and cannot change the fighter", function()
+	for _, key in ipairs({ "xion", "axel" }) do
+		local path = "models/kh2sora/" .. key .. "/sora_body.mdl"
+		local function installed(p) return p == path end
+		check.eq(C.shown(key, installed), key)
+		check.eq(C.shown(key, none), "sora")
+		check.eq(C.models(key, "sora", installed)[1][2], path)
+		check.eq(C.models(key, "valor", installed), nil)
+	end
+	check.eq(C.models("../other", "sora", all), nil)
+end)
+
+check.run("Friends powers, contact windows and form exclusions", function()
+	local function power(key, step, finishers)
+		local name = ({ "a300", "a302", "a304", "a303" })[step]
+		return C.swing(key, name, step, finishers or 1)
+	end
+	local Damage = require("kh2sora.core.damage")
+	local function arena(chain)
+		local total = 0
+		for _, move in ipairs(chain) do
+			for _, p in ipairs(move) do total = total + Damage.arena(p) end
+		end
+		return total
+	end
+	check.eq(arena({ power("roxas", 1), power("roxas", 2), power("roxas", 3), power("roxas", 4, 2) }), 35)
+	check.eq(arena({ power("xion", 1), power("xion", 2), power("xion", 3) }), 24)
+	check.eq(C.swing("xion", "a331", 2)[2], 33)
+	check.eq(C.swing("sora", "a300", 1), nil)
+	check.eq(C.swing("axel", "m042", 1), nil)
+	local win = { start = 1, over = 8, power = 100 }
+	check.eq(C.contact(power("axel", 1), win, 4), 1)
+	check.eq(C.contact(power("axel", 1), win, 5), 2)
+	local link = power("xion", 2)
+	check.eq(C.contact(link, { power = 65, atkp = 128 }, 31), 1)
+	check.eq(C.contact(link, { power = 33, atkp = 147 }, 38), 2)
+	win.power = 0
+	check.eq(C.contact(power("axel", 1), win, 7), nil)
+end)

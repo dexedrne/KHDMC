@@ -1,12 +1,15 @@
--- Sora or Roxas (core/character.lua): each player's own kh2sora_character (userinfo); the server passes it on as NW2String kh2sora_character, so
--- everybody sees him as he chose. A PC whose build has no Roxas draws Sora (one line).
---   KH2Sora.CharacterOf(ply) -> "sora" | "roxas"      client: what this PC draws
+-- The server replicates each fighter choice. Missing local meshes only affect rendering.
+--   KH2Sora.CharacterOf(ply) -> local model key      client: what this PC draws
 --   KH2Sora.HideBody(ent, on)      client: his Sora body is not drawn, but still moves: Roxas' parts hang on it (cl_parts.lua)
 -- Log: "kh2sora: CHARACTER ply=%d is=%s"
 KH2Sora = KH2Sora or {}
 local Character = include("kh2sora/core/character.lua")
 assert(Character, "kh2sora: character.lua failed to load")
 local NW = "kh2sora_character"
+
+function KH2Sora.Fighter(ply)
+	return Character.clean(ply:GetNW2String(NW, "sora"))
+end
 
 if SERVER then
 	-- Everybody's word is said once, plain Sora's too. A value the server never set is not empty on the clients: what the first player
@@ -31,7 +34,7 @@ if SERVER then
 	return
 end
 
-CreateClientConVar(NW, "sora", true, true, "who you play as: sora or roxas (the look and the voice)")
+CreateClientConVar(NW, "sora", true, true, "fighter: sora, roxas, xion or axel")
 local has = {}
 function KH2Sora.HasFile(path) -- this PC's build; it stays as it is while the game runs
 	if has[path] == nil then has[path] = file.Exists(path, "GAME") end
@@ -43,11 +46,11 @@ local function built()
 	return whole
 end
 function KH2Sora.CharacterOf(ply)
-	local want = ply:GetNW2String(NW, "sora")
+	local want = KH2Sora.Fighter(ply)
 	local is = Character.shown(want, KH2Sora.HasFile, built)
-	if is ~= Character.clean(want) and not said then
+	if is ~= want and not said then
 		said = true
-		KH2Sora.Log("CHARACTER no Roxas in this PC's build: drawn as Sora (run Setup again)")
+		KH2Sora.Log("CHARACTER missing model for %s: drawing Sora", want)
 	end
 	return is
 end
