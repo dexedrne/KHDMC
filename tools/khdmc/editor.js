@@ -149,6 +149,9 @@ function render(step) {
   for (const [name,[open]] of [["Reflect",reflectWindow],["Counterguard",counterWindow]]) {
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
   }
+  for (const [name,open] of [["Jump",jumpOpen],["Recovery",airOpen]]) {
+    el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>—</span><span>${open - p.buffer} → ${open}</span></div>`);
+  }
   trace = simulate(p, project.scripts[project.fighter], project.distance);
   compareBuilds();
   el("step").max = Math.max(1,trace.events.length);

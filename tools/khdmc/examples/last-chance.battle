@@ -1,0 +1,7 @@
+# Last airborne frame, then last frame of recovery.
+spawn 30 0 80
+spawn 30 0 125
+knockback 12 22
+rebound 22 29 sweep
+expect hp 48
+expect 3 hp 30

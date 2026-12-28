@@ -657,8 +657,8 @@ local function set_mode(s, m)
 				s.ev.swing_end = true
 			end
 			s.atk = nil
-			s.link_queued = false
 		end
+		s.link_queued = false
 		s.mode, s.gfr = m, 0
 		s.mseq = Loco.next_seq(s)
 		s.anim = nil
@@ -1430,7 +1430,24 @@ local function pre(s, input, fresh, floor)
 	end
 
 	-- A Friends tap waits for the actual link frame. The ordinary gate still checks contact.
-	if s.link_queued or input.attack_pressed then
+	if s.mode == "blow" or s.mode == "airrecover" then
+		-- The predicted tap is Jump during knockback and Attack once recovery starts.
+		local pending = s.link_queued
+		s.link_queued = false
+		local limits = PRE.limits_of(input)
+		if input.aerialrec and input.combo_ctx and limits and limits.friends then
+			local jump = s.mode == "blow"
+			local opens = jump and P("aerialRecAfter") or P("aerialRecAirFrom")
+			local tap = (jump and input.jump_pressed) or (not jump and input.attack_pressed)
+			local at = not jump and s.kq and input.attack_sub == 1 and g_mid or s.gfr
+			if pending or (tap and at >= opens - limits.buffer and at < opens) then
+				s.link_queued = s.gfr < opens
+				local press = jump and { jump_pressed = not s.link_queued }
+					or { attack_pressed = not s.link_queued, attack_sub = 0 }
+				input = setmetatable(press, { __index = input })
+			end
+		end
+	elseif s.link_queued or input.attack_pressed then
 		local pending = s.link_queued
 		s.link_queued = false
 		local limits = PRE.limits_of(input)
@@ -2543,6 +2560,7 @@ function Loco.hit(s, hit)
 	if ATK[s.mode] then spin_rewind(s) end
 	local front = Hurt.from_front(sin(s.yaw), cos(s.yaw), dx, dz)
 	local function enter(mode)
+		s.link_queued = false
 		if ATK[s.mode] then -- a hit cancels the swing (Ref 8.6: the reaction motion replaces it)
 			s.atk = nil
 			if s.mode == "cast" then

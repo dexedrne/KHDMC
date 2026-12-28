@@ -1,11 +1,34 @@
-KHDMC Tools 1.5
+KHDMC Tools 1.6
 ===============
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.4.
+Open project reads projects saved by Tools 1.0 through 1.5.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Recover in the air
+------------------
+
+Choose Air comeback for a full string with your current input buffer.
+Early taps uses the default six frames. Last chance waits to the last
+frame for both inputs and hits nearby targets. Short fall shows a failed
+recovery. Change the last airborne frame to 16 to give it enough time.
+
+    knockback 20 32
+    rebound 10 18 hit
+    attack 16 hit
+
+Take 20 damage and stay airborne through frame 32. Jump on frame 10
+to queue recovery for frame 16. The clock resets. Attack on recovery
+frame 18 to queue the opener for frame 24. Attack by frame 29. The last
+line links the next swing on opener frame 22. Instead of hit, try first,
+miss or sweep. A rebound must follow knockback. You can check HP between
+them with expect hp 40.
+
+In Garry's Mod, equip Aerial Recovery and the Keyblade with air combos
+enabled. Tap Jump on Jump and Attack on Buffer or Air. Queued confirms a
+tap. Actual height determines when you land. A new blow clears the queue.
 
 Counter after a block
 ---------------------
@@ -210,8 +233,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.6.0 includes the bridge. For versions 0.3.0 through 0.5.0,
-extract KHDMC-Tools-1.5.0-GMod.zip
+KHDMC 0.7.0 includes the bridge. For versions 0.3.0 through 0.6.0,
+extract KHDMC-Tools-1.6.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

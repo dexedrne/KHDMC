@@ -580,12 +580,24 @@ local Character = include("kh2sora/core/character.lua")
 
 function KH2Sora.LinkCue(ply)
 	local mode = Pack.mode_name(ply:GetMode())
-	if mode ~= "attack" and mode ~= "airattack" and mode ~= "reflect" then return end
+	local recovery = mode == "blow" or mode == "airrecover"
+	if not recovery and mode ~= "attack" and mode ~= "airattack" and mode ~= "reflect" then return end
 	if not KH2Sora.CombatData or not CV.Combat:GetBool() or not CV.AirCombo:GetBool()
 		or ply:GetKS_form() ~= 0 or ply:GetKS_cmd_lock() > 0 or not KH2Sora.HasKeyblade(ply) then return end
 	local key = KH2Sora.Fighter(ply)
 	if not Character.profiles[key] then return end
-	local limits = Character.limits(key, CV.abil(ply).limits)
+	local abil = CV.abil(ply)
+	local limits = Character.limits(key, abil.limits)
+	if recovery then
+		if not CV.Aerial or not CV.Aerial:GetBool() or not Abil.has(abil.set, "aerialrecovery") then return end
+		local frame = ply:GetModeGFR()
+		local opens = mode == "blow" and Params.aerialRecAfter.value or Params.aerialRecAirFrom.value
+		if ply:GetKS_link_queued() then return "Queued" end
+		if frame < opens - limits.buffer then return end
+		if mode == "blow" then return "Jump" end
+		if frame < Params.aerialRecFrames.value then return frame < opens and "Buffer" or "Air" end
+		return
+	end
 	local counter = mode == "reflect"
 	local motion, frame = counter and "reflect" or Pack.motion_name(ply:GetKS_atk()), ply:GetModeGFR()
 	local opens = Combo.link_frame(motion, ply:GetKS_d75(), limits, counter and KH2Sora.AbilCOn())

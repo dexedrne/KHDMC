@@ -191,9 +191,15 @@ tr td.blocked{color:var(--warn)}
 <button data-kind="crowd">Sweep</button><button data-kind="lock">Retarget</button><button data-kind="armor">Break armor</button><button data-kind="waves">Waves</button>
 <button data-kind="timed">Timing</button><button data-kind="flurry">Flurry</button><button data-kind="heavy">Heavy</button><button data-kind="pressure">Pressure</button>
 <button data-kind="reflect">Guard cancel</button><button data-kind="startup">Startup</button><button data-kind="late">Expired</button><button data-kind="riposte">Riposte</button>
-<button data-kind="reversal">Counter string</button><button data-kind="punish">Quick punish</button><button data-kind="surround">Surrounded</button><button data-kind="delayed">Late counter</button></div>
+<button data-kind="reversal">Counter string</button><button data-kind="punish">Quick punish</button><button data-kind="surround">Surrounded</button><button data-kind="delayed">Late counter</button>
+<button data-kind="rebound">Air comeback</button><button data-kind="earlySave">Early taps</button><button data-kind="lastChance">Last chance</button><button data-kind="shortFall">Short fall</button></div>
 <textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
 <div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Aerial Recovery</summary>
+<p>Choose Air comeback to build a full air combo for this fighter. Early taps uses a six-frame buffer. Last chance waits until the final frame. Short fall shows what happens when you land too soon.</p>
+<p><code>knockback 20 32</code> costs 20 HP and leaves you airborne through frame 32. Follow with <code>rebound 10 18 hit</code>. Jump on knockback frame 10 queues recovery for frame 16. The clock resets. Attack on recovery frame 18 queues the air opener for frame 24.</p>
+<p>Jump before landing. Attack by recovery frame 29. Both taps use your input buffer. Try <code>first</code>, <code>miss</code> or <code>sweep</code> in place of <code>hit</code>.</p>
+</details>
 <details><summary>Counterguard</summary>
 <p>Choose Counter string to start a ground combo after a reflect. The preset adapts to your input buffer and combo length. Try Quick punish to compare all fighters with fixed timing.</p>
 <p><code>counter 34 hit</code> queues Attack on Reflect frame 34 with the default six-frame buffer. Counterguard starts on frame 40. Press by frame 69. After a hit, link on Counterguard frames 34–55, or queue early. Jump and Guard cancels need a basic swing.</p>
@@ -227,7 +233,7 @@ tr td.blocked{color:var(--warn)}
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.5 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.6 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>

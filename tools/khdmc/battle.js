@@ -49,7 +49,11 @@ function exportLua(project) {
 const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]]};
 
 const reflectWindow = [40,69], counterWindow = [34,55];
+const jumpOpen = 16, airOpen = 24, airLast = 29;
 const drills = {
+  earlySave: "knockback 20 32\nrebound 10 18 hit\nattack 16 hit\nexpect hp 40",
+  lastChance: "spawn 30 0 80\nspawn 30 0 125\nknockback 12 22\nrebound 22 29 sweep\nexpect hp 48\nexpect 3 hp 30",
+  shortFall: "knockback 12 15\nrebound 10 18 hit",
   punish: "ground hit\nguard 24 30 20\ncounter 34 hit\nattack 28 hit\nexpect reflects 1\nexpect hp 60",
   surround: "spawn 30 0 80\nspawn 30 0 120\nground hit\nguard 24 30 20\ncounter 40 sweep\nexpect 3 hp 30\nexpect reflects 1",
   delayed: "ground hit\nguard 24 60 20\ncounter 69 hit\nattack 55 hit\nexpect hp 60",
@@ -72,9 +76,10 @@ const drills = {
 
 function example(p, kind) {
   if (Object.hasOwn(drills,kind)) return drills[kind];
-  const mode = ["air","jump","launch"].includes(kind) ? "air" : "ground";
+  const mode = ["air","jump","launch","rebound"].includes(kind) ? "air" : "ground";
   const lines = ["jump","launch"].includes(kind) ? ["ground hit",kind + " 24"] : [];
   if (kind === "reversal") lines.push("ground hit","guard 24 30 20","counter " + (reflectWindow[0] - p.buffer) + " hit");
+  else if (kind === "rebound") lines.push("knockback 20 32","rebound " + (jumpOpen - p.buffer) + " " + (airOpen - p.buffer) + " hit");
   else lines.push(mode + (kind === "miss" ? " miss" : " hit"));
   for (const slot of sequence(p,mode === "air").slice(0,-1)) {
     const [open] = kind === "reversal" && slot === 0 ? counterWindow : timing[mode][slot];
@@ -248,12 +253,36 @@ function simulate(p, script, distance) {
         inReach ? hits : [], counter ? (inReach ? 20 : 0) : -60);
     }
 
+    if ((match = /^knockback (\d{1,3}) (\d{1,3})$/.exec(text))) {
+      const damage = +match[1], last = +match[2];
+      if (!damage || !last) return "Use positive damage and a positive last airborne frame.";
+      state.hp = Math.max(0,state.hp - damage);
+      recover();
+      record("Knockback","−" + damage + " HP · airborne through F" + last,[],-20);
+      result.events.at(-1).lastAirFrame = last;
+      return;
+    }
+    const rebound = /^rebound (\d{1,3}) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text);
     const start = /^(ground|air) (hit|first|miss|sweep)$/.exec(text);
     const next = /^(attack) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text)
       || /^(jump|launch) (\d{1,3})$/.exec(text)
       || /^(guard) (\d{1,3}) (\d{1,3}) (\d{1,3})$/.exec(text);
     let note, outcome;
-    if (start) {
+    if (rebound) {
+      const last = result.events.at(-1)?.lastAirFrame;
+      if (!last) return "Use rebound immediately after knockback.";
+      const jump = +rebound[1], attack = +rebound[2];
+      if (Math.max(jump,jumpOpen) > last) return "Landed before recovery. Jump needs frame 16 or later in the air.";
+      if (jump < jumpOpen - p.buffer) return "Too early. Tap Jump from frame " + (jumpOpen - p.buffer) + ".";
+      record("Aerial Recovery","Jump F" + jump + " → F" + Math.max(jumpOpen,jump));
+      if (attack < airOpen - p.buffer || attack > airLast)
+        return "Tap Attack on recovery frames " + (airOpen - p.buffer) + "–" + airLast + ".";
+      mode = "air";
+      slots = sequence(p,true);
+      index = 0;
+      outcome = rebound[3];
+      note = "Attack F" + attack + " → F" + Math.max(airOpen,attack);
+    } else if (start) {
       if (mode) return "Continue the combo or use recover.";
       if (airborne && start[1] !== "air") return "Start with air after a jump or launcher.";
       mode = start[1];

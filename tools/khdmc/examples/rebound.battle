@@ -1,0 +1,6 @@
+# Take a hit, buffer both inputs, then link the air opener.
+knockback 20 32
+expect hp 40
+rebound 10 18 hit
+attack 16 hit
+expect hp 40

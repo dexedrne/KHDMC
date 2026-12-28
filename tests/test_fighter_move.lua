@@ -3,7 +3,7 @@ local H = require("lib.move_harness")
 local ref = require("fixtures.combat_ref")
 local function realm(key, server, rate)
 	local r = H.realm({ server = server, tick = 1 / rate, cvars = {
-		kh2sora_feature_guard = 1, kh2sora_feature_combat = 1, kh2sora_feature_aircombo = 1, kh2sora_feature_chaintime = 1 },
+		kh2sora_feature_hurt = 1, kh2sora_feature_aerialrecovery = 1, kh2sora_feature_guard = 1, kh2sora_feature_combat = 1, kh2sora_feature_aircombo = 1, kh2sora_feature_chaintime = 1 },
 		gen = { ["kh2sora/gen/combat.lua"] = ref } })
 	local p = r.ply
 	r.env.CreateClientConVar, r.env.CreateMaterial = function() end, function() end
@@ -204,6 +204,49 @@ check.run("Counterguard cues and buffered attacks require the equipped ability a
 			end
 			check.eq(pressed, true)
 			check.eq(queued, true)
+			check.eq(swings, 1)
+		end
+	end
+end)
+
+check.run("Friends queue Jump after knockback and Attack during recovery on both realms", function()
+	local Pack = require("kh2sora.core.loco_pack")
+	for _, server in ipairs({ true, false }) do
+		for _, rate in ipairs({ 33, 66, 100 }) do
+			local r = realm("xion", server, rate)
+			local p, k = r.ply, r.env.KH2Sora
+			local jumped, attacked, recovered, swings = false, false, false, 0
+			for i = 1, rate * 2 do
+				local mode, frame = Pack.mode_name(p:GetMode()), p:GetModeGFR()
+				local keys = 0
+				if i == 6 then
+					p:SetHitReact(4)
+					p:SetHitKs1(32767)
+					p:SetHitKs2(32767)
+					p:SetHitDir(r.env.Vector(-1, 0, 0))
+					p:SetHitSeq(1)
+				elseif mode == "blow" and frame >= 10 and not jumped then
+					check.eq(k.LinkCue(p), nil)
+					k.AbilSet = function() return { aerialrecovery = 1 } end
+					check.eq(k.LinkCue(p), "Jump")
+					keys, jumped = H.IN.JUMP, true
+				elseif mode == "airrecover" and frame >= 18 and not attacked then
+					check.eq(k.LinkCue(p), "Buffer")
+					keys, attacked = H.IN.ATTACK, true
+				end
+				for _, step in ipairs(r:cmd({ keys = keys })) do
+					if step.ev.airrec_start then
+						check.eq(step.ev.airrec_start, 16)
+						recovered = true
+					end
+					if step.ev.swing_start then
+						check.eq(step.atk, "a330")
+						swings = swings + 1
+					end
+				end
+				if p:GetKS_link_queued() then check.eq(k.LinkCue(p), "Queued") end
+			end
+			check.eq(recovered, true)
 			check.eq(swings, 1)
 		end
 	end

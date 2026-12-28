@@ -202,4 +202,25 @@ for (const value of ["180",0,401,1.5]) {
   assert.throws(()=>validate(previous));
 }
 assert.deepEqual(script(example(roxas,"surround")).events.at(-1).struck,[1,2]);
+for (const key of fighters) {
+  for (const buffer of [0,6,12]) {
+    const p = {...defaults[key],buffer};
+    const run = script(example(p,"rebound"),p);
+    assert.equal(run.error,undefined);
+    assert.equal(run.hp,40);
+    assert.equal(run.score,script(example(p,"air"),p).score);
+  }
+}
+const knocked = "knockback 20 22\n";
+for (const [jump,attack,ok] of [[9,18,false],[10,17,false],[10,18,true],[16,24,true],[22,29,true],[23,24,false],[16,30,false]]) {
+  const run = script(knocked + "rebound " + jump + " " + attack + " hit");
+  assert.equal(!run.error,ok);
+  assert.equal(run.hits,Number(ok));
+}
+assert.match(script("knockback 10 15\nrebound 10 18 hit").error,/land/i);
+assert.match(script("knockback 60 30\nrebound 16 24 hit").error,/knockout/);
+assert.match(script(knocked+"recover\nrebound 16 24 hit").error,/knockback/);
+assert.match(script(knocked+"rebound 16 24 miss\nattack 22 hit").error,/No contact/);
+assert.equal(script(knocked+"rebound 16 24 hit",{...roxas,airPower:120}).power,120);
+assert.deepEqual(script(example(roxas,"lastChance")).events.at(-1).struck,[1,2]);
 console.log("KHDMC Tools tests passed");
