@@ -1,0 +1,6 @@
+vicinity hit vs 14 20
+attack 26 hit
+attack 38 hit
+attack 29 hit
+expect deflects 1
+expect hp 60

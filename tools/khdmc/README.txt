@@ -1,11 +1,41 @@
-KHDMC Tools 1.12
+KHDMC Tools 1.13
 ================
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.11.
+Open project reads projects saved by Tools 1.0 through 1.12.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Vicinity Break
+--------------
+
+Under Combos choose Rear guard. Drag the incoming strike slider to frame
+13. The strike interrupts your opener and the next Attack has no combo
+to continue. Move it to 14 to deflect the strike and restore the link.
+
+    vicinity hit vs 14 20
+    attack 26 hit
+    attack 38 hit
+    attack 29 hit
+    expect deflects 1
+    expect hp 60
+
+This script uses default Roxas. Vicinity Break replaces the ground opener.
+The optional vs adds one incoming basic strike on frame 0–31 for 1–999
+damage. Frames 14–31 deflect the strike. The opener hits at 20. After
+contact, queue Attack from 26 with the default buffer or link on 32–61.
+Kairi goes straight to her finisher. Set Vicinity Break power from 1 to
+400 or leave it blank for 125.
+
+Use hit for one enemy, sweep for a group or miss for a whiff. The drill
+assumes a qualifying rear target. Ring sweep reaches enemies within 125%
+distance. Ring to blast follows with Explosion, which reaches 100%.
+
+In Garry's Mod, equip Vicinity Break and the Keyblade with stage B
+abilities, Guard and air combos enabled. Press Attack with a nearby
+enemy behind you and off to one side. When locked on, the direction
+to your lock target determines which other enemies are behind you.
 
 Explosion
 ---------
@@ -367,6 +397,8 @@ needed. A rejected command or failed check gives a nonzero exit status.
 
     node run.js ../examples/guard.battle ../examples/comeback.battle
     node run.js axel ../examples/spacing.battle
+    node run.js roxas ../examples/rear-guard.battle ../examples/ring-sweep.battle
+    node run.js kairi ../examples/kairi-ring.battle
     node run.js roxas ../examples/blast-radius.battle ../examples/late-entry.battle
     node run.js kairi ../examples/kairi-explosion.battle
     node run.js roxas ../examples/deflect.battle ../examples/late-strike.battle
@@ -411,8 +443,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.13.0 includes the bridge. For versions 0.3.0 through 0.12.0,
-extract KHDMC-Tools-1.12.0-GMod.zip
+KHDMC 0.14.0 includes the bridge. For versions 0.3.0 through 0.13.0,
+extract KHDMC-Tools-1.13.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

@@ -73,10 +73,11 @@ function showStep() {
     el("offset").textContent = "F" + entry;
     el("hint").textContent = "Pulse every 8 frames · Blast at 57 · Edits line " + event.line;
   } else if (incoming !== undefined) {
-    el("impact").textContent = "Guard Break · Incoming strike";
-    Object.assign(el("tap"),{min:0,max:breakWindow[0]-1,value:incoming,disabled:false});
+    const move = deflectMoves[event.deflectMove];
+    el("impact").textContent = move.name + " · Incoming strike";
+    Object.assign(el("tap"),{min:0,max:move.window[0]-1,value:incoming,disabled:false});
     el("offset").textContent = "F" + incoming + " · " + event.name;
-    el("hint").textContent = "Deflect 5–41 · Hit at 28 · Edits line " + event.line;
+    el("hint").textContent = `Deflect ${move.from}–${move.to-1} · Hit at ${move.hit} · Edits line ${event.line}`;
   } else if (attack) {
     const {kind,frame,action,tap,first,ready} = attack;
     el("impact").textContent = title(kind) + " · F" + frame;
@@ -168,7 +169,7 @@ function render(editedLine) {
     const times = firstTap(window,p.buffer) + " → " + window[0];
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${mode === "ground" ? times : "—"}</span><span>${mode === "air" ? times : "—"}</span></div>`);
   }
-  for (const [name,window] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow],["Guard Break",breakWindow],["Explosion",explosionWindow]]) {
+  for (const [name,window] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow],["Vicinity Break",deflectMoves.vicinity.window],["Guard Break",breakWindow],["Explosion",explosionWindow]]) {
     if ((window === breakWindow || window === explosionWindow) && p.finishers < 2) continue;
     const [open] = window;
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
@@ -200,6 +201,7 @@ function populate() {
   el("airLength").value = p.airLength || "";
   el("finisherReach").value = p.finisherReach || "";
   el("airPower").value = p.airPower || 100;
+  el("vicinityPower").value = p.vicinityPower || "";
   el("explosionPower").value = p.explosionPower || "";
   el("breakPower").value = p.breakPower || "";
   el("magnetPower").value = p.magnetPower || "";
@@ -246,7 +248,7 @@ for (const key of [...Object.keys(bounds),"distance","airPower"]) {
     render();
   };
 }
-for (const key of ["airLength","finisherReach","counterPower","leapPower","magnetPower","breakPower","explosionPower"]) {
+for (const key of ["airLength","finisherReach","counterPower","leapPower","magnetPower","breakPower","explosionPower","vicinityPower"]) {
   el(key).oninput = () => {
     if (!el(key).validity.valid) return;
     if (el(key).value) current()[key] = Number(el(key).value);
@@ -271,8 +273,9 @@ for (const name of [...groups.map(group => group.dataset.group),"All"]) {
 el("categories").firstElementChild.click();
 for (const button of document.querySelectorAll("#presets button")) {
   button.onclick = () => {
-    el("script").value = example(current(),button.dataset.kind);
-    el("script").oninput();
+    const kind = button.dataset.kind;
+    el("script").value = project.scripts[project.fighter] = example(current(),kind);
+    render(kind === "rearGuard" ? 1 : undefined);
   };
 }
 el("reset").onclick = () => {

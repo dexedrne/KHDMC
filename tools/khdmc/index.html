@@ -150,6 +150,7 @@ tr td.blocked{color:var(--warn)}
 <hr>
 <h2>Contact power</h2>
 <div id="powers"></div>
+<label>Vicinity Break power<input type="number" id="vicinityPower" min="1" max="400" placeholder="Base power (125)"></label>
 <label>Explosion final power<input type="number" id="explosionPower" min="1" max="400" placeholder="Base power (150)"></label>
 <label>Guard Break power<input type="number" id="breakPower" min="1" max="400" placeholder="Base power (250)"></label>
 <label>Magnet Burst final power<input type="number" id="magnetPower" min="1" max="400" placeholder="Base power (150)"></label>
@@ -200,6 +201,7 @@ tr td.blocked{color:var(--warn)}
 <div data-group="Combos">
 <button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button>
 <button data-kind="upper">Upper Slash</button><button data-kind="horizontal">Horizontal Slash</button><button data-kind="counterUpper">Counter lift</button><button data-kind="airSweep">Air sweep</button>
+<button data-kind="vicinity">Vicinity Break</button><button data-kind="rearGuard">Rear guard</button><button data-kind="ringSweep">Ring sweep</button><button data-kind="ringBlast">Ring to blast</button>
 <button data-kind="explosion">Explosion</button><button data-kind="blastGroup">Blast radius</button><button data-kind="lateEntry">Late entry</button><button data-kind="bossBlast">Boss blast</button>
 <button data-kind="guardbreak">Guard Break</button><button data-kind="deflect">Deflect</button><button data-kind="strikeEarly">Early strike</button><button data-kind="strikeLate">Late strike</button>
 <button data-kind="magnet">Magnet Burst</button><button data-kind="pull">Group pull</button><button data-kind="leapBurst">Leap to Burst</button><button data-kind="magnetMiss">Missed pull</button>
@@ -221,6 +223,10 @@ tr td.blocked{color:var(--warn)}
 </div>
 <textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
 <div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Vicinity Break</summary>
+<p>Use <code>vicinity hit</code> as your ground opener. Try <code>vicinity sweep vs 14 20</code> to catch enemies within 125% distance and deflect a 20-damage strike on frame 14. Use <code>miss</code> to test a whiff.</p>
+<p>Select Deflect in Rear guard and drag the incoming strike slider. The optional strike can land on frames 0–31. Frames 14–31 deflect it while the attack continues. Vicinity Break hits at 20. After contact, queue Attack from 26 with the default buffer or link on frames 32–61. Kairi goes straight to her finisher.</p>
+</details>
 <details><summary>Explosion</summary>
 <p>Use <code>explosion 38 sweep enter 32</code> after a ground link. Kairi can use <code>explosion 17 hit</code> after the opener. These taps use the default buffer. Choose <code>hit</code> for one target, <code>sweep</code> for a group within 100% distance or <code>miss</code> to whiff.</p>
 <p>Select the last blast in Late entry and drag the target entry slider. The first pulse starts on entry, then repeats every eight frames through 56. Everyone still in range takes the blast at 57. Use <code>explosion 38 hit npc enter 49</code> to add the second hit at 58 for bosses and NPCs.</p>
@@ -286,7 +292,7 @@ tr td.blocked{color:var(--warn)}
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.12 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.13 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>

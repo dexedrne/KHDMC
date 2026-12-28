@@ -1,0 +1,9 @@
+spawn 40 0 80
+spawn 40 0 125
+spawn 40 0 126
+vicinity sweep
+attack 26 hit
+attack 38 hit
+attack 29 hit
+expect 3 hp 32
+expect 4 hp 40

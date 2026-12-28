@@ -435,4 +435,44 @@ for (const v of [0,401,-1,2.5,"100"]) {
   tunedBlast.profiles.roxas.explosionPower=v;
   assert.throws(()=>validate(tunedBlast));
 }
+
+for (const key of fighters) {
+  for (const buffer of [0,6,12]) {
+    const p = {...defaults[key],buffer};
+    for (const kind of ["vicinity","rearGuard","ringSweep","ringBlast"]) {
+      const r = script(example(p,kind),p);
+      assert.equal(r.error,undefined);
+      const sweep = r.events.find(e=>e.name==="Vicinity Break");
+      assert.deepEqual(sweep.struck,kind.startsWith("ring")?[1,2,3]:[1]);
+      assert.equal(r.deflects,Number(kind==="rearGuard"));
+      if (kind==="ringBlast") assert.deepEqual(r.events.find(e=>e.name==="Explosion").struck,[1,2]);
+      assert.equal(r.events.at(-1).name,p.finishers===2?"Encore":kind==="ringBlast"?"Explosion":"Finisher");
+    }
+  }
+}
+for (const frame of [0,13,14,19,20,31]) {
+  const r = script("vicinity hit vs "+frame+" 20");
+  assert.equal(r.error,undefined);
+  assert.equal(r.hp,frame<14?40:60);
+  assert.equal(r.deflects,Number(frame>=14));
+  assert.equal(r.hits,Number(frame>=14));
+  assert.equal(r.events.at(-1).name,frame<14?"Hit taken":frame>=20?"Deflect":"Vicinity Break");
+  assert.equal(r.events.find(e=>e.incoming!==undefined).deflectMove,"vicinity");
+}
+for (const frame of [25,26,32,61,62])
+  assert.equal(!script("vicinity hit\nattack "+frame+" hit").error,frame>=26 && frame<=61);
+for (const text of ["ground hit\nvicinity hit","air hit\nvicinity sweep","ground hit\njump 24\nvicinity hit",
+  "vicinity miss\nattack 32 hit","vicinity hit\njump 32","vicinity hit vs 32 20","vicinity sweep vs 14 0"])
+  assert(script(text).error);
+assert.equal(script("vicinity miss vs 14 20").deflects,1);
+assert.equal(script("range 126\nvicinity hit").events.at(-1).note,"Out of range");
+assert.equal(script("vicinity hit\nguardbreak 26 hit",defaults.kairi).power,375);
+const tunedVicinity = structuredClone(project);
+tunedVicinity.profiles.roxas.vicinityPower=135;
+assert.match(exportLua(tunedVicinity),/vicinityPower = 135/);
+assert.equal(script("vicinity hit",tunedVicinity.profiles.roxas).power,135);
+for (const v of [0,401,-1,2.5,"100"]) {
+  tunedVicinity.profiles.roxas.vicinityPower=v;
+  assert.throws(()=>validate(tunedVicinity));
+}
 console.log("KHDMC Tools tests passed");

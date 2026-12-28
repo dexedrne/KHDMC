@@ -19,6 +19,7 @@ function validate(project) {
   for (const key of fighters) {
     const p = project.profiles?.[key], text = project.scripts?.[key];
     if (!p || typeof p.jump !== "boolean" || (p.guard !== undefined && typeof p.guard !== "boolean") || !Object.entries(bounds).every(([k,r]) => integer(p[k],...r)) ||
+        (p.vicinityPower !== undefined && !integer(p.vicinityPower,1,400)) ||
         (p.explosionPower !== undefined && !integer(p.explosionPower,1,400)) ||
         (p.breakPower !== undefined && !integer(p.breakPower,1,400)) ||
         (p.magnetPower !== undefined && !integer(p.magnetPower,1,400)) ||
@@ -40,6 +41,7 @@ function exportLua(project) {
   const lines = fighters.map(key => {
     const p = project.profiles[key];
     const moves = p.moves.map(m => "{ " + m.join(", ") + " }").join(", ");
+    const vicinity = p.vicinityPower ? `vicinityPower = ${p.vicinityPower}, ` : "";
     const blast = p.explosionPower ? `explosionPower = ${p.explosionPower}, ` : "";
     const breaker = p.breakPower ? `breakPower = ${p.breakPower}, ` : "";
     const magnet = p.magnetPower ? `magnetPower = ${p.magnetPower}, ` : "";
@@ -48,7 +50,7 @@ function exportLua(project) {
     const reach = p.finisherReach ? `finisherReach = ${p.finisherReach}, ` : "";
     const length = p.airLength ? `airLength = ${p.airLength}, ` : "";
     const power = p.airPower && p.airPower !== 100 ? `airPower = ${p.airPower}, ` : "";
-    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, guard = ${p.guard === true}, ${counter}${leap}${magnet}${breaker}${blast}moves = { ${moves} } },`;
+    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, guard = ${p.guard === true}, ${counter}${leap}${magnet}${breaker}${blast}${vicinity}moves = { ${moves} } },`;
   });
   return "return {\n" + lines.join("\n") + "\n}\n";
 }
@@ -58,7 +60,11 @@ const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]
 
 const reflectWindow = [40,69], counterWindow = [34,55];
 const leapWindow = [64,64], magnetWindow = [70,85], breakWindow = [48,59], explosionWindow = [60,71];
-const finisherWindows = {magnet:magnetWindow,guardbreak:breakWindow,explosion:explosionWindow};
+const deflectMoves = {
+  guardbreak: {name:"Guard Break", window:breakWindow, hit:28, from:5, to:42},
+  vicinity: {name:"Vicinity Break", window:[32,61], hit:20, from:14, to:32}
+};
+const moveWindows = {magnet:magnetWindow,guardbreak:breakWindow,explosion:explosionWindow,vicinity:deflectMoves.vicinity.window};
 const jumpOpen = 16, airOpen = 24, airLast = 29;
 // A tap before frame 36 takes the spin link even with a long buffer.
 const slashWindows = { spin: [22,35], slam: [44,71,36] };
@@ -97,6 +103,20 @@ const drills = {
 
 function example(p, kind) {
   if (Object.hasOwn(drills,kind)) return drills[kind];
+  if (["vicinity","rearGuard","ringSweep","ringBlast"].includes(kind)) {
+    const group = kind === "ringSweep" || kind === "ringBlast";
+    const lines = example(p,"ground").split("\n");
+    const frame = firstTap(deflectMoves.vicinity.window,p.buffer);
+    lines[0] = "vicinity " + (group ? "sweep" : "hit") + (kind === "rearGuard" ? " vs 14 20" : "");
+    lines[1] = "attack " + frame + " hit";
+    if (kind === "ringBlast") {
+      lines.splice(-p.finishers);
+      lines.push("explosion " + (p.length === 2 ? frame : firstTap(timing.ground[1],p.buffer)) + " sweep");
+      if (p.finishers === 2) lines.push("attack " + firstTap(explosionWindow,p.buffer) + " hit");
+    }
+    if (group) lines.unshift("spawn 40 0 80","spawn 40 0 125","spawn 40 0 126");
+    return lines.join("\n");
+  }
   if (["explosion","blastGroup","lateEntry","bossBlast"].includes(kind)) {
     const lines = example(p,"ground").split("\n");
     lines.splice(-p.finishers);
@@ -218,6 +238,34 @@ function simulate(p, script, distance) {
   function recover() {
     mode = null;
     airborne = launched = connected = false;
+  }
+  function deflectSwing(key,note,outcome,impact,damage) {
+    const move = deflectMoves[key], vicinity = key === "vicinity";
+    if (impact !== undefined && (+impact >= move.window[0] || !+damage))
+      return "Use an incoming strike on frames 0–" + (move.window[0]-1) + " with positive damage.";
+    function strike() {
+      if (impact >= move.from && impact < move.to) {
+        state.deflects++;
+        record("Deflect","F" + impact + " · Swing continues");
+      } else {
+        recover();
+        state.hp = Math.max(0,state.hp - damage);
+        record("Hit taken","F" + impact + " · −" + damage + " HP",[],-20);
+      }
+      Object.assign(result.events.at(-1),{incoming:+impact,deflectMove:key});
+    }
+    if (impact < move.hit) {
+      strike();
+      if (!mode) return;
+    }
+    const reach = vicinity ? 125 : p.finisherReach || p.reach;
+    const power = vicinity ? p.vicinityPower || 125 : p.breakPower || 250;
+    const targets = outcome === "sweep" ? living() : [locked()];
+    lastTargets = outcome === "miss" ? [] : targets.filter(f => f.distance <= reach);
+    connected = lastTargets.length > 0;
+    record(move.name,connected ? note + " · Hit F" + move.hit : outcome === "miss" ? "Miss" : "Out of range",
+      [power],connected ? 20 : 0,lastTargets);
+    if (impact >= move.hit) strike();
   }
   function run(text) {
     let match;
@@ -354,6 +402,14 @@ function simulate(p, script, distance) {
       const note = connected ? "Slash F" + frame : contact === "miss" ? "Miss" : "Out of range";
       return record(route === "spin" ? "Spin" : "Spin + slam",note,hits,connected ? 20 * hits.length : 0,lastTargets);
     }
+    if ((match = /^vicinity (hit|sweep|miss)(?: vs (\d{1,2}) (\d{1,3}))?$/.exec(text))) {
+      if (mode || airborne) return "Vicinity Break needs a fresh ground opener.";
+      mode = "ground";
+      slots = sequence(p);
+      index = 0;
+      slots[0] = "vicinity";
+      return deflectSwing("vicinity","Rear target",match[1],match[2],match[3]);
+    }
     const rebound = /^rebound (\d{1,3}) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text);
     const start = /^(ground|air) (hit|first|miss|sweep)$/.exec(text);
     const next = /^(explosion) (\d{1,3}) (hit|miss|sweep)( npc)?(?: enter (\d{1,2}))?$/.exec(text)
@@ -407,7 +463,7 @@ function simulate(p, script, distance) {
         return (guard ? "Guard" : "Jump") + " needs an enabled basic ground link.";
       if (index + 1 === slots.length) return "Final swing already reached.";
       const slot = slots[index];
-      const window = mode === "leap" ? leapWindow : finisherWindows[slot] ||
+      const window = mode === "leap" ? leapWindow : moveWindows[slot] ||
         specials[slot]?.window || slashWindows[slot] || (slot === 4 ? counterWindow : timing[mode][slot]);
       const [open,last] = window;
       const earliest = cancel || special || leap ? open : firstTap(window,p.buffer);
@@ -469,30 +525,7 @@ function simulate(p, script, distance) {
       }
       if (breaker) {
         slots[index] = "guardbreak";
-        const impact = Number(next[4]), damage = Number(next[5]);
-        if (next[4] && (impact >= breakWindow[0] || !damage))
-          return "Use an incoming strike on frames 0–47 with positive damage.";
-        function strike() {
-          if (impact >= 5 && impact < 42) {
-            state.deflects++;
-            record("Deflect","F" + impact + " · Swing continues");
-          } else {
-            recover();
-            state.hp = Math.max(0,state.hp - damage);
-            record("Hit taken","F" + impact + " · −" + damage + " HP",[],-20);
-          }
-          result.events.at(-1).incoming = impact;
-        }
-        if (impact < 28) {
-          strike();
-          if (!mode) return;
-        }
-        connected = outcome === "hit" && locked().distance <= (p.finisherReach || p.reach);
-        lastTargets = connected ? [locked()] : [];
-        record("Guard Break",connected ? note + " · Hit F28" : outcome === "miss" ? "Miss" : "Out of range",
-          [p.breakPower || 250],connected ? 20 : 0,lastTargets);
-        if (impact >= 28) strike();
-        return;
+        return deflectSwing("guardbreak",note,outcome,next[4],next[5]);
       }
       if (magnet) {
         slots[index] = "magnet";

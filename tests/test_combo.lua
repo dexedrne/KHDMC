@@ -1001,3 +1001,21 @@ check.run("Explosion competes with Guard Break only on the first Friends finishe
 	check.eq(pick("roxas","A315",3,72,0), nil)
 	check.eq(pick("xion","A315",3,60,0), nil)
 end)
+
+check.run("Vicinity Break replaces only a Friends opener with a rear target", function()
+	local C = require("kh2sora.core.character")
+	local st = BS{vicinitybreak=1}
+	local function pick(key, motion, count, frame, angle, dist, contact)
+		return Combo.press({d74=count, d75=1}, ctx{motion=motion, gfr=frame, connected=contact,
+			limits=C.limits(key, {}), stats=st, targets={GT(dist,angle)}})
+	end
+	check.eq(pick("roxas",nil,0,0,179,299).name,"A319")
+	check.eq(pick("roxas",nil,0,0,179,300).name,"A300")
+	check.eq(pick("axel",nil,0,0,99,200).name,"A300")
+	check.eq(pick("axel",nil,0,0,101,200).name,"A319")
+	check.eq(pick("roxas","A300",1,23,179,200,true).name,"A302")
+	check.eq(pick("xion","A319",1,31,0,100,true),nil)
+	check.eq(pick("xion","A319",1,32,0,100,false),nil)
+	check.eq(pick("xion","A319",1,32,0,100,true).name,"A302")
+	check.eq(pick("kairi","A319",1,61,0,100,true).name,"A304")
+end)

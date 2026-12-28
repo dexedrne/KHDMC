@@ -1,0 +1,7 @@
+spawn 40 0 80
+spawn 40 0 125
+spawn 40 0 126
+vicinity sweep
+explosion 26 sweep
+expect 2 hp 15
+expect 3 hp 32

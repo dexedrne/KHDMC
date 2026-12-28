@@ -271,8 +271,10 @@ check.run("Link contact powers apply to slash blade windows without changing Sor
 	KH2Sora.Fighter, KH2Sora.BossCanHit, KH2Sora.BossTakeHit = nil, nil, nil
 end)
 
-check.run("Body finishers override only the selected fighter’s final hit", function()
+check.run("Body attack overrides only change the selected fighter and hit", function()
 	local profile = require("kh2sora.core.character").profiles.xion
+	local vicinity = profile.vicinityPower
+	profile.vicinityPower = 175
 	local leap, magnet, explosion = profile.leapPower, profile.magnetPower, profile.explosionPower
 	profile.leapPower, profile.magnetPower, profile.explosionPower = 135, 170, 210
 	cv.kh2sora_feature_abilities_b = "1"
@@ -283,6 +285,10 @@ check.run("Body finishers override only the selected fighter’s final hit", fun
 		KH2Sora.BossTakeHit = function(_, _, row) powers[#powers+1] = row.power end
 		near = {npc(50)}
 		near[1].kh2sora_boss = true
+		play("a319", 62)
+		check.eq(table.concat(powers, " "), key == "xion" and "175" or "125")
+		check.eq(hits(), "1869@20")
+		powers = {}
 		play("a316", 64)
 		check.eq(table.concat(powers, " "), key == "xion" and "135" or "250")
 		check.eq(hits(), "854@34")
@@ -296,6 +302,7 @@ check.run("Body finishers override only the selected fighter’s final hit", fun
 		check.eq(hits(), "911@32 911@40 911@48 911@56 912@57 912@58")
 	end
 	cv.kh2sora_feature_abilities_b = "0"
+	profile.vicinityPower = vicinity
 	profile.leapPower, profile.magnetPower, profile.explosionPower = leap, magnet, explosion
 	KH2Sora.Fighter, KH2Sora.BossCanHit, KH2Sora.BossTakeHit = nil, nil, nil
 end)
