@@ -1,0 +1,4 @@
+ground hit
+guardbreak 17 hit
+expect hits 2
+expect power 360

@@ -1,0 +1,6 @@
+ground hit
+attack 17 hit
+guardbreak 38 hit vs 12 20
+attack 42 hit
+expect deflects 1
+expect hp 60

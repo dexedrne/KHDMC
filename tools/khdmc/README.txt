@@ -1,11 +1,41 @@
-KHDMC Tools 1.10
+KHDMC Tools 1.11
 ================
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.9.
+Open project reads projects saved by Tools 1.0 through 1.10.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Guard Break
+-----------
+
+Under Combos choose Deflect, then select the Deflect replay event. Move
+the incoming strike slider between frames 4 and 5, then 41 and 42. The
+slider edits the script. Early strike and Late strike show each failure.
+
+    ground hit
+    attack 17 hit
+    guardbreak 38 hit vs 12 20
+    attack 42 hit
+    expect deflects 1
+    expect hp 60
+
+Use this script with default Roxas. Guard Break replaces the first
+ground finisher. With Kairi use guardbreak 17 hit after the opener.
+Use miss for a whiff. Set Guard Break power from 1 to 400 or leave it
+blank for 250. Finisher reach applies to this swing.
+
+The optional vs adds one incoming basic strike. The first number is its
+frame within Guard Break (0–47) and the second is damage (1–999).
+Frames 5–41 deflect the strike and let the swing continue. An earlier
+strike interrupts before the hit at frame 28. A later one interrupts
+after the hit. With two finishers, link on frames 48–59 or queue from
+42 with the default buffer. The drill assumes a single enemy ahead.
+
+In Garry's Mod, equip Guard Break and the Keyblade and enable air combos,
+stage A abilities and Guard. Press Attack for the first ground finisher.
+An enemy to the side can trigger the normal sweeping finisher instead.
 
 Magnet Burst
 ------------
@@ -306,6 +336,8 @@ needed. A rejected command or failed check gives a nonzero exit status.
 
     node run.js ../examples/guard.battle ../examples/comeback.battle
     node run.js axel ../examples/spacing.battle
+    node run.js roxas ../examples/deflect.battle ../examples/late-strike.battle
+    node run.js kairi ../examples/kairi-break.battle
     node run.js roxas ../examples/magnet.battle ../examples/group-pull.battle
     node run.js kairi ../examples/kairi-burst.battle
     node run.js roxas ../examples/leap.battle ../examples/shockwave.battle
@@ -346,8 +378,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.11.0 includes the bridge. For versions 0.3.0 through 0.10.0,
-extract KHDMC-Tools-1.10.0-GMod.zip
+KHDMC 0.12.0 includes the bridge. For versions 0.3.0 through 0.11.0,
+extract KHDMC-Tools-1.11.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

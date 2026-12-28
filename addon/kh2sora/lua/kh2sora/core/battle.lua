@@ -19,7 +19,7 @@ function Battle.limits(profile, limits)
 	return own
 end
 
-local FINISHER = { a303 = true, a304 = true, a332 = true, a333 = true }
+local FINISHER = { a314 = true, a303 = true, a304 = true, a332 = true, a333 = true }
 
 function Battle.reach(profile, motion)
 	return FINISHER[string.lower(motion)] and profile.finisherReach or profile.reach
@@ -40,6 +40,7 @@ function Battle.swing(profile, name, step, finishers)
 	if not profile or not name then return nil end
 	name = string.lower(name)
 	local slot
+	if name == "a314" then return { profile.breakPower or 250 } end
 	if FINISHER[name] then
 		local n = finishers or 1
 		if n <= profile.finishers then slot = 2 + n end

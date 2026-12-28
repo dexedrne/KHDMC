@@ -1,0 +1,5 @@
+ground hit
+attack 17 hit
+guardbreak 38 hit vs 42 20
+expect hp 40
+expect hits 3

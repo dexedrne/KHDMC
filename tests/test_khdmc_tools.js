@@ -349,4 +349,45 @@ for (const v of [0,401,-1,2.5,"100"]) {
   tunedMagnet.profiles.roxas.magnetPower=v;
   assert.throws(()=>validate(tunedMagnet));
 }
+
+for (const key of fighters) {
+  for (const buffer of [0,6,12]) {
+    const p = {...defaults[key],buffer};
+    for (const kind of ["guardbreak","deflect","strikeEarly","strikeLate"]) {
+      const r = script(example(p,kind),p);
+      assert.equal(r.error,undefined);
+      assert.equal(r.deflects,Number(kind==="deflect"));
+      assert.equal(r.hp,kind.startsWith("strike")?40:60);
+      assert.equal(r.events.some(e=>e.name==="Guard Break"),kind!=="strikeEarly");
+      assert.equal(r.events.at(-1).name,kind.startsWith("strike")?"Hit taken":p.finishers===2?"Encore":"Guard Break");
+    }
+  }
+}
+const breaker = leapStart+"guardbreak 38 hit";
+for (const frame of [0,4,5,27,28,41,42,47]) {
+  const deflected = frame>=5 && frame<42;
+  const r = script(breaker+" vs "+frame+" 20\nexpect deflects "+Number(deflected));
+  assert.equal(r.error,undefined);
+  assert.equal(r.hp,deflected?60:40);
+  assert.equal(r.hits,frame<5?2:3);
+  assert.equal(r.events.find(e=>e.incoming!==undefined).incoming,frame);
+  assert.equal(r.events.at(-1).name,frame<5||frame>=42?"Hit taken":frame>=28?"Deflect":"Guard Break");
+}
+for (const frame of [37,38,71,72])
+  assert.equal(!script(leapStart+"guardbreak "+frame+" hit").error,frame>=38&&frame<=71);
+for (const frame of [41,42,48,59,60])
+  assert.equal(!script(breaker+"\nattack "+frame+" hit").error,frame>=42&&frame<=59);
+for (const text of ["ground hit\nguardbreak 23 hit",airLink+"guardbreak 20 hit",breaker+"\nguardbreak 48 hit",breaker+" vs 48 10",breaker+" vs 5 0",breaker+" vs 42 20\nattack 48 hit",leapStart+"guardbreak 38 miss\nattack 48 hit"])
+  assert(script(text).error);
+assert.equal(script(breaker,{...roxas,finisherReach:99}).events.at(-1).note,"Out of range");
+assert.equal(script("ground hit\nupper 23 hit\nguardbreak 38 hit").power,430);
+assert.equal(script(leapStart+"guardbreak 38 miss vs 5 20").deflects,1);
+const tunedBreak = structuredClone(project);
+tunedBreak.profiles.roxas.breakPower=135;
+assert.match(exportLua(tunedBreak),/breakPower = 135/);
+assert.equal(script(breaker,tunedBreak.profiles.roxas).power,315);
+for (const v of [0,401,-1,2.5,"100"]) {
+  tunedBreak.profiles.roxas.breakPower=v;
+  assert.throws(()=>validate(tunedBreak));
+}
 console.log("KHDMC Tools tests passed");

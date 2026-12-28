@@ -183,3 +183,14 @@ check.run("Leap buffers only during the last six frames and loses the tap near t
 	check.eq(s.atk, nil)
 	check.eq(s.swing, 1)
 end)
+
+check.run("Guard Break has a single powered hit and keeps finisher reach", function()
+	local p = {reach=95, finisherReach=125, breakPower=180}
+	local move = B.swing(p, "A314", 2, 1)
+	check.eq(table.concat(move), "180")
+	check.eq(B.reach(p, "a314"), 125)
+	check.eq(B.contact(move, {power=0,atkp=162}, 12), nil)
+	check.eq(B.contact(move, {power=250,atkp=876}, 28), 1)
+	check.eq(C.swing("kairi","a314",2,1)[1], 250)
+	check.eq(C.swing("sora","a314",3,1), nil)
+end)

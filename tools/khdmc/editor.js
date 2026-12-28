@@ -62,8 +62,16 @@ function showStep() {
   const state = event ? event.state : trace;
   showTargets(state,event);
   const attack = event?.attack;
-  el("defense").hidden = !attack;
-  if (attack) {
+  const incoming = event?.incoming;
+  el("defense").hidden = !attack && incoming === undefined;
+  el("response").hidden = !attack;
+  el("tap").setAttribute("aria-label",attack ? "Defense input frame" : "Incoming strike frame");
+  if (incoming !== undefined) {
+    el("impact").textContent = "Guard Break · Incoming strike";
+    Object.assign(el("tap"),{min:0,max:breakWindow[0]-1,value:incoming,disabled:false});
+    el("offset").textContent = "F" + incoming + " · " + event.name;
+    el("hint").textContent = "Deflect 5–41 · Hit at 28 · Edits line " + event.line;
+  } else if (attack) {
     const {kind,frame,action,tap,first,ready} = attack;
     el("impact").textContent = title(kind) + " · F" + frame;
     el("response").value = action;
@@ -102,10 +110,14 @@ function showStep() {
 function editDefense() {
   const step = Number(el("step").value);
   const lines = el("script").value.split("\n");
-  const i = trace.events[step - 1].line - 1;
-  const action = el("response").value;
-  const input = action === "take" ? action : action + " " + el("tap").value;
-  lines[i] = lines[i].replace(/(?:take|(?:guard|dodge)\s+\d+)(?=\s*(?:#|$))/i,input);
+  const event = trace.events[step - 1], i = event.line - 1;
+  if (event.incoming !== undefined) {
+    lines[i] = lines[i].replace(/(\bvs\s+)\d+/i,(_,prefix) => prefix + el("tap").value);
+  } else {
+    const action = el("response").value;
+    const input = action === "take" ? action : action + " " + el("tap").value;
+    lines[i] = lines[i].replace(/(?:take|(?:guard|dodge)\s+\d+)(?=\s*(?:#|$))/i,input);
+  }
   const text = lines.join("\n");
   if (text.length > el("script").maxLength) {
     showStep();
@@ -114,7 +126,7 @@ function editDefense() {
     return;
   }
   el("script").value = project.scripts[project.fighter] = text;
-  render(step);
+  render(event.line);
 }
 el("tap").oninput = el("response").onchange = editDefense;
 
@@ -131,7 +143,7 @@ el("forward").onclick = () => { el("step").stepUp(); showStep(); };
 el("locate").onclick = () => locate(trace.events[el("step").value - 1].line);
 el("findError").onclick = () => locate(trace.errorLine);
 
-function render(step) {
+function render(defenseLine) {
   const p = current();
   const slots = sequence(p), air = sequence(p,true);
   document.querySelectorAll("#powers input").forEach(input => {
@@ -150,7 +162,9 @@ function render(step) {
     const times = firstTap(window,p.buffer) + " → " + window[0];
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${mode === "ground" ? times : "—"}</span><span>${mode === "air" ? times : "—"}</span></div>`);
   }
-  for (const [name,[open]] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow]]) {
+  for (const [name,window] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow],["Guard Break",breakWindow]]) {
+    if (window === breakWindow && p.finishers < 2) continue;
+    const [open] = window;
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
   }
   for (const [name,window] of [["Jump",[jumpOpen]],["Recovery",[airOpen]],["Spin",slashWindows.spin],["Slam",slashWindows.slam],["Magnet Burst",magnetWindow]]) {
@@ -160,6 +174,8 @@ function render(step) {
   trace = simulate(p, project.scripts[project.fighter], project.distance);
   compareBuilds();
   el("step").max = Math.max(1,trace.events.length);
+  // Moving an incoming strike past the hit can change its replay position.
+  const step = defenseLine && trace.events.findIndex(e => e.line === defenseLine && (e.attack || e.incoming !== undefined)) + 1;
   el("step").value = step || el("step").max;
   el("step").disabled = trace.events.length < 2;
   showStep();
@@ -178,6 +194,7 @@ function populate() {
   el("airLength").value = p.airLength || "";
   el("finisherReach").value = p.finisherReach || "";
   el("airPower").value = p.airPower || 100;
+  el("breakPower").value = p.breakPower || "";
   el("magnetPower").value = p.magnetPower || "";
   el("leapPower").value = p.leapPower || "";
   el("counterPower").value = p.counterPower || "";
@@ -222,7 +239,7 @@ for (const key of [...Object.keys(bounds),"distance","airPower"]) {
     render();
   };
 }
-for (const key of ["airLength","finisherReach","counterPower","leapPower","magnetPower"]) {
+for (const key of ["airLength","finisherReach","counterPower","leapPower","magnetPower","breakPower"]) {
   el(key).oninput = () => {
     if (!el(key).validity.valid) return;
     if (el(key).value) current()[key] = Number(el(key).value);

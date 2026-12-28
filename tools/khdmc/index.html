@@ -150,6 +150,7 @@ tr td.blocked{color:var(--warn)}
 <hr>
 <h2>Contact power</h2>
 <div id="powers"></div>
+<label>Guard Break power<input type="number" id="breakPower" min="1" max="400" placeholder="Base power (250)"></label>
 <label>Magnet Burst final power<input type="number" id="magnetPower" min="1" max="400" placeholder="Base power (150)"></label>
 <label>Finishing Leap power<input type="number" id="leapPower" min="1" max="400" placeholder="Base power (250)"></label>
 <label>Counterguard power<input type="number" id="counterPower" min="1" max="400" placeholder="Base power (100)"></label>
@@ -198,6 +199,7 @@ tr td.blocked{color:var(--warn)}
 <div data-group="Combos">
 <button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button>
 <button data-kind="upper">Upper Slash</button><button data-kind="horizontal">Horizontal Slash</button><button data-kind="counterUpper">Counter lift</button><button data-kind="airSweep">Air sweep</button>
+<button data-kind="guardbreak">Guard Break</button><button data-kind="deflect">Deflect</button><button data-kind="strikeEarly">Early strike</button><button data-kind="strikeLate">Late strike</button>
 <button data-kind="magnet">Magnet Burst</button><button data-kind="pull">Group pull</button><button data-kind="leapBurst">Leap to Burst</button><button data-kind="magnetMiss">Missed pull</button>
 <button data-kind="leap">Finishing Leap</button><button data-kind="shockwave">Shockwave</button><button data-kind="leapCounter">Counter leap</button><button data-kind="leapEarly">Early takeoff</button>
 </div>
@@ -217,6 +219,12 @@ tr td.blocked{color:var(--warn)}
 </div>
 <textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
 <div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Guard Break</summary>
+<p>Use <code>guardbreak 38 hit vs 12 20</code> after a ground link. Kairi can use <code>guardbreak 17 hit</code> after the opener. Both use the default buffer. Use <code>miss</code> to whiff.</p>
+<p>Select a Deflect or Hit taken event and drag the incoming strike slider to test the timing.</p>
+<p>Optional <code>vs</code> adds an incoming strike with a frame (0–47) and damage. Frames 5–41 deflect it while your attack continues. A strike before 5 interrupts the attack. A strike after 41 can cut off the follow-up. Use <code>expect deflects 1</code> to check the result.</p>
+<p>Guard Break hits at frame 28. With two finishers, queue Attack from 42 to link at 48, or tap through 59.</p>
+</details>
 <details><summary>Magnet Burst</summary>
 <p>Use <code>magnet 14 sweep</code> instead of the first air finisher after Link. With Kairi use <code>magnet 16 hit</code> after the air opener. Both use the default buffer.</p>
 <p>Pull one target with <code>hit</code> or a group with <code>sweep</code>. Targets within 125% move to 50% or closer before the catch at frame 20 and burst at 64. Use <code>miss</code> to test a whiff. With two finishers, queue Attack from 64 to link at 70, or tap through 85.</p>
@@ -271,7 +279,7 @@ tr td.blocked{color:var(--warn)}
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.10 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.11 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>
