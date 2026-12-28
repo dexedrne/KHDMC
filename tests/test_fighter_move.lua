@@ -433,17 +433,18 @@ check.run("Guard Break and Explosion each lead to one Roxas encore on both realm
 	end
 end)
 
-check.run("Vicinity Break buffers a ground follow-up on both realms", function()
-	local function run(key, server, rate, enabled)
+check.run("Slide Dash and Vicinity Break buffer a ground follow-up on both realms", function()
+	local function run(key, server, rate, enabled, dash)
 		local r = realm(key, server, rate)
 		local p, k = r.ply, r.env.KH2Sora
 		k.AbilBOn = function() return enabled end
-		k.AbilSet = function() return {vicinitybreak=1} end
-		r.cands = {{id=1, x=80, y=80, z=-220, r=30, h=90, alive=true, kind="npc"}}
+		r.cv.kh2sora_feature_abilities_a = enabled and 1 or 0
+		k.AbilSet = function() return dash and {slidedash=1} or {vicinitybreak=1} end
+		r.cands = {{id=1, x=dash and 20 or 80, y=80, z=dash and 500 or -220, r=30, h=90, alive=true, kind="npc"}}
 		local starts, tapped = {}, false
 		for i = 1, rate * 2 do
 			local tap = i == 6
-			if enabled and p:GetKS_swing() == 1 and p:GetModeGFR() >= 26 and not tapped then
+			if enabled and p:GetKS_swing() == 1 and p:GetModeGFR() >= (dash and 18 or 26) and not tapped then
 				p:SetKS_connected(true)
 				check.eq(k.LinkCue(p), "Buffer")
 				tap, tapped = true, true
@@ -456,9 +457,12 @@ check.run("Vicinity Break buffers a ground follow-up on both realms", function()
 	end
 	for _, server in ipairs({true,false}) do
 		for _, rate in ipairs({33,66,100}) do
+			check.eq(run("roxas",server,rate,true,true),"a313 a302")
+			check.eq(run("kairi",server,rate,true,true),"a313 a304")
 			check.eq(run("roxas",server,rate,true),"a319 a302")
 			check.eq(run("kairi",server,rate,true),"a319 a304")
 		end
+		check.eq(run("roxas",server,66,false,true),"a300")
 		check.eq(run("roxas",server,66,false),"a300")
 	end
 end)

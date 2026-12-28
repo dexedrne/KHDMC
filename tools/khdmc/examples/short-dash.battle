@@ -1,0 +1,6 @@
+range 145
+dash 44 hit
+expect hits 0
+recover
+dash 1 hit
+expect hits 1

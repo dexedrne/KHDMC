@@ -62,11 +62,17 @@ function showStep() {
   const state = event ? event.state : trace;
   showTargets(state,event);
   const attack = event?.attack;
-  const incoming = event?.incoming, entry = event?.entry;
-  el("defense").hidden = !attack && incoming === undefined && entry === undefined;
+  const incoming = event?.incoming, entry = event?.entry, travel = event?.travel;
+  el("defense").hidden = !attack && incoming === undefined && entry === undefined && travel === undefined;
   el("response").hidden = !attack;
   el("tap").setAttribute("aria-label",attack ? "Defense input frame" : "Incoming strike frame");
-  if (entry !== undefined) {
+  if (travel !== undefined) {
+    el("impact").textContent = "Slide Dash · Travel";
+    el("tap").setAttribute("aria-label","Slide Dash travel percent");
+    Object.assign(el("tap"),{min:0,max:100,value:travel,disabled:false});
+    el("offset").textContent = travel + "%";
+    el("hint").textContent = "Opener reach " + current().reach + "% · Edits line " + event.line;
+  } else if (entry !== undefined) {
     el("impact").textContent = "Explosion · Target entry";
     el("tap").setAttribute("aria-label","Explosion entry frame");
     Object.assign(el("tap"),{min:32,max:57,value:entry,disabled:false});
@@ -118,8 +124,8 @@ function editTiming() {
   const step = Number(el("step").value);
   const lines = el("script").value.split("\n");
   const event = trace.events[step - 1], i = event.line - 1;
-  if (event.incoming !== undefined || event.entry !== undefined) {
-    lines[i] = lines[i].replace(/(\b(?:vs|enter)\s+)\d+/i,(_,prefix) => prefix + el("tap").value);
+  if (event.incoming !== undefined || event.entry !== undefined || event.travel !== undefined) {
+    lines[i] = lines[i].replace(/(\b(?:vs|enter|dash)\s+)\d+/i,(_,prefix) => prefix + el("tap").value);
   } else {
     const action = el("response").value;
     const input = action === "take" ? action : action + " " + el("tap").value;
@@ -133,7 +139,7 @@ function editTiming() {
     return;
   }
   el("script").value = project.scripts[project.fighter] = text;
-  render(event.line);
+  render(e => e.line === event.line && (e.attack || e.incoming !== undefined || e.entry !== undefined || e.travel !== undefined));
 }
 el("tap").oninput = el("response").onchange = editTiming;
 
@@ -150,7 +156,7 @@ el("forward").onclick = () => { el("step").stepUp(); showStep(); };
 el("locate").onclick = () => locate(trace.events[el("step").value - 1].line);
 el("findError").onclick = () => locate(trace.errorLine);
 
-function render(editedLine) {
+function render(selectEvent) {
   const p = current();
   const slots = sequence(p), air = sequence(p,true);
   document.querySelectorAll("#powers input").forEach(input => {
@@ -169,7 +175,7 @@ function render(editedLine) {
     const times = firstTap(window,p.buffer) + " → " + window[0];
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${mode === "ground" ? times : "—"}</span><span>${mode === "air" ? times : "—"}</span></div>`);
   }
-  for (const [name,window] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow],["Vicinity Break",deflectMoves.vicinity.window],["Guard Break",breakWindow],["Explosion",explosionWindow]]) {
+  for (const [name,window] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow],["Slide Dash",moveWindows.dash],["Vicinity Break",deflectMoves.vicinity.window],["Guard Break",breakWindow],["Explosion",explosionWindow]]) {
     if ((window === breakWindow || window === explosionWindow) && p.finishers < 2) continue;
     const [open] = window;
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
@@ -182,7 +188,7 @@ function render(editedLine) {
   compareBuilds();
   el("step").max = Math.max(1,trace.events.length);
   // Editing timing can move an event to a different replay position.
-  const step = editedLine && trace.events.findIndex(e => e.line === editedLine && (e.attack || e.incoming !== undefined || e.entry !== undefined)) + 1;
+  const step = selectEvent && trace.events.findIndex(selectEvent) + 1;
   el("step").value = step || el("step").max;
   el("step").disabled = trace.events.length < 2;
   showStep();
@@ -275,7 +281,7 @@ for (const button of document.querySelectorAll("#presets button")) {
   button.onclick = () => {
     const kind = button.dataset.kind;
     el("script").value = project.scripts[project.fighter] = example(current(),kind);
-    render(kind === "rearGuard" ? 1 : undefined);
+    render(e => e.travel !== undefined || (kind === "rearGuard" && e.incoming !== undefined));
   };
 }
 el("reset").onclick = () => {

@@ -1,0 +1,10 @@
+range 145
+spawn 40 0 120
+spawn 40 0 150
+dash 45 sweep
+attack 18 hit
+explosion 38 sweep
+attack 54 hit
+expect hits 14
+expect 2 hp 17
+expect 3 hp 40

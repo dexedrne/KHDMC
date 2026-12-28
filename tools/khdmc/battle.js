@@ -64,7 +64,7 @@ const deflectMoves = {
   guardbreak: {name:"Guard Break", window:breakWindow, hit:28, from:5, to:42},
   vicinity: {name:"Vicinity Break", window:[32,61], hit:20, from:14, to:32}
 };
-const moveWindows = {magnet:magnetWindow,guardbreak:breakWindow,explosion:explosionWindow,vicinity:deflectMoves.vicinity.window};
+const moveWindows = {dash:[24,55],magnet:magnetWindow,guardbreak:breakWindow,explosion:explosionWindow,vicinity:deflectMoves.vicinity.window};
 const jumpOpen = 16, airOpen = 24, airLast = 29;
 // A tap before frame 36 takes the spin link even with a long buffer.
 const slashWindows = { spin: [22,35], slam: [44,71,36] };
@@ -103,18 +103,23 @@ const drills = {
 
 function example(p, kind) {
   if (Object.hasOwn(drills,kind)) return drills[kind];
-  if (["vicinity","rearGuard","ringSweep","ringBlast"].includes(kind)) {
-    const group = kind === "ringSweep" || kind === "ringBlast";
+  if (kind === "shortDash") return "range 145\ndash 44 hit";
+  const dash = ["dash","dashSweep","dashBlast"].includes(kind);
+  if (dash || ["vicinity","rearGuard","ringSweep","ringBlast"].includes(kind)) {
+    const blast = kind === "ringBlast" || kind === "dashBlast";
+    const group = blast || kind === "ringSweep" || kind === "dashSweep";
     const lines = example(p,"ground").split("\n");
-    const frame = firstTap(deflectMoves.vicinity.window,p.buffer);
-    lines[0] = "vicinity " + (group ? "sweep" : "hit") + (kind === "rearGuard" ? " vs 14 20" : "");
+    const frame = firstTap(dash ? moveWindows.dash : moveWindows.vicinity,p.buffer);
+    const travel = Math.max(45,145-p.reach,145-(p.finisherReach || p.reach));
+    lines[0] = (dash ? "dash " + travel : "vicinity") + (group ? " sweep" : " hit") + (kind === "rearGuard" ? " vs 14 20" : "");
     lines[1] = "attack " + frame + " hit";
-    if (kind === "ringBlast") {
+    if (blast) {
       lines.splice(-p.finishers);
       lines.push("explosion " + (p.length === 2 ? frame : firstTap(timing.ground[1],p.buffer)) + " sweep");
       if (p.finishers === 2) lines.push("attack " + firstTap(explosionWindow,p.buffer) + " hit");
     }
-    if (group) lines.unshift("spawn 40 0 80","spawn 40 0 125","spawn 40 0 126");
+    if (group) lines.unshift(...(dash ? ["spawn 40 0 120","spawn 40 0 150"] : ["spawn 40 0 80","spawn 40 0 125","spawn 40 0 126"]));
+    if (dash) lines.unshift("range 145");
     return lines.join("\n");
   }
   if (["explosion","blastGroup","lateEntry","bossBlast"].includes(kind)) {
@@ -411,7 +416,8 @@ function simulate(p, script, distance) {
       return deflectSwing("vicinity","Rear target",match[1],match[2],match[3]);
     }
     const rebound = /^rebound (\d{1,3}) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text);
-    const start = /^(ground|air) (hit|first|miss|sweep)$/.exec(text);
+    const start = /^(ground|air|dash (\d{1,3})) (hit|first|miss|sweep)$/.exec(text);
+    const dash = start?.[2] !== undefined;
     const next = /^(explosion) (\d{1,3}) (hit|miss|sweep)( npc)?(?: enter (\d{1,2}))?$/.exec(text)
       || /^(guardbreak) (\d{1,3}) (hit|miss)(?: vs (\d{1,2}) (\d{1,3}))?$/.exec(text)
       || /^(leap|magnet) (\d{1,3}) (hit|miss|sweep)$/.exec(text)
@@ -436,10 +442,17 @@ function simulate(p, script, distance) {
     } else if (start) {
       if (mode) return "Continue the combo or use recover.";
       if (airborne && start[1] !== "air") return "Start with air after a jump or launcher.";
-      mode = start[1];
+      mode = dash ? "ground" : start[1];
       slots = sequence(p,mode === "air");
-      outcome = start[2];
+      outcome = start[3];
       note = mode === "ground" ? "Ground start" : "Air start";
+      if (dash) {
+        const travel = +start[2];
+        if (travel > 100) return "Slide Dash travel must be 0 to 100.";
+        for (const f of living()) f.distance = Math.max(0,f.distance - travel);
+        slots[0] = "dash";
+        note = "Closed " + travel + "% · Range " + locked().distance + "%";
+      }
       index = 0;
     } else if (next) {
       if (!mode) return airborne ? "Use air hit after takeoff." : "Start with ground hit or air hit.";
@@ -545,7 +558,7 @@ function simulate(p, script, distance) {
       if (special) slots.splice(index,slots[index] === 1 ? 1 : 0,next[1]);
     } else return "Use a command from the script reference.";
     const special = specials[slots[index]];
-    const slot = special ? 1 : slots[index];
+    const slot = dash ? 0 : special ? 1 : slots[index];
     const reach = slot >= 2 && p.finisherReach || p.reach;
     const candidates = outcome === "sweep" ? living() : [locked()];
     lastTargets = candidates.filter(f => f.distance <= reach);
@@ -557,7 +570,8 @@ function simulate(p, script, distance) {
     }
     if (!connected) note = outcome === "range" ? "Out of range" : "Miss";
     const slam = !!launched && connected && lastTargets.includes(locked()) && index === slots.length - 1;
-    record(slam ? "Slam" : special?.name || labels[slot],note,hits,20 * (hits.length + Number(slam)),lastTargets,slam);
+    record(dash ? "Slide Dash" : slam ? "Slam" : special?.name || labels[slot],note,hits,20 * (hits.length + Number(slam)),lastTargets,slam);
+    if (dash) result.events.at(-1).travel = +start[2];
   }
   for (const [i,raw] of script.split("\n").entries()) {
     const text = raw.split("#")[0].trim().toLowerCase().replace(/\s+/g," ");

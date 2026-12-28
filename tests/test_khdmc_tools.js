@@ -475,4 +475,31 @@ for (const v of [0,401,-1,2.5,"100"]) {
   tunedVicinity.profiles.roxas.vicinityPower=v;
   assert.throws(()=>validate(tunedVicinity));
 }
+
+for (const key of fighters) {
+  for (const buffer of [0,6,12]) {
+    const p = {...defaults[key],buffer};
+    for (const kind of ["dash","dashSweep","dashBlast"]) {
+      const r = script(example(p,kind),p);
+      assert.equal(r.error,undefined);
+      const dash = r.events.find(e=>e.name==="Slide Dash");
+      assert.equal(dash.travel,45);
+      assert.equal(dash.state.distance,100);
+      assert.deepEqual(dash.struck,kind==="dash"?[1]:key==="axel"?[1,2,3]:[1,2]);
+      if (kind==="dashBlast") assert.deepEqual(r.events.find(e=>e.name==="Explosion").struck,[1,2]);
+      assert.equal(r.events.at(-1).name,p.finishers===2?"Encore":kind==="dashBlast"?"Explosion":"Finisher");
+    }
+  }
+}
+assert.equal(script(example(roxas,"shortDash")).hits,0);
+assert.equal(script("range 145\ndash 45 hit").hits,1);
+assert.equal(script("dash 0 first",defaults.axel).power,75);
+assert.equal(script("dash 0 hit",defaults.axel).power,150);
+assert.equal(script("dash 45 hit\nguardbreak 18 hit",defaults.kairi).power,360);
+assert.deepEqual(script("spawn 10 0 20\ndash 100 miss").foes.map(f=>f.distance),[0,0]);
+for (const frame of [17,18,23,24,55,56])
+  assert.equal(!script("dash 45 hit\nattack "+frame+" hit").error,frame>=18 && frame<=55);
+for (const text of ["dash 101 hit","dash -1 hit","dash 1.5 hit","air hit\ndash 45 sweep","ground hit\ndash 45 hit",
+  "ground hit\njump 24\ndash 45 hit","dash 45 miss\nattack 24 hit","range 145\ndash 44 hit\nattack 24 hit","dash 45 hit\njump 24"])
+  assert.ok(script(text).error,text);
 console.log("KHDMC Tools tests passed");

@@ -1019,3 +1019,24 @@ check.run("Vicinity Break replaces only a Friends opener with a rear target", fu
 	check.eq(pick("xion","A319",1,32,0,100,true).name,"A302")
 	check.eq(pick("kairi","A319",1,61,0,100,true).name,"A304")
 end)
+
+check.run("Slide Dash respects Friends opener range, priority and contact", function()
+	local C = require("kh2sora.core.character")
+	local stats = GS{slidedash=1}
+	stats[180] = 1
+	local function pick(targets, motion, frame, hit)
+		return Combo.press({d74=motion and 1 or 0,d75=1}, ctx{motion=motion, gfr=frame or 0, connected=hit,
+			limits=C.limits("roxas",{}), stats=stats, targets=targets, lock=targets[1].locked and 1 or nil})
+	end
+	check.eq(pick({GLK(179)}).name,"A300")
+	check.eq(pick({GLK(180)}).name,"A313")
+	check.eq(pick({GLK(649)}).name,"A313")
+	check.eq(pick({GLK(650)}).name,"A300")
+	check.eq(pick({GT(500,10)}).name,"A313")
+	check.eq(pick({GT(500,20)}).name,"A300")
+	check.eq(pick({GT(500,10),GT(210,170)}).name,"A319")
+	check.eq(pick({GLK(300)},"A300",23,true).name,"A302")
+	check.eq(pick({GLK(300)},"A313",23,true),nil)
+	check.eq(pick({GLK(300)},"A313",24,false),nil)
+	check.eq(pick({GLK(300)},"A313",24,true).name,"A302")
+end)

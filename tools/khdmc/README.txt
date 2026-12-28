@@ -1,11 +1,37 @@
-KHDMC Tools 1.13
+KHDMC Tools 1.14
 ================
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.12.
+Open project reads projects saved by Tools 1.0 through 1.13.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Slide Dash
+----------
+
+Choose Short dash under Combos with default Roxas. At 145% distance,
+44% travel leaves the enemy just outside his 100% reach. Drag travel
+to 45% to land the opener. For the whole string, try Slide Dash.
+
+    range 145
+    dash 45 hit
+    attack 18 hit
+    attack 38 hit
+    attack 29 hit
+    expect hits 4
+
+Select Slide Dash in the replay to edit travel. Tools places enemies
+in one lane. Travel (0 to 100) reduces each living enemy's distance by
+that amount, down to zero. Use hit for the locked target, first for one
+contact, sweep for every target within reach or miss to move without
+connecting. Try Dash sweep and Dash to blast with different fighters.
+
+In Garry's Mod, equip Slide Dash and the Keyblade with stage A abilities
+and air combos enabled. Attack a distant enemy straight ahead or lock on.
+The game handles travel and collisions. After contact, Attack links on
+frames 24 through 55. The default buffer opens at 18. Slide Dash uses
+the fighter's opener power and reach. Kairi skips the middle swing.
 
 Vicinity Break
 --------------
@@ -443,8 +469,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.14.0 includes the bridge. For versions 0.3.0 through 0.13.0,
-extract KHDMC-Tools-1.13.0-GMod.zip
+KHDMC 0.15.0 includes the bridge. For versions 0.3.0 through 0.14.0,
+extract KHDMC-Tools-1.14.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
