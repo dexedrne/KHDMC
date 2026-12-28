@@ -1,11 +1,40 @@
-KHDMC Tools 1.9
-===============
+KHDMC Tools 1.10
+================
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.8.
+Open project reads projects saved by Tools 1.0 through 1.9.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Magnet Burst
+------------
+
+Choose Group pull under Combos. Step through Pull, Catch and Magnet Burst
+to see who moves, who takes damage and who stays outside. Try Missed pull
+to see where the combo stops. Leap to Burst starts on the ground.
+
+    air hit
+    attack 16 hit
+    magnet 14 sweep
+    attack 64 hit
+
+This is Roxas with a six-frame buffer. Use magnet in place of the first
+air finisher. Kairi can go straight from air hit to magnet 16 hit. The
+frame on the command is the tap on the previous swing. Use hit for one
+target, sweep for the group or miss for no contact.
+
+The simulator assumes a qualifying target angle. At frame 16 it pulls
+targets within 125% to 50% distance or closer. Catch deals 25 power at
+frame 20. Survivors take 150 power at frame 64. Set Magnet Burst final
+power from 1 to 400 to change just that hit. With two finishers, tap
+Attack on frames 70 through 85 after contact, or queue it from 64 with
+the default buffer.
+
+In Garry's Mod, equip Magnet Burst and the Keyblade. Enable air combos
+and stage C abilities. Aim for an enemy off to the side or lock on to
+one farther away and press Attack for the first air finisher. The game
+uses actual target positions and movement for the pull and hits.
 
 Finishing Leap
 --------------
@@ -277,6 +306,8 @@ needed. A rejected command or failed check gives a nonzero exit status.
 
     node run.js ../examples/guard.battle ../examples/comeback.battle
     node run.js axel ../examples/spacing.battle
+    node run.js roxas ../examples/magnet.battle ../examples/group-pull.battle
+    node run.js kairi ../examples/kairi-burst.battle
     node run.js roxas ../examples/leap.battle ../examples/shockwave.battle
     node run.js kairi ../examples/kairi-leap.battle
     node run.js ../examples/juggle.battle
@@ -315,8 +346,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.10.0 includes the bridge. For versions 0.3.0 through 0.9.0,
-extract KHDMC-Tools-1.9.0-GMod.zip
+KHDMC 0.11.0 includes the bridge. For versions 0.3.0 through 0.10.0,
+extract KHDMC-Tools-1.10.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

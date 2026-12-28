@@ -1,0 +1,9 @@
+spawn 40 0 125
+spawn 40 0 130
+air hit
+attack 16 hit
+magnet 14 sweep
+attack 64 hit
+expect 2 distance 50
+expect 3 distance 130
+expect 2 hp 29

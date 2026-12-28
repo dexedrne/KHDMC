@@ -949,3 +949,20 @@ check.run("Kairi finishes on the second air swing", function()
 	check.eq(seq, "A330 A332")
 	check.eq(e.finisher, true)
 end)
+
+check.run("Friends reserve Magnet Burst for a qualifying first air finisher", function()
+	local C = require("kh2sora.core.character")
+	local st = CS{ magnetburst = 1, aerialfinish = 1 }
+	local function pick(key, motion, count, frame, target, lock)
+		return Combo.press({d74=count, d75=1}, ctx{air=true, motion=motion, gfr=frame, connected=true,
+			limits=C.limits(key, {}), stats=st, targets={target}, lock=lock})
+	end
+	check.eq(pick("roxas","A330",1,22,GT(100,60)).name, "A331")
+	check.eq(pick("kairi","A330",1,22,GT(100,60)).name, "A346")
+	check.eq(pick("axel","A331",2,20,GLK(400),1).name, "A346")
+	check.eq(pick("xion","A331",2,20,GLK(200),1).name, "A332")
+	check.eq(pick("roxas","A346",3,70,GT(100,60)).name ~= "A346", true)
+	check.eq(pick("roxas","A346",3,85,GLK(200),1).name, "A332")
+	check.eq(pick("roxas","A346",3,86,GLK(200),1), nil)
+	check.eq(pick("xion","A346",3,70,GLK(200),1), nil)
+end)

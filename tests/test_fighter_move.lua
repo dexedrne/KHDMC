@@ -375,3 +375,30 @@ check.run("Finishing Leap queues one air opener after contact on both realms", f
 		check.eq(leap(server, 66, true, true), "a300 a316")
 	end
 end)
+
+check.run("Magnet Burst buffers a single Roxas encore on both realms", function()
+	for _, server in ipairs({true, false}) do
+		for _, rate in ipairs({33,66,100}) do
+			local r = realm("roxas", server, rate)
+			local p, k = r.ply, r.env.KH2Sora
+			k.AbilCOn = function() return true end
+			k.AbilSet = function() return { magnetburst = 1 } end
+			local starts, tapped, frames = {}, {}, {16,14,64}
+			for i = 1, rate * 4 do
+				local swing, frame = p:GetKS_swing(), p:GetModeGFR()
+				local keys = i == 6 and H.IN.JUMP or 0
+				if i == 6 + math.ceil(rate * 0.18) then keys = H.IN.ATTACK end
+				if swing == 2 then r.cands = {{id=1, x=140, y=70, z=70, r=30, h=90, alive=true, kind="npc"}} end
+				if frames[swing] and frame >= frames[swing] and not tapped[swing] then
+					p:SetKS_connected(true)
+					if swing == 3 then check.eq(k.LinkCue(p), "Buffer") end
+					keys, tapped[swing] = H.IN.ATTACK, true
+				end
+				for _, s in ipairs(r:cmd({keys=keys})) do
+					if s.ev.swing_start then starts[#starts+1] = s.atk end
+				end
+			end
+			check.eq(table.concat(starts," "), "a330 a331 a346 a333", tostring(server) .. " " .. rate)
+		end
+	end
+end)

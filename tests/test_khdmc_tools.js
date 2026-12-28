@@ -307,4 +307,46 @@ for (const v of [0,401,-1,2.5,"100"]) {
   tunedLeap.profiles.roxas.leapPower=v;
   assert.throws(()=>validate(tunedLeap));
 }
+
+for (const key of fighters) {
+  for (const buffer of [0,6,12]) {
+    const p = {...defaults[key],buffer};
+    for (const kind of ["magnet","pull","leapBurst","magnetMiss"]) {
+      const r = script(example(p,kind),p);
+      assert.equal(r.error,undefined);
+      if (kind === "magnetMiss") {
+        assert.equal(r.distance,100);
+        assert.equal(r.events.at(-1).note,"Miss");
+        continue;
+      }
+      const i = r.events.findIndex(e=>e.name==="Pull");
+      assert(i>0);
+      assert.equal(r.events[i].state.hits,r.events[i-1].state.hits);
+      assert.deepEqual(r.events[i+1].hits,kind==="pull"?[25,25]:[25]);
+      assert.deepEqual(r.events[i+2].hits,kind==="pull"?[150,150]:[150]);
+      assert.equal(r.events.at(-1).name,p.finishers===2?"Encore":"Magnet Burst");
+      if (kind==="pull") assert.deepEqual(r.foes.map(f=>f.distance),[50,50,130]);
+    }
+  }
+}
+const airLink = "air hit\nattack 16 hit\n";
+const burst = airLink+"magnet 14 hit\n";
+for (const frame of [13,14,59,60])
+  assert.equal(!script(airLink+"magnet "+frame+" hit").error,frame>=14 && frame<=59);
+for (const frame of [63,64,70,85,86])
+  assert.equal(!script(burst+"attack "+frame+" hit").error,frame>=64 && frame<=85);
+for (const text of ["air hit\nmagnet 22 hit",leapStart+"magnet 44 hit",burst+"magnet 70 hit",airLink+"magnet 14 miss\nattack 70 hit"])
+  assert(script(text).error);
+assert.equal(script("spawn 1 0 40\n"+airLink+"magnet 14 sweep").defeated,1);
+assert.equal(script(airLink+"range 126\nmagnet 14 hit").events.at(-1).note,"Out of range");
+assert.equal(script("air hit\nhorizontal 22 hit\nmagnet 33 hit").power,355);
+assert.equal(script("ground hit\nlaunch 24\n"+burst,{...roxas,finishers:1}).events.at(-1).note,"F64 · Slam");
+const tunedMagnet = structuredClone(project);
+tunedMagnet.profiles.roxas.magnetPower=135;
+assert.match(exportLua(tunedMagnet),/magnetPower = 135/);
+assert.equal(script(burst,tunedMagnet.profiles.roxas).power,340);
+for (const v of [0,401,-1,2.5,"100"]) {
+  tunedMagnet.profiles.roxas.magnetPower=v;
+  assert.throws(()=>validate(tunedMagnet));
+}
 console.log("KHDMC Tools tests passed");

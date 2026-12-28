@@ -153,7 +153,8 @@ function render(step) {
   for (const [name,[open]] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow]]) {
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
   }
-  for (const [name,window] of [["Jump",[jumpOpen]],["Recovery",[airOpen]],["Spin",slashWindows.spin],["Slam",slashWindows.slam]]) {
+  for (const [name,window] of [["Jump",[jumpOpen]],["Recovery",[airOpen]],["Spin",slashWindows.spin],["Slam",slashWindows.slam],["Magnet Burst",magnetWindow]]) {
+    if (window === magnetWindow && p.finishers < 2) continue;
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>—</span><span>${firstTap(window,p.buffer)} → ${window[0]}</span></div>`);
   }
   trace = simulate(p, project.scripts[project.fighter], project.distance);
@@ -177,6 +178,7 @@ function populate() {
   el("airLength").value = p.airLength || "";
   el("finisherReach").value = p.finisherReach || "";
   el("airPower").value = p.airPower || 100;
+  el("magnetPower").value = p.magnetPower || "";
   el("leapPower").value = p.leapPower || "";
   el("counterPower").value = p.counterPower || "";
   el("jump").checked = p.jump;
@@ -220,7 +222,7 @@ for (const key of [...Object.keys(bounds),"distance","airPower"]) {
     render();
   };
 }
-for (const key of ["airLength","finisherReach","counterPower","leapPower"]) {
+for (const key of ["airLength","finisherReach","counterPower","leapPower","magnetPower"]) {
   el(key).oninput = () => {
     if (!el(key).validity.valid) return;
     if (el(key).value) current()[key] = Number(el(key).value);

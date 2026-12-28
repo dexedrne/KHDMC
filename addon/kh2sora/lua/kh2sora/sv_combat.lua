@@ -944,7 +944,8 @@ hook.Add("FinishMove", "kh2sora_combat", function(ply)
 				for i, s in ipairs(BodyVol.step(name, f0, f1, kp, a.yaw)) do
 					body[i] = bodyToGmod(s)
 					local power = profile and ((name == "a320" and s.win.atkp == 1581 and profile.counterPower)
-						or (name == "a316" and s.win.atkp == 854 and profile.leapPower))
+						or (name == "a316" and s.win.atkp == 854 and profile.leapPower)
+						or (name == "a346" and s.win.atkp == 1903 and profile.magnetPower))
 					if power then
 						body[i].win = setmetatable({ fighterPower = power }, { __index = s.win })
 					end
