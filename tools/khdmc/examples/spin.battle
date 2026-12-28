@@ -1,0 +1,7 @@
+# Link before the downward hit.
+knockback 20 32
+slash 16 spin hit
+expect hits 2
+expect power 125
+attack 16 hit
+expect hp 40

@@ -589,8 +589,11 @@ function KH2Sora.LinkCue(ply)
 	local abil = CV.abil(ply)
 	local limits = Character.limits(key, abil.limits)
 	if recovery then
-		if not CV.Aerial or not CV.Aerial:GetBool() or not Abil.has(abil.set, "aerialrecovery") then return end
 		local frame = ply:GetModeGFR()
+		local jump = CV.Aerial and CV.Aerial:GetBool() and Abil.has(abil.set, "aerialrecovery")
+		if mode == "blow" and frame >= Params.aerialRecAfter.value and KH2Sora.AbilCOn()
+			and Abil.has(abil.set, "retaliatingslash") then return jump and "Jump/Slash" or "Slash" end
+		if not jump then return end
 		local opens = mode == "blow" and Params.aerialRecAfter.value or Params.aerialRecAirFrom.value
 		if ply:GetKS_link_queued() then return "Queued" end
 		if frame < opens - limits.buffer then return end
@@ -600,7 +603,7 @@ function KH2Sora.LinkCue(ply)
 	end
 	local counter = mode == "reflect"
 	local motion, frame = counter and "reflect" or Pack.motion_name(ply:GetKS_atk()), ply:GetModeGFR()
-	local opens = Combo.link_frame(motion, ply:GetKS_d75(), limits, counter and KH2Sora.AbilCOn())
+	local opens = Combo.link_frame(motion, ply:GetKS_d75(), limits, counter and KH2Sora.AbilCOn(), frame)
 	if not opens then return end
 	if ply:GetKS_link_queued() then return "Queued" end
 	if frame < opens - limits.buffer or not (counter or ply:GetKS_connected() or limits.comboMaster) then return end

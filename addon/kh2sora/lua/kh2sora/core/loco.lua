@@ -1453,8 +1453,8 @@ local function pre(s, input, fresh, floor)
 		local limits = PRE.limits_of(input)
 		local counter = PRE.reflect_c(s)
 		if limits and limits.friends and input.combo_ctx and (counter or s.mode == "attack" or s.mode == "airattack") then
-			local opens = Combo.link_frame(counter and "reflect" or s.atk, s.d75, limits, counter)
 			local at = s.kq and input.attack_sub == 1 and g_mid or s.gfr
+			local opens = Combo.link_frame(counter and "reflect" or s.atk, s.d75, limits, counter, at)
 			if opens and (pending or at >= opens - limits.buffer and at < opens) then
 				s.link_queued = s.gfr < opens
 				input = setmetatable({ attack_pressed = not s.link_queued, attack_sub = 0 }, { __index = input })

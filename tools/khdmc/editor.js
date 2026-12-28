@@ -149,8 +149,8 @@ function render(step) {
   for (const [name,[open]] of [["Reflect",reflectWindow],["Counterguard",counterWindow]]) {
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
   }
-  for (const [name,open] of [["Jump",jumpOpen],["Recovery",airOpen]]) {
-    el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>—</span><span>${open - p.buffer} → ${open}</span></div>`);
+  for (const [name,window] of [["Jump",[jumpOpen]],["Recovery",[airOpen]],["Spin",slashWindows.spin],["Slam",slashWindows.slam]]) {
+    el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>—</span><span>${firstTap(window,p.buffer)} → ${window[0]}</span></div>`);
   }
   trace = simulate(p, project.scripts[project.fighter], project.distance);
   compareBuilds();

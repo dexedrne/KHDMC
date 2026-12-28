@@ -420,9 +420,18 @@ function Combo.retaliate(cs, ctx)
 	return make_entry(idx, e), "blow"
 end
 
-function Combo.link_frame(name, finishers, limits, counter)
+function Combo.link_frame(name, finishers, limits, counter, frame)
 	local row = Combo.motion_row(name)
 	if not row then return nil end
+	if name == "a321" and row.combo then
+		-- The spin closes before the slam. A tap in the gap can only queue the second link.
+		frame = frame or 0
+		if frame >= row.frames then return nil end
+		for _, window in ipairs(row.combo) do
+			if frame < window[1] or in_range(window, frame, row.frames) then return window[1] end
+		end
+		return nil
+	end
 	if name == "reflect" and counter then
 		local c = pick_ctx({ d74 = 1, d75 = 1 }, { limits = limits, stats = limits.stats }, {})
 		if by_id(set_of(), ID_COUNTERGUARD, c) and row.free_from then
@@ -452,8 +461,9 @@ function Combo.press(cs, ctx)
 	local cur = motion_id(ctx.motion)
 	if ctx.limits and ctx.limits.friends then
 		c.stats = nil
-		-- Counterguard replaces the opener. Use its usual follow-up, including the two-contact link.
+		-- Both counters replace their route’s opener and take its usual follow-up.
 		if cur == motion_id("a320") then cur = motion_id("a300") end
+		if cur == motion_id("a321") then cur = motion_id("a330") end
 	end
 	local marks = {}
 	for _, t in ipairs(ctx.targets or {}) do

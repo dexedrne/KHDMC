@@ -251,3 +251,46 @@ check.run("Friends queue Jump after knockback and Attack during recovery on both
 		end
 	end
 end)
+
+check.run("Retaliating Slash links after the spin or the slam on both realms", function()
+	local Pack = require("kh2sora.core.loco_pack")
+	local function run(rate, server, at, contact)
+		local r = realm("roxas", server, rate)
+		local p, k = r.ply, r.env.KH2Sora
+		k.AbilCOn = function() return true end
+		k.AbilSet = function() return { retaliatingslash = 1 } end
+		local slash, tapped, starts = false, false, {}
+		for i = 1, rate * 2 do
+			local mode, frame = Pack.mode_name(p:GetMode()), p:GetModeGFR()
+			local keys = 0
+			if i == 6 then
+				p:SetHitReact(4)
+				p:SetHitKs1(32767)
+				p:SetHitKs2(32767)
+				p:SetHitDir(r.env.Vector(-1, 0, 0))
+				p:SetHitSeq(1)
+			elseif mode == "blow" and frame >= 16 and not slash then
+				check.eq(k.LinkCue(p), "Slash")
+				keys, slash = H.IN.SPEED, true
+			elseif mode == "airattack" and frame >= at and not tapped then
+				p:SetKS_connected(contact)
+				check.eq(k.LinkCue(p), contact and "Buffer" or nil)
+				keys, tapped = H.IN.ATTACK, true
+			end
+			for _, step in ipairs(r:cmd({ keys = keys })) do
+				if step.ev.swing_start then starts[#starts+1] = step.atk end
+			end
+			if p:GetKS_link_queued() then check.eq(k.LinkCue(p), "Queued") end
+		end
+		check.eq(tapped, true)
+		return table.concat(starts, " ")
+	end
+	for _, server in ipairs({true, false}) do
+		for _, rate in ipairs({33, 66, 100}) do
+			for _, frame in ipairs({16, 38}) do
+				check.eq(run(rate, server, frame, true), "a321 a331", frame .. " at " .. rate)
+			end
+		end
+		check.eq(run(66, server, 38, false), "a321")
+	end
+end)

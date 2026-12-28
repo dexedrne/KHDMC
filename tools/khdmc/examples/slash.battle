@@ -1,0 +1,9 @@
+# Wait for the final contact and sweep two nearby targets.
+spawn 30 0 80
+spawn 30 0 125
+knockback 12 22
+slash 22 slam sweep
+expect hits 6
+expect 3 hp 30
+attack 38 hit
+expect hp 48

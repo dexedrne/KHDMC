@@ -127,3 +127,19 @@ check.run("Reflect buffers only an equipped Counterguard, then links from its co
 	check.eq(s.d74, 2)
 	check.eq(s.atk, "a302")
 end)
+
+check.run("Retaliating Slash has separate spin and slam buffers and follows the air route", function()
+	local limits = C.limits("roxas", {})
+	for _, frame in ipairs({16, 22, 35, 36, 38, 44, 71}) do
+		check.eq(Combo.link_frame("a321", 1, limits, false, frame), frame < 36 and 22 or 44)
+	end
+	check.eq(Combo.link_frame("a321", 1, limits, false, 72), nil)
+	for _, key in ipairs({"roxas", "xion", "axel", "kairi"}) do
+		for _, frame in ipairs({22, 35, 36, 43, 44, 71}) do
+			local entry = Combo.press({d74=1, d75=1}, {air=true, motion="a321", gfr=frame, connected=true,
+				targets={}, limits=C.limits(key, {})})
+			if frame == 36 or frame == 43 then check.eq(entry, nil)
+			else check.eq(entry.name, key == "kairi" and "A332" or "A331") end
+		end
+	end
+end)

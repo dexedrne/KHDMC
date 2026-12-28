@@ -50,7 +50,12 @@ const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]
 
 const reflectWindow = [40,69], counterWindow = [34,55];
 const jumpOpen = 16, airOpen = 24, airLast = 29;
+// A tap before frame 36 takes the spin link even with a long buffer.
+const slashWindows = { spin: [22,35], slam: [44,71,36] };
+const firstTap = ([open,,floor = 0],buffer) => Math.max(open - buffer,floor);
 const drills = {
+  slashSweep: "spawn 30 0 80\nspawn 30 0 125\nknockback 12 22\nslash 22 slam sweep\nexpect hits 6\nexpect 3 hp 30\nattack 38 hit\nexpect hp 48",
+  slashGap: "knockback 20 32\nslash 16 slam hit\nattack 36 hit",
   earlySave: "knockback 20 32\nrebound 10 18 hit\nattack 16 hit\nexpect hp 40",
   lastChance: "spawn 30 0 80\nspawn 30 0 125\nknockback 12 22\nrebound 22 29 sweep\nexpect hp 48\nexpect 3 hp 30",
   shortFall: "knockback 12 15\nrebound 10 18 hit",
@@ -76,14 +81,17 @@ const drills = {
 
 function example(p, kind) {
   if (Object.hasOwn(drills,kind)) return drills[kind];
-  const mode = ["air","jump","launch","rebound"].includes(kind) ? "air" : "ground";
+  const slash = Object.hasOwn(slashWindows,kind);
+  const mode = slash || ["air","jump","launch","rebound"].includes(kind) ? "air" : "ground";
   const lines = ["jump","launch"].includes(kind) ? ["ground hit",kind + " 24"] : [];
   if (kind === "reversal") lines.push("ground hit","guard 24 30 20","counter " + (reflectWindow[0] - p.buffer) + " hit");
+  else if (slash) lines.push("knockback 20 32","slash 16 " + kind + " hit");
   else if (kind === "rebound") lines.push("knockback 20 32","rebound " + (jumpOpen - p.buffer) + " " + (airOpen - p.buffer) + " hit");
   else lines.push(mode + (kind === "miss" ? " miss" : " hit"));
+  const opener = slash ? slashWindows[kind] : kind === "reversal" ? counterWindow : timing[mode][0];
   for (const slot of sequence(p,mode === "air").slice(0,-1)) {
-    const [open] = kind === "reversal" && slot === 0 ? counterWindow : timing[mode][slot];
-    lines.push("attack " + (open - p.buffer) + " hit");
+    const window = slot === 0 ? opener : timing[mode][slot];
+    lines.push("attack " + firstTap(window,p.buffer) + " hit");
     if (kind === "miss") break;
   }
   return lines.join("\n");
@@ -262,6 +270,23 @@ function simulate(p, script, distance) {
       result.events.at(-1).lastAirFrame = last;
       return;
     }
+    if ((match = /^slash (\d{1,3}) (spin|slam) (hit|miss|sweep)$/.exec(text))) {
+      const last = result.events.at(-1)?.lastAirFrame;
+      if (!last) return "Use slash immediately after knockback.";
+      const frame = +match[1], route = match[2], contact = match[3];
+      if (frame < jumpOpen) return "Press Slash on frame 16 or later.";
+      if (frame > last) return "Landed before Slash.";
+      mode = "air";
+      slots = sequence(p,true);
+      slots[0] = route;
+      index = 0;
+      const targets = contact === "sweep" ? living() : [locked()];
+      lastTargets = contact === "miss" ? [] : targets.filter(f => f.distance <= 100);
+      connected = lastTargets.length > 0;
+      const hits = route === "spin" ? [100,25] : [100,25,65];
+      const note = connected ? "Slash F" + frame : contact === "miss" ? "Miss" : "Out of range";
+      return record(route === "spin" ? "Spin" : "Spin + slam",note,hits,connected ? 20 * hits.length : 0,lastTargets);
+    }
     const rebound = /^rebound (\d{1,3}) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text);
     const start = /^(ground|air) (hit|first|miss|sweep)$/.exec(text);
     const next = /^(attack) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text)
@@ -298,8 +323,10 @@ function simulate(p, script, distance) {
       if (cancel && (!(guard ? p.guard : p.jump) || mode !== "ground" || slots[index] >= 2))
         return (guard ? "Guard" : "Jump") + " needs an enabled basic ground link.";
       if (index + 1 === slots.length) return "Final swing already reached.";
-      const [open,last] = slots[index] === 4 ? counterWindow : timing[mode][slots[index]];
-      const earliest = cancel ? open : open - p.buffer;
+      const slot = slots[index];
+      const window = slashWindows[slot] || (slot === 4 ? counterWindow : timing[mode][slot]);
+      const [open,last] = window;
+      const earliest = cancel ? open : firstTap(window,p.buffer);
       if (frame < earliest) return "Too early. Try frame " + earliest + " or later.";
       if (frame > last) return "Too late. Last frame is " + last + ".";
       if (guard) {

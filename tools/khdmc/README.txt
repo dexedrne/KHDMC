@@ -1,11 +1,34 @@
-KHDMC Tools 1.6
+KHDMC Tools 1.7
 ===============
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.5.
+Open project reads projects saved by Tools 1.0 through 1.6.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Counter in the air
+------------------
+
+Choose Spin link for a fast follow-up or Slam link to wait for the third
+contact. Each builds a full air combo from the selected fighter's settings.
+Slash sweep hits nearby enemies. Timing gap tries to queue on frame 36.
+Set the buffer to eight frames to make that tap work.
+
+    knockback 20 32
+    slash 16 spin hit
+    attack 16 hit
+
+Press Shift or Square from frame 16 through the last airborne frame (32).
+The slash starts its own clock. Spin deals two contacts (100 and 25 power)
+and links on frames 22–35. Change spin to slam for a third contact (65)
+and change the Attack frame to 38 to queue for the second window, 44–71.
+Taps through frame 35 take the spin route. Try miss or sweep instead of hit.
+
+The simulator uses 100% distance for the slash. The addon checks actual
+contact and height. Equip Retaliating Slash and the Keyblade with air
+combos and stage C abilities enabled. Press Shift or Square on Slash.
+Jump/Slash also lets you use Jump for Aerial Recovery.
 
 Recover in the air
 ------------------
@@ -233,8 +256,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.7.0 includes the bridge. For versions 0.3.0 through 0.6.0,
-extract KHDMC-Tools-1.6.0-GMod.zip
+KHDMC 0.8.0 includes the bridge. For versions 0.3.0 through 0.7.0,
+extract KHDMC-Tools-1.7.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

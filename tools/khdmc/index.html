@@ -192,9 +192,14 @@ tr td.blocked{color:var(--warn)}
 <button data-kind="timed">Timing</button><button data-kind="flurry">Flurry</button><button data-kind="heavy">Heavy</button><button data-kind="pressure">Pressure</button>
 <button data-kind="reflect">Guard cancel</button><button data-kind="startup">Startup</button><button data-kind="late">Expired</button><button data-kind="riposte">Riposte</button>
 <button data-kind="reversal">Counter string</button><button data-kind="punish">Quick punish</button><button data-kind="surround">Surrounded</button><button data-kind="delayed">Late counter</button>
-<button data-kind="rebound">Air comeback</button><button data-kind="earlySave">Early taps</button><button data-kind="lastChance">Last chance</button><button data-kind="shortFall">Short fall</button></div>
+<button data-kind="rebound">Air comeback</button><button data-kind="earlySave">Early taps</button><button data-kind="lastChance">Last chance</button><button data-kind="shortFall">Short fall</button>
+<button data-kind="spin">Spin link</button><button data-kind="slam">Slam link</button><button data-kind="slashSweep">Slash sweep</button><button data-kind="slashGap">Timing gap</button></div>
 <textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
 <div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Retaliating Slash</summary>
+<p>After <code>knockback 20 32</code>, press Shift or Square between frame 16 and landing. Try <code>slash 16 spin hit</code> for two contacts or <code>slash 16 slam hit</code> for all three. Use <code>miss</code> or <code>sweep</code> to change contact.</p>
+<p>Link with <code>attack 16 hit</code> after Spin or <code>attack 38 hit</code> after Slam with the default buffer. Spin links on frames 22–35. Slam links on 44–71. Timing gap tries frame 36, which needs an eight-frame buffer. Choose Spin link or Slam link again after changing the fighter or buffer.</p>
+</details>
 <details><summary>Aerial Recovery</summary>
 <p>Choose Air comeback to build a full air combo for this fighter. Early taps uses a six-frame buffer. Last chance waits until the final frame. Short fall shows what happens when you land too soon.</p>
 <p><code>knockback 20 32</code> costs 20 HP and leaves you airborne through frame 32. Follow with <code>rebound 10 18 hit</code>. Jump on knockback frame 10 queues recovery for frame 16. The clock resets. Attack on recovery frame 18 queues the air opener for frame 24.</p>
@@ -233,7 +238,7 @@ tr td.blocked{color:var(--warn)}
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.6 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.7 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>

@@ -223,4 +223,30 @@ assert.match(script(knocked+"recover\nrebound 16 24 hit").error,/knockback/);
 assert.match(script(knocked+"rebound 16 24 miss\nattack 22 hit").error,/No contact/);
 assert.equal(script(knocked+"rebound 16 24 hit",{...roxas,airPower:120}).power,120);
 assert.deepEqual(script(example(roxas,"lastChance")).events.at(-1).struck,[1,2]);
+for (const key of fighters) {
+  for (const buffer of [0,6,12]) {
+    const p = {...defaults[key],buffer};
+    for (const kind of ["spin","slam"]) {
+      const run = script(example(p,kind),p);
+      assert.equal(run.error,undefined);
+      assert.equal(run.hp,40);
+      assert.equal(run.power,script(example(p,"air"),p).power - script("air hit",p).power + (kind === "spin" ? 125 : 190));
+      assert.equal(run.events[2].name,key === "kairi" ? "Finisher" : "Link");
+    }
+  }
+}
+const slash = (route,frame,p=roxas) => script(knocked+"slash 16 "+route+" hit\nattack "+frame+" hit",p);
+for (const [route,first,last] of [["spin",16,35],["slam",38,71]]) {
+  for (const f of [first-1,first,last,last+1]) assert.equal(!slash(route,f).error,f>=first && f<=last);
+}
+assert(slash("slam",35,{...roxas,buffer:12}).error);
+assert(!slash("slam",36,{...roxas,buffer:12}).error);
+assert.match(script("slash 16 spin hit").error,/knockback/);
+assert.match(script(knocked+"slash 15 spin hit").error,/16/);
+assert.match(script(knocked+"slash 23 slam hit").error,/land/i);
+assert.match(script(knocked+"slash 22 slam miss\nattack 44 hit").error,/No contact/);
+assert.equal(simulate(axel,knocked+"slash 22 slam hit",110).hits,0);
+assert.equal(script(example(roxas,"slashSweep")).checks,3);
+assert.match(script(example(roxas,"slashGap")).error,/frame 38/);
+assert(!script(example(roxas,"slashGap"),{...roxas,buffer:8}).error);
 console.log("KHDMC Tools tests passed");
