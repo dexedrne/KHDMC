@@ -591,8 +591,9 @@ function KH2Sora.LinkCue(ply)
 	if not opens then return end
 	if ply:GetKS_link_queued() then return "Queued" end
 	if frame < opens - limits.buffer or not (ply:GetKS_connected() or limits.comboMaster) then return end
+	if frame < opens then return "Buffer" end
 	local info = Combo.motion_info(motion, frame)
-	if info.free or frame >= opens and not (info.allow_combo or info.allow_finisher) then return end
+	if info.free or not (info.allow_combo or info.allow_finisher) then return end
 	local length = mode == "airattack" and limits.comboAir or limits.comboGround
 	return ply:GetKS_d74() + 1 >= length and "Finish" or "Link"
 end

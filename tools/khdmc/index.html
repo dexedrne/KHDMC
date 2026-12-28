@@ -139,7 +139,8 @@ tr td.blocked{color:var(--warn)}
 <label>Basic reach (%)<input type="number" id="reach" min="50" max="150" required></label>
 <label>Finisher reach (%)<input type="number" id="finisherReach" min="50" max="150" placeholder="Match basic"></label>
 <label>Input buffer (frames)<input type="number" id="buffer" min="0" max="12" required></label>
-<label class="toggle"><input type="checkbox" id="jump">Jump cancel on a ground hit</label>
+<div><label class="toggle"><input type="checkbox" id="jump">Jump cancel</label>
+<label class="toggle"><input type="checkbox" id="guard">Guard cancel</label></div>
 </div>
 <hr>
 <h2>Contact power</h2>
@@ -148,7 +149,7 @@ tr td.blocked{color:var(--warn)}
 <hr>
 <h2>Link windows</h2>
 <div id="timing"></div>
-<p class="muted">First accepted tap → link frame. Jump uses the link frame with no early buffer.</p>
+<p class="muted">First accepted tap → link frame. Jump and Guard need a basic ground hit and the open link frame.</p>
 <hr>
 <h2>Compare fighters</h2>
 <p class="muted">Current script with each build at the same starting distance.</p>
@@ -187,9 +188,15 @@ tr td.blocked{color:var(--warn)}
 <div id="presets" aria-label="Replace script with example"><button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button>
 <button data-kind="parry">Parry</button><button data-kind="launch">Launcher</button><button data-kind="boss">Boss drill</button><button data-kind="rescue">Recovery</button>
 <button data-kind="crowd">Sweep</button><button data-kind="lock">Retarget</button><button data-kind="armor">Break armor</button><button data-kind="waves">Waves</button>
-<button data-kind="timed">Timing</button><button data-kind="flurry">Flurry</button><button data-kind="heavy">Heavy</button><button data-kind="pressure">Pressure</button></div>
+<button data-kind="timed">Timing</button><button data-kind="flurry">Flurry</button><button data-kind="heavy">Heavy</button><button data-kind="pressure">Pressure</button>
+<button data-kind="reflect">Guard cancel</button><button data-kind="startup">Startup</button><button data-kind="late">Expired</button><button data-kind="riposte">Riposte</button></div>
 <textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
 <div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Guard cancels</summary>
+<p>Choose the Guard cancel preset to try <code>guard 24 30 20</code>. You press Guard on swing frame 24 and face a 20 damage hit on frame 30. Both frames count from the start of your swing.</p>
+<p>Guard reflects a frontal melee hit 6–36 frames after your press. Try Startup and Expired to see misses at 5 and 37. A reflect gives 30 focus and opens <code>counter</code>. Check <code>expect reflects 1</code>.</p>
+<p>This uses the base Keyblade guard window. The separate timed attack drills use their own parry rules. Enable Guard cancel per fighter for older projects.</p>
+</details>
 <details><summary>Timed attacks</summary>
 <p>Try Pressure and select the first Dodge. Move the input from frame 57 to 56 to dodge both attacks. The defense controls edit the selected script line.</p>
 <p><code>strike 60 20 guard 58</code> deals 20 damage on frame 60 unless defended. <code>heavy 90 24 dodge 86</code> breaks guards. Use <code>strike 120 12 take</code> to skip a defense. Each timed attack must come after the previous impact. Choose an input after that impact and up to the new one.</p>
@@ -213,7 +220,7 @@ tr td.blocked{color:var(--warn)}
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.3 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.4 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>

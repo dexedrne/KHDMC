@@ -66,3 +66,31 @@ check.run("Finishers on both routes can override reach", function()
 	p.finisherReach = nil
 	check.eq(B.reach(p, "A304"), 110)
 end)
+
+check.run("Guard cancel respects the link, profile and normal Guard window", function()
+	local Guard = require("kh2sora.core.guard")
+	local function cancel(frame, motion, hit, enabled, guard, stick)
+		local s = Loco.new(0)
+		s.mode, s.atk, s.gfr = motion == "a330" and "airattack" or "attack", motion, frame - 2
+		s.d74, s.d75, s.swing = 1, 1, 1
+		local limits = B.limits({ guard = enabled, jump = false, length = 3, finishers = 2, buffer = 6 }, {})
+		Loco.step(s, { aircombo = true, roll_pressed = true, guard_on = guard, stick = stick,
+			limits = limits, connected = hit, combo_ctx = { targets = {} } },
+			{ on_ground = true, got_dz = 0, req_dz = 0 })
+		return s.ev.guard_start == true
+	end
+	check.eq(cancel(23, "a300", true, true, true), true)
+	check.eq(cancel(44, "a302", true, true, true), true)
+	check.eq(cancel(22, "a300", true, true, true), false)
+	check.eq(cancel(24, "a300", false, true, true), false)
+	check.eq(cancel(24, "a300", true, nil, true), false)
+	check.eq(cancel(24, "a300", true, false, true), false)
+	check.eq(cancel(24, "a300", true, true, false), false)
+	check.eq(cancel(24, "a300", true, true, true, { run = true, dir = 0 }), false)
+	check.eq(cancel(36, "a304", true, true, true), false)
+	check.eq(cancel(24, "a330", true, true, true), false)
+	check.eq(Guard.window("guard", 5), nil)
+	check.eq(Guard.window("guard", 6), "window")
+	check.eq(Guard.window("guard", 36), "window")
+	check.eq(Guard.window("guard", 37), nil)
+end)

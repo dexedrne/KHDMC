@@ -15,7 +15,7 @@ function Battle.limits(profile, limits)
 	own.comboGround, own.comboAir = profile.length, profile.airLength or profile.length
 	own.friends = true
 	own.finisherCount = profile.finishers
-	own.buffer, own.jumpCancel = profile.buffer, profile.jump
+	own.buffer, own.jumpCancel, own.guardCancel = profile.buffer, profile.jump, profile.guard
 	return own
 end
 

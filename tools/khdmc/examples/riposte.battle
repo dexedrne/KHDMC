@@ -1,0 +1,7 @@
+vitals 60 90 8
+ground hit
+guard 24 40 20
+counter
+burst
+expect armor 0
+expect reflects 1

@@ -926,7 +926,7 @@ end
 
 -- ---------------------------------------------------------------- Guard (guard task 3)
 -- Square with a neutral stick, grounded, in a roll's free range (KH2 ptya Id 11 = standing still; Dusklight guard.hpp)
-local function guard_can_start(s, input)
+local function guard_can_start(s, input, cancel)
 	if not input.guard_on then
 		return false
 	end
@@ -936,12 +936,16 @@ local function guard_can_start(s, input)
 	if s.takeoff > 0 or s.roll_air or airborne(s) then
 		return false
 	end
-	return Roll.free(s)
+	return cancel or Roll.free(s)
 end
 
 local function guard_start(s, input)
-	s.mode, s.gfr, s.anim = "guard", 0, nil
-	s.mseq = Loco.next_seq(s) -- a new Guard (also a restart at its free frame) is a new motion instance (sound)
+	if s.mode == "attack" and s.atk then
+		set_mode(s, "guard")
+	else
+		s.mode, s.gfr, s.anim = "guard", 0, nil
+		s.mseq = Loco.next_seq(s)
+	end
 	s.vel.x, s.vel.y, s.vel.z = 0, 0, 0
 	s.push.v = 0 -- a Guard out of a flinch leaves its push
 	s.roll_air = false
@@ -1619,12 +1623,12 @@ local function pre(s, input, fresh, floor)
 	if s.mode == "adodge" and s.gfr < P("airDodgeFree") then
 		atk_free = false -- A160: range 1 from GFR 4 (DATA slot 810)
 	end
-	-- A confirmed basic link can spend its follow-up on a normal jump.
-	local jumpLink = input.jump_pressed and s.mode == "attack" and s.connected and s.cmd_lock <= 0
-		and not swung and formP == 0 and input.combo_ctx and input.aircombo and input.limits and input.limits.jumpCancel
+	-- A confirmed basic link can spend its follow-up on a jump or neutral Guard.
+	local basicLink = (input.jump_pressed or input.roll_pressed) and s.mode == "attack" and s.connected and s.cmd_lock <= 0
+		and not swung and formP == 0 and input.combo_ctx and input.aircombo and input.limits and input.limits.friends
 		and (s.atk == "a300" or s.atk == "a301" or s.atk == "a302") and MI(s.atk, s.gfr).allow_combo
 	if input.jump_pressed and not jumped and s.mode ~= "jump" and s.mode ~= "fall" and s.mode ~= "airrecover" and s.mode ~= "adodge" and not Glide.MODES[s.mode] and hurt_free
-		and (jumpLink or not ATK[s.mode]) and (s.mode ~= "roll" or s.gfr >= P("rollFreeFrom")) then
+		and (basicLink and input.limits.jumpCancel or not ATK[s.mode]) and (s.mode ~= "roll" or s.gfr >= P("rollFreeFrom")) then
 		jumped = true
 		s.ev.airrec_refused = nil -- blowland from its free GFR 40: the normal jump, not a refused recovery
 		s.push.v = 0
@@ -1653,6 +1657,11 @@ local function pre(s, input, fresh, floor)
 		s.hjump, s.jump_seq = false, "jump"
 		s.bank = nil
 		s.ev.glide_start = glv
+		rolled = true
+	end
+	if basicLink and input.limits.guardCancel and input.roll_pressed and not jumped and not rolled
+		and PRE.guard_can_start(s, input, true) then
+		PRE.guard_start(s, input)
 		rolled = true
 	end
 	-- abilities_c task 3: Square's condition moves, before Quick Run / roll / Guard (EXE step 3; the Glide above never

@@ -47,7 +47,7 @@ for (const [key,value] of [["reach",151],["length",4],["buffer",-1],["finishers"
 const script = (s, p = roxas) => simulate(p,s,100);
 for (const key of fighters) {
   const p = defaults[key];
-  for (const preset of ["parry","boss","launch","rescue","waves","crowd","lock","armor","timed","heavy","pressure","flurry"])
+  for (const preset of ["parry","boss","launch","rescue","waves","crowd","lock","armor","timed","heavy","pressure","flurry","reflect","startup","late","riposte"])
     assert.equal(script(example(p,preset),p).error,undefined);
 }
 const air = {...roxas,airLength:2,airPower:75};
@@ -132,7 +132,7 @@ assert.match(exportLua({...project,profiles:{...defaults,roxas:long}}),/finisher
 for (const finisherReach of [0,151,85.5,"125"])
   assert.throws(()=>validate({...project,profiles:{...defaults,roxas:{...roxas,finisherReach}}}));
 
-for (const name of ["timed","pressure"]) {
+for (const name of ["timed","pressure","reflect","riposte"]) {
   const file = fs.readFileSync(__dirname + "/../tools/khdmc/examples/" + name + ".battle","utf8");
   assert.equal(file.trim(),example(roxas,name));
 }
@@ -150,4 +150,26 @@ for (const cmd of ["strike 0 12 take","heavy 10 0 take","heavy 10 12 dodge 11","
   assert.equal(script(cmd).errorLine,1);
 for (const cmd of ["strike 10 12 take","heavy 9 12 take","strike 20 12 guard 10"])
   assert.equal(script("strike 10 12 take\n" + cmd).errorLine,2);
+
+for (const age of [0,5,6,36,37]) {
+  const result = script("ground hit\nguard 23 " + (23 + age) + " 21");
+  const reflected = age === 6 || age === 36;
+  assert.equal(result.reflects,Number(reflected));
+  assert.equal(result.hp,reflected ? 60 : 39);
+  assert.equal(result.frame,0);
+}
+assert.equal(script("ground hit\nattack 23 hit\nguard 44 50 20\ncounter").error,undefined);
+assert.equal(script("ground hit\nguard 24 30 20\nground hit").hits,2);
+assert.match(script("ground hit\nguard 24 29 20\ncounter").error,/Counter/);
+assert.match(script("ground hit\nguard 24 30 20\nrecover\ncounter").error,/Counter/);
+for (const cmd of ["guard 22 30 20","guard 48 54 20","guard 23 22 20","guard 23 30 0","guard 23 hit","guard 23 29","guard 23"])
+  assert.equal(script("ground hit\n" + cmd).errorLine,2);
+for (const start of ["ground miss","air hit","ground hit\nattack 23 hit\nattack 44 hit"])
+  assert(script(start + "\nguard 36 42 20").error);
+const legacy = structuredClone(project);
+delete legacy.profiles.roxas.guard;
+assert.match(exportLua(legacy),/guard = false/);
+assert.match(script("ground hit\nguard 24 30 20",legacy.profiles.roxas).error,/Guard needs/);
+legacy.profiles.roxas.guard = 1;
+assert.throws(()=>validate(legacy));
 console.log("KHDMC Tools tests passed");

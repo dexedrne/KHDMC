@@ -168,6 +168,7 @@ function populate() {
   el("finisherReach").value = p.finisherReach || "";
   el("airPower").value = p.airPower || 100;
   el("jump").checked = p.jump;
+  el("guard").checked = p.guard === true;
   el("distance").value = project.distance;
   el("script").value = project.scripts[project.fighter];
   for (const input of document.querySelectorAll("#powers input"))
@@ -215,7 +216,9 @@ for (const key of ["airLength","finisherReach"]) {
     render();
   };
 }
-el("jump").onchange = () => { current().jump = el("jump").checked; render(); };
+for (const key of ["jump","guard"]) {
+  el(key).onchange = () => { current()[key] = el(key).checked; render(); };
+}
 el("script").oninput = () => { project.scripts[project.fighter] = el("script").value; render(); };
 for (const button of el("presets").children) {
   button.onclick = () => {

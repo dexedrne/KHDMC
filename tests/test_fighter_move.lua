@@ -3,7 +3,7 @@ local H = require("lib.move_harness")
 local ref = require("fixtures.combat_ref")
 local function realm(key, server, rate)
 	local r = H.realm({ server = server, tick = 1 / rate, cvars = {
-		kh2sora_feature_combat = 1, kh2sora_feature_aircombo = 1, kh2sora_feature_chaintime = 1 },
+		kh2sora_feature_guard = 1, kh2sora_feature_combat = 1, kh2sora_feature_aircombo = 1, kh2sora_feature_chaintime = 1 },
 		gen = { ["kh2sora/gen/combat.lua"] = ref } })
 	local p = r.ply
 	r.env.CreateClientConVar, r.env.CreateMaterial = function() end, function() end
@@ -94,12 +94,12 @@ check.run("Attack cues track the fighter, contact, buffer and queued input", fun
 			if swing == 1 and g >= 17 and not tapped then
 				check.eq(cue(p), nil)
 				p:SetKS_connected(true)
-				check.eq(cue(p), ({ roxas = "Link", kairi = "Finish" })[key])
+				check.eq(cue(p), ({ roxas = "Buffer", kairi = "Buffer" })[key])
 				tap, tapped = true, true
 			elseif p:GetKS_link_queued() then
 				check.eq(cue(p), "Queued")
 				queued = true
-			elseif swing == 2 and g >= 40 and not finish then
+			elseif swing == 2 and g >= 44 and not finish then
 				p:SetKS_connected(true)
 				if key == "roxas" then check.eq(cue(p), "Finish") else check.eq(cue(p), nil) end
 				finish = true
@@ -124,6 +124,8 @@ check.run("Air link cues require the base Keyblade and close with the motion", f
 	p:SetModeGFR(15)
 	check.eq(cue(p), nil)
 	p:SetModeGFR(16)
+	check.eq(cue(p), "Buffer")
+	p:SetModeGFR(22)
 	check.eq(cue(p), "Finish")
 	p:SetKS_form(1)
 	check.eq(cue(p), nil)
@@ -133,4 +135,34 @@ check.run("Air link cues require the base Keyblade and close with the motion", f
 	p.keyblade = true
 	p:SetModeGFR(60)
 	check.eq(cue(p), nil)
+end)
+
+check.run("Neutral Guard can replace a confirmed ground follow-up on either realm", function()
+	for _, server in ipairs({ true, false }) do
+		for _, rate in ipairs({ 33, 66, 100 }) do
+			for _, key in ipairs({ "roxas", "xion", "axel", "kairi", "sora" }) do
+				local r = realm(key, server, rate)
+				local p, pressed, guarded = r.ply
+				for i = 1, rate do
+					local keys = i == 6 and H.IN.ATTACK or 0
+					if p:GetKS_swing() == 1 and p:GetModeGFR() >= 24 and not pressed then
+						p:SetKS_connected(true)
+						local cue = r.env.KH2Sora.LinkCue(p)
+						check.eq(cue, ({ roxas = "Link", xion = "Link", axel = "Link", kairi = "Finish" })[key])
+						keys, pressed = H.IN.SPEED, true
+					end
+					for _, s in ipairs(r:cmd({ keys = keys })) do
+						if s.ev.guard_start then
+							check.eq(s.ev.swing_end, true)
+							check.eq(p:GetKS_atk(), 0)
+							check.eq(p:GetKS_link_queued(), false)
+							guarded = true
+						end
+					end
+				end
+				check.eq(pressed, true)
+				check.eq(not not guarded, key ~= "sora", key .. " at " .. rate)
+			end
+		end
+	end
 end)

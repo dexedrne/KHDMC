@@ -1,9 +1,23 @@
-KHDMC Tools 1.3
+KHDMC Tools 1.4
 ===============
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.2.
+Open project reads projects saved by Tools 1.0 through 1.3.
+Older projects leave Guard cancel off. Enable it separately for each
+fighter you want to change, then save the project and export Lua.
+
+Turn a hit into a guard
+-----------------------
+
+1. Choose Guard cancel in the script presets. The opener hits. On frame 24
+   you cancel into Guard. The enemy hits six frames later, just in time
+   for a reflect. Step forward to see the counter.
+2. Try Startup and Expired to see a hit arrive one frame too soon or late.
+   Riposte follows the counter with a burst.
+3. The guard command simulates one blockable frontal melee hit using the
+   base Keyblade window. It uses swing frames, separate from the enemy
+   clock below. Focus and the scripted counter are local to the simulator.
 
 Dodge a two-hit string
 ----------------------
@@ -79,6 +93,11 @@ The first rejected action or failed check stops the replay.
   ground hit           Start a ground string. Use air hit for an air string.
   attack 17 hit        Tap Attack 17 frames into the previous swing.
                        Use first for one contact or miss for a whiff.
+  guard 24 30 20       Guard on swing frame 24 against 20 damage on frame
+                       30 of that swing. Requires a confirmed basic ground
+                       link. Reflect 6 to 36 frames after input to gain
+                       30 focus. Otherwise take the hit and lose 20 focus.
+  expect reflects 1    Check successful guard cancels that reflected hits.
   jump 24              Cancel a basic ground hit at frame 24. Follow with
                        air hit. Jumps use the open link without buffering.
   launch 24            Spend 20 focus to launch at the same jump window.
@@ -98,7 +117,7 @@ The first rejected action or failed check stops the replay.
   strike 120 12 take   Skip the input. No recovery cost.
   expect ready 104     Check the next frame a defense can start. You can
                        also check frame, parries, blocks and dodges.
-  counter              Strike immediately after a parry for 180 power.
+  counter              Strike after a parry or reflect for 180 power.
                        A successful counter builds 20 focus.
   burst                Spend 60 focus on hits of 150, 150 and 200 power.
   expect hp 54         Check hp, target, armor, focus, distance, hits,
@@ -134,6 +153,7 @@ needed. A rejected command or failed check gives a nonzero exit status.
     node run.js ../examples/guard.battle ../examples/comeback.battle
     node run.js axel ../examples/spacing.battle
     node run.js ../examples/juggle.battle
+    node run.js all ../examples/reflect.battle ../examples/riposte.battle
     node run.js all ../examples/crossfire.battle
     node run.js ../examples/timed.battle ../examples/pressure.battle
     node run.js ../examples/retarget.battle ../examples/waves.battle
@@ -167,7 +187,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.4.0 includes the bridge. For 0.3.0, extract KHDMC-Tools-1.3.0-GMod.zip
+KHDMC 0.5.0 includes the bridge. For 0.3.0 or 0.4.0, extract
+KHDMC-Tools-1.4.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
@@ -178,9 +199,10 @@ changes. Equip the Keyblade with air combos on. Sora and Drive Forms keep
 their own rules. Restore the backup to remove the bridge.
 
 The bridge reads combo lengths, air power, finishers, contact power, basic
-and finisher reach, input buffers and jump cancels. Air power scales each
-aerial contact before damage rounding. Watch the Attack row for Link,
-Finish and Queued as you play.
+and finisher reach, input buffers, jump and guard cancels. Air power scales each
+aerial contact before damage rounding. Buffer means Attack can queue early.
+With Guard enabled, land a basic ground hit, release movement and press
+Shift or Square when the Attack row changes to Link or Finish.
 Older profiles use their basic reach for all swings. A finisher still needs
 a real blade collision in Garry's Mod.
 

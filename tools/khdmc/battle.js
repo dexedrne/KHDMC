@@ -3,10 +3,10 @@
 const fighters = ["roxas", "xion", "axel", "kairi"];
 const labels = ["Opener", "Link", "Finisher", "Encore"];
 const defaults = {
-  roxas: { length: 3, finishers: 2, reach: 100, buffer: 6, jump: true, moves: [[100], [80], [200], [200]] },
-  xion:  { length: 3, finishers: 1, reach: 100, buffer: 6, jump: true, moves: [[100], [65,33], [250], [200]] },
-  axel:  { length: 3, finishers: 1, reach: 118, buffer: 6, jump: true, moves: [[75,75], [110], [175], [200]] },
-  kairi: { length: 2, finishers: 1, reach: 100, buffer: 6, jump: true, moves: [[110], [110], [115,145], [200]] }
+  roxas: { length: 3, finishers: 2, reach: 100, buffer: 6, jump: true, guard: true, moves: [[100], [80], [200], [200]] },
+  xion:  { length: 3, finishers: 1, reach: 100, buffer: 6, jump: true, guard: true, moves: [[100], [65,33], [250], [200]] },
+  axel:  { length: 3, finishers: 1, reach: 118, buffer: 6, jump: true, guard: true, moves: [[75,75], [110], [175], [200]] },
+  kairi: { length: 2, finishers: 1, reach: 100, buffer: 6, jump: true, guard: true, moves: [[110], [110], [115,145], [200]] }
 };
 const bounds = {length:[2,3], finishers:[1,2], reach:[50,150], buffer:[0,12]};
 const sequence = (p, air = false) => [0, ...((air && p.airLength || p.length) === 3 ? [1] : []), 2, ...(p.finishers === 2 ? [3] : [])];
@@ -18,7 +18,7 @@ function validate(project) {
     throw Error("Select a KHDMC Tools v1 project.");
   for (const key of fighters) {
     const p = project.profiles?.[key], text = project.scripts?.[key];
-    if (!p || typeof p.jump !== "boolean" || !Object.entries(bounds).every(([k,r]) => integer(p[k],...r)) ||
+    if (!p || typeof p.jump !== "boolean" || (p.guard !== undefined && typeof p.guard !== "boolean") || !Object.entries(bounds).every(([k,r]) => integer(p[k],...r)) ||
         (p.finisherReach !== undefined && !integer(p.finisherReach,50,150)) ||
         (p.airLength !== undefined && !integer(p.airLength,2,3)) ||
         (p.airPower !== undefined && !integer(p.airPower,50,150)) ||
@@ -38,7 +38,7 @@ function exportLua(project) {
     const reach = p.finisherReach ? `finisherReach = ${p.finisherReach}, ` : "";
     const length = p.airLength ? `airLength = ${p.airLength}, ` : "";
     const power = p.airPower && p.airPower !== 100 ? `airPower = ${p.airPower}, ` : "";
-    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, moves = { ${moves} } },`;
+    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, guard = ${p.guard === true}, moves = { ${moves} } },`;
   });
   return "return {\n" + lines.join("\n") + "\n}\n";
 }
@@ -47,6 +47,10 @@ function exportLua(project) {
 const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]]};
 
 const drills = {
+  reflect: "ground hit\nguard 24 30 20\ncounter\nexpect reflects 1\nexpect hp 60",
+  startup: "ground hit\nguard 24 29 20\nexpect hp 40\nexpect reflects 0",
+  late: "ground hit\nguard 24 61 20\nexpect hp 40\nexpect reflects 0",
+  riposte: "vitals 60 90 8\nground hit\nguard 24 40 20\ncounter\nburst\nexpect armor 0\nexpect reflects 1",
   timed: "strike 60 20 guard 58\ncounter\nheavy 96 30 dodge 90\nstrike 120 24 guard 116\nexpect hp 54\nexpect frame 120",
   flurry: "strike 30 12 guard 28\nstrike 40 12 guard 40\nstrike 52 12 guard 52\nexpect parries 3",
   heavy: "heavy 60 25 guard 60\nheavy 120 25 dodge 113\nexpect dodges 1\nexpect hp 35",
@@ -82,7 +86,7 @@ function defend(damage, action, lead) {
 function simulate(p, script, distance) {
   const result = {events:[], maxHp:60, checks:0};
   const state = {hp:60, focus:0, hits:0, score:0, power:0, lock:1, wave:1, defeated:0,
-    frame:0, ready:0, parries:0, dodges:0, blocks:0};
+    frame:0, ready:0, parries:0, dodges:0, blocks:0, reflects:0};
   const foe = (hp,armor,distance) => ({hp,armor,distance,maxHp:hp,maxArmor:armor});
   let foes = [foe(150,0,distance)];
   const locked = () => foes[state.lock - 1];
@@ -121,7 +125,7 @@ function simulate(p, script, distance) {
     state.power += contacts.reduce((s,x) => s + x,0);
     state.focus = Math.max(0,Math.min(100,state.focus + gain));
     result.events.push({name,note,hits:contacts,score,line,struck,state:snapshot()});
-    parried = name === "Parry";
+    parried = name === "Parry" || name === "Reflect";
   }
   function recover() {
     mode = null;
@@ -129,7 +133,7 @@ function simulate(p, script, distance) {
   }
   function run(text) {
     let match;
-    if ((match = /^expect (?:([1-4]) (hp|armor|distance)|(hp|target|armor|focus|hits|score|power|distance|alive|defeated|wave|lock|frame|ready|parries|dodges|blocks)) (\d{1,7})$/.exec(text))) {
+    if ((match = /^expect (?:([1-4]) (hp|armor|distance)|(hp|target|armor|focus|hits|score|power|distance|alive|defeated|wave|lock|frame|ready|parries|dodges|blocks|reflects)) (\d{1,7})$/.exec(text))) {
       const [,id,localField,globalField,value] = match;
       const actual = id ? foes[id-1]?.[localField] : snapshot()[globalField];
       if (actual === undefined) return "No target #" + id + " in this wave.";
@@ -211,7 +215,7 @@ function simulate(p, script, distance) {
     }
     if (text === "counter" || text === "burst") {
       const counter = text === "counter";
-      if (counter && !parried) return "Counter immediately after a parry.";
+      if (counter && !parried) return "Counter immediately after a parry or reflect.";
       if (!counter && state.focus < 60) return "Burst needs 60 focus.";
       recover();
       const inReach = locked().distance <= p.reach;
@@ -221,7 +225,9 @@ function simulate(p, script, distance) {
     }
 
     const start = /^(ground|air) (hit|first|miss|sweep)$/.exec(text);
-    const next = /^(attack|jump|launch) (\d{1,3})(?: (hit|first|miss|sweep))?$/.exec(text);
+    const next = /^(attack) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text)
+      || /^(jump|launch) (\d{1,3})$/.exec(text)
+      || /^(guard) (\d{1,3}) (\d{1,3}) (\d{1,3})$/.exec(text);
     let note, outcome;
     if (start) {
       if (mode) return "Continue the combo or use recover.";
@@ -231,17 +237,29 @@ function simulate(p, script, distance) {
       outcome = start[2];
       note = mode === "ground" ? "Ground start" : "Air start";
       index = 0;
-    } else if (next && ((next[1] === "attack") === Boolean(next[3]))) {
+    } else if (next) {
       if (!mode) return airborne ? "Use air hit after takeoff." : "Start with ground hit or air hit.";
       const cancel = next[1] !== "attack", frame = Number(next[2]);
       if (!connected) return "No contact on the previous swing.";
-      if (cancel && (!p.jump || mode !== "ground" || slots[index] >= 2))
-        return "Jump needs an enabled basic ground link.";
+      const guard = next[1] === "guard";
+      if (cancel && (!(guard ? p.guard : p.jump) || mode !== "ground" || slots[index] >= 2))
+        return (guard ? "Guard" : "Jump") + " needs an enabled basic ground link.";
       if (index + 1 === slots.length) return "Final swing already reached.";
       const [open,last] = timing[mode][slots[index]];
       const earliest = cancel ? open : open - p.buffer;
       if (frame < earliest) return "Too early. Try frame " + earliest + " or later.";
       if (frame > last) return "Too late. Last frame is " + last + ".";
+      if (guard) {
+        const age = Number(next[3]) - frame, damage = Number(next[4]);
+        if (age < 0 || !damage) return "Impact must be at or after Guard with positive damage.";
+        recover();
+        if (age >= 6 && age < 37) {
+          state.reflects++;
+          return record("Reflect","Guard F" + age + " · +30 focus",[],30);
+        }
+        state.hp = Math.max(0,state.hp - damage);
+        return record("Hit taken",(age < 6 ? "Startup" : "Expired") + " · −" + damage + " HP",[],-20);
+      }
       if (cancel) {
         const launch = next[1] === "launch";
         if (launch && !lastTargets.includes(locked())) return "Hit the locked target before launching.";
