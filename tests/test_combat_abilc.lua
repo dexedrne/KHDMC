@@ -20,6 +20,8 @@ local seg = {}
 for g = 0, 90 do seg[g] = { 0, 100, 0, 0, 100, 100 } end
 local GEN = {
 	["kh2sora/gen/blade.lua"] = {
+		a310 = { win = { { 8, 22, 7, 2, 100 } }, seg = seg },
+		a342 = { win = { { 8, 22, 7, 2, 100 } }, seg = seg },
 		a320 = { win = { { 20, 28, 1581, 3, 100 } }, seg = seg }, -- the body's window in the sword's list (sorabake FBODY)
 		a346 = { win = { { 64, 70, 1903, 3, 150 }, { 20, 56, 1901, 23, 25 } }, seg = seg },
 		a321 = { win = { { 2, 22, 1582, 2, 100 }, { 36, 50, 1583, 2, 65 } }, seg = seg },
@@ -246,4 +248,21 @@ check.run("Counter power applies to one body hit and leaves the shared window al
 	check.eq(damage("roxas") > base, true)
 	check.eq(damage("sora"), base)
 	KH2Sora.Fighter = nil
+end)
+
+check.run("Link contact powers apply to slash blade windows without changing Sora", function()
+	local key = "xion"
+	KH2Sora.Fighter = function() return key end
+	KH2Sora.BossCanHit = function() return true end
+	local powers
+	KH2Sora.BossTakeHit = function(_, _, row) powers[#powers+1] = row.power end
+	for _, motion in ipairs({"a310", "a342"}) do
+		for _, fighter in ipairs({"xion", "roxas", "sora"}) do
+			key, powers, near = fighter, {}, {npc(50)}
+			near[1].kh2sora_boss = true
+			play(motion, 50)
+			check.eq(table.concat(powers, " "), fighter == "xion" and "65 33" or fighter == "roxas" and "80" or "100")
+		end
+	end
+	KH2Sora.Fighter, KH2Sora.BossCanHit, KH2Sora.BossTakeHit = nil, nil, nil
 end)

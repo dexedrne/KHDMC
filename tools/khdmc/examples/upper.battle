@@ -1,0 +1,8 @@
+# Reflect, counter, then steer into Upper Slash.
+ground hit
+guard 24 30 20
+counter 34 hit
+upper 34 hit
+attack 38 hit
+expect hp 60
+expect reflects 1

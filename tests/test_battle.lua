@@ -143,3 +143,24 @@ check.run("Retaliating Slash has separate spin and slam buffers and follows the 
 		end
 	end
 end)
+
+check.run("Upper and Horizontal Slash spend Link power before a buffered finisher", function()
+	local Abil = require("kh2sora.core.abil")
+	for _, key in ipairs({"roxas", "xion", "axel", "kairi"}) do
+		local limits = C.limits(key, Abil.limits({ upperslash = 1, horizontalslash = 1 }))
+		for _, air in ipairs({false, true}) do
+			local cs = { d74 = 1, d75 = 1 }
+			local entry = Combo.square(cs, { motion = air and "a330" or "a300", gfr = 24, connected = true,
+				air = air, limits = limits, stats = Abil.c_stats(limits.stats) })
+			check.eq(entry.name, air and "A342" or "A310")
+			local open = Combo.link_frame(entry.name:lower(), 1, limits)
+			check.eq(open, air and 39 or 44)
+			check.eq(C.swing(key, entry.name, cs.d74, cs.d75)[1], C.profiles[key].moves[2][1])
+			local follow = Combo.press(cs, { motion = entry.name, gfr = open, connected = true,
+				air = air, targets = {}, limits = limits })
+			check.eq(follow.name, air and "A332" or "A304")
+		end
+	end
+	check.eq(B.swing({airPower=125,moves={{90},{80,40}}}, "a342", 2, 1)[2], 50)
+	check.eq(C.swing("sora", "a310", 2, 1), nil)
+end)

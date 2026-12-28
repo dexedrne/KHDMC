@@ -135,7 +135,7 @@ function render(step) {
   const p = current();
   const slots = sequence(p), air = sequence(p,true);
   document.querySelectorAll("#powers input").forEach(input => {
-    input.disabled = !slots.includes(Number(input.dataset.slot)) && !air.includes(Number(input.dataset.slot));
+    input.disabled = input.dataset.slot === "3" && p.finishers < 2;
   });
   el("timing").innerHTML = "<div><small>AFTER</small><small>GROUND</small><small>AIR</small></div>";
   for (const slot of (slots.length >= air.length ? slots : air).slice(0,-1)) {
@@ -145,6 +145,10 @@ function render(step) {
       return (open - p.buffer) + " → " + open;
     };
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${labels[slot]}</span><span>${pair("ground")}</span><span>${pair("air")}</span></div>`);
+  }
+  for (const {name,mode,window} of Object.values(specials)) {
+    const times = firstTap(window,p.buffer) + " → " + window[0];
+    el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${mode === "ground" ? times : "—"}</span><span>${mode === "air" ? times : "—"}</span></div>`);
   }
   for (const [name,[open]] of [["Reflect",reflectWindow],["Counterguard",counterWindow]]) {
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
@@ -227,7 +231,18 @@ for (const key of ["jump","guard"]) {
   el(key).onchange = () => { current()[key] = el(key).checked; render(); };
 }
 el("script").oninput = () => { project.scripts[project.fighter] = el("script").value; render(); };
-for (const button of el("presets").children) {
+const groups = [...el("presets").children];
+for (const name of [...groups.map(group => group.dataset.group),"All"]) {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.onclick = () => {
+    for (const group of groups) group.hidden = name !== "All" && group.dataset.group !== name;
+    for (const option of el("categories").children) option.setAttribute("aria-pressed",option === button);
+  };
+  el("categories").append(button);
+}
+el("categories").firstElementChild.click();
+for (const button of document.querySelectorAll("#presets button")) {
   button.onclick = () => {
     el("script").value = example(current(),button.dataset.kind);
     el("script").oninput();

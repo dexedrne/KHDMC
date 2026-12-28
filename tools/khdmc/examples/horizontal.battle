@@ -1,0 +1,9 @@
+# Recover, sweep with Horizontal Slash, finish.
+spawn 40 0 80
+spawn 40 0 130
+knockback 12 32
+rebound 10 18 hit
+horizontal 22 sweep
+attack 33 hit
+expect hp 48
+expect 3 hp 40

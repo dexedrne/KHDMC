@@ -34,7 +34,7 @@ function Battle.move(profile, slot, air)
 	return scaled
 end
 
-local AIR = { a330 = true, a331 = true, a332 = true, a333 = true }
+local AIR = { a342 = true, a330 = true, a331 = true, a332 = true, a333 = true }
 
 function Battle.swing(profile, name, step, finishers)
 	if not profile or not name then return nil end
@@ -43,6 +43,8 @@ function Battle.swing(profile, name, step, finishers)
 	if FINISHER[name] then
 		local n = finishers or 1
 		if n <= profile.finishers then slot = 2 + n end
+	elseif name == "a310" or name == "a342" then
+		slot = 2
 	elseif name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" then
 		slot = step == 2 and 2 or 1
 	end

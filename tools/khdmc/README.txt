@@ -1,11 +1,40 @@
-KHDMC Tools 1.7
+KHDMC Tools 1.8
 ===============
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.6.
+Open project reads projects saved by Tools 1.0 through 1.7.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Upper Slash and Horizontal Slash
+--------------------------------
+
+Use Combos, Defense, Recovery and Encounters to filter the presets or
+choose All. Changing filters keeps your script. Choosing a preset replaces
+the current fighter's script. Select it again after changing the buffer.
+
+Under Combos, try Upper Slash on the ground or Horizontal Slash in the air.
+Both use Link contact power and basic reach. Each can add a middle swing
+before a second-swing finisher. Air power applies to Horizontal Slash.
+
+    ground hit             air hit
+    upper 23 hit           horizontal 22 hit
+    attack 38 hit          attack 33 hit
+
+Run one column at a time. Press the special during the opener's link
+window. The special itself cannot queue early. Attack can queue for the
+finisher on frames 38–43 of Upper Slash or 33–38 of Horizontal Slash with
+the default buffer. The open windows are 44–75 and 39–59 respectively.
+Use first, miss or sweep in place of hit. Try Counter lift for an Upper
+Slash after Counterguard and Air sweep for a group after Aerial Recovery.
+
+In Garry's Mod, equip the Keyblade and the corresponding slash ability,
+enable stage C abilities and air combos, and unequip Finishing Leap for
+the ground drill. Land an opener, then press Shift or Square on Link or
+Finish. Hold a direction on the ground to avoid a neutral Guard cancel.
+After the slash connects, tap Attack on Buffer or Finish. Real height and
+contact determine whether you can complete the combo.
 
 Counter in the air
 ------------------
@@ -256,8 +285,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.8.0 includes the bridge. For versions 0.3.0 through 0.7.0,
-extract KHDMC-Tools-1.7.0-GMod.zip
+KHDMC 0.9.0 includes the bridge. For versions 0.3.0 through 0.8.0,
+extract KHDMC-Tools-1.8.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

@@ -53,7 +53,13 @@ const jumpOpen = 16, airOpen = 24, airLast = 29;
 // A tap before frame 36 takes the spin link even with a long buffer.
 const slashWindows = { spin: [22,35], slam: [44,71,36] };
 const firstTap = ([open,,floor = 0],buffer) => Math.max(open - buffer,floor);
+const specials = {
+  upper: {name:"Upper Slash",mode:"ground",window:[44,75]},
+  horizontal: {name:"Horizontal Slash",mode:"air",window:[39,59]}
+};
 const drills = {
+  counterUpper: "ground hit\nguard 24 30 20\ncounter 34 hit\nupper 34 hit\nattack 38 hit\nexpect hp 60\nexpect reflects 1",
+  airSweep: "spawn 40 0 80\nspawn 40 0 130\nknockback 12 32\nrebound 10 18 hit\nhorizontal 22 sweep\nattack 33 hit\nexpect hp 48\nexpect 3 hp 40",
   slashSweep: "spawn 30 0 80\nspawn 30 0 125\nknockback 12 22\nslash 22 slam sweep\nexpect hits 6\nexpect 3 hp 30\nattack 38 hit\nexpect hp 48",
   slashGap: "knockback 20 32\nslash 16 slam hit\nattack 36 hit",
   earlySave: "knockback 20 32\nrebound 10 18 hit\nattack 16 hit\nexpect hp 40",
@@ -81,6 +87,13 @@ const drills = {
 
 function example(p, kind) {
   if (Object.hasOwn(drills,kind)) return drills[kind];
+  if (Object.hasOwn(specials,kind)) {
+    const {mode,window} = specials[kind];
+    const lines = [mode + " hit", kind + " " + timing[mode][0][0] + " hit",
+      "attack " + firstTap(window,p.buffer) + " hit"];
+    if (p.finishers === 2) lines.push("attack " + firstTap(timing[mode][2],p.buffer) + " hit");
+    return lines.join("\n");
+  }
   const slash = Object.hasOwn(slashWindows,kind);
   const mode = slash || ["air","jump","launch","rebound"].includes(kind) ? "air" : "ground";
   const lines = ["jump","launch"].includes(kind) ? ["ground hit",kind + " 24"] : [];
@@ -289,7 +302,7 @@ function simulate(p, script, distance) {
     }
     const rebound = /^rebound (\d{1,3}) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text);
     const start = /^(ground|air) (hit|first|miss|sweep)$/.exec(text);
-    const next = /^(attack) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text)
+    const next = /^(attack|upper|horizontal) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text)
       || /^(jump|launch) (\d{1,3})$/.exec(text)
       || /^(guard) (\d{1,3}) (\d{1,3}) (\d{1,3})$/.exec(text);
     let note, outcome;
@@ -317,16 +330,19 @@ function simulate(p, script, distance) {
       index = 0;
     } else if (next) {
       if (!mode) return airborne ? "Use air hit after takeoff." : "Start with ground hit or air hit.";
-      const cancel = next[1] !== "attack", frame = Number(next[2]);
+      const special = specials[next[1]];
+      const cancel = !special && next[1] !== "attack", frame = Number(next[2]);
       if (!connected) return "No contact on the previous swing.";
       const guard = next[1] === "guard";
-      if (cancel && (!(guard ? p.guard : p.jump) || mode !== "ground" || slots[index] >= 2))
+      if (special && (mode !== special.mode || index !== 0))
+        return special.name + " needs a connected " + special.mode + " opener.";
+      if (cancel && (!(guard ? p.guard : p.jump) || mode !== "ground" || ![0,1].includes(slots[index])))
         return (guard ? "Guard" : "Jump") + " needs an enabled basic ground link.";
       if (index + 1 === slots.length) return "Final swing already reached.";
       const slot = slots[index];
-      const window = slashWindows[slot] || (slot === 4 ? counterWindow : timing[mode][slot]);
+      const window = specials[slot]?.window || slashWindows[slot] || (slot === 4 ? counterWindow : timing[mode][slot]);
       const [open,last] = window;
-      const earliest = cancel ? open : firstTap(window,p.buffer);
+      const earliest = cancel || special ? open : firstTap(window,p.buffer);
       if (frame < earliest) return "Too early. Try frame " + earliest + " or later.";
       if (frame > last) return "Too late. Last frame is " + last + ".";
       if (guard) {
@@ -354,8 +370,11 @@ function simulate(p, script, distance) {
       note = frame < open ? "Queued F" + frame + " → F" + open : "Linked F" + frame;
       outcome = next[3];
       index++;
+      // The special replaces Link, or adds it before a second-swing finisher.
+      if (special) slots.splice(index,slots[index] === 1 ? 1 : 0,next[1]);
     } else return "Use a command from the script reference.";
-    const slot = slots[index];
+    const special = specials[slots[index]];
+    const slot = special ? 1 : slots[index];
     const reach = slot >= 2 && p.finisherReach || p.reach;
     const candidates = outcome === "sweep" ? living() : [locked()];
     lastTargets = candidates.filter(f => f.distance <= reach);
@@ -367,7 +386,7 @@ function simulate(p, script, distance) {
     }
     if (!connected) note = outcome === "range" ? "Out of range" : "Miss";
     const slam = !!launched && connected && lastTargets.includes(locked()) && index === slots.length - 1;
-    record(slam ? "Slam" : labels[slot],note,hits,20 * (hits.length + Number(slam)),lastTargets,slam);
+    record(slam ? "Slam" : special?.name || labels[slot],note,hits,20 * (hits.length + Number(slam)),lastTargets,slam);
   }
   for (const [i,raw] of script.split("\n").entries()) {
     const text = raw.split("#")[0].trim().toLowerCase().replace(/\s+/g," ");

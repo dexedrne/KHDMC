@@ -438,7 +438,8 @@ function Combo.link_frame(name, finishers, limits, counter, frame)
 			return math.max(row.free_from, P("reflectFreeFrom"))
 		end
 	end
-	if name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" or name == "a320" then
+	if name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331"
+		or name == "a320" or name == "a310" or name == "a342" then
 		return row.combo_from
 	end
 	if (name == "a303" or name == "a304" or name == "a332" or name == "a333") and finishers < limits.finisherCount then

@@ -294,3 +294,42 @@ check.run("Retaliating Slash links after the spin or the slam on both realms", f
 		check.eq(run(66, server, 38, false), "a321")
 	end
 end)
+
+check.run("Directional Upper Slash and airborne Horizontal Slash queue finishers on both realms", function()
+	local function branch(server, rate, air, contact)
+		local r = realm("xion", server, rate)
+		local p, k = r.ply, r.env.KH2Sora
+		k.AbilCOn = function() return true end
+		k.AbilSet = function() return { upperslash = 1, horizontalslash = 1 } end
+		local starts, tapped, linked, queued = {}, false, false, false
+		for i = 1, rate * 2 do
+			local swing, frame = p:GetKS_swing(), p:GetModeGFR()
+			local keys = i == 6 and (air and H.IN.JUMP or H.IN.ATTACK) or 0
+			if air and i == 6 + math.ceil(rate * 0.18) then keys = H.IN.ATTACK end
+			if swing == 1 and frame >= 24 and not tapped then
+				p:SetKS_connected(true)
+				keys, tapped = H.IN.SPEED, true
+			elseif swing == 2 and frame >= (air and 33 or 38) and not linked then
+				p:SetKS_connected(contact)
+				check.eq(k.LinkCue(p), contact and "Buffer" or nil)
+				keys, linked = H.IN.ATTACK, true
+			end
+			for _, s in ipairs(r:cmd({keys=keys, fwd=tapped and swing == 1 and 10000 or 0})) do
+				if s.ev.swing_start then starts[#starts+1] = s.atk end
+			end
+			if p:GetKS_link_queued() then
+				if contact then check.eq(k.LinkCue(p), "Queued") end
+				queued = true
+			end
+		end
+		check.eq(queued, true, table.concat(starts, " ") .. " at " .. rate)
+		return table.concat(starts, " ")
+	end
+	for _, server in ipairs({true, false}) do
+		for _, rate in ipairs({33,66,100}) do
+			check.eq(branch(server, rate, false, true), "a300 a310 a304")
+			check.eq(branch(server, rate, true, true), "a330 a342 a332")
+		end
+		check.eq(branch(server, 66, false, false), "a300 a310")
+	end
+end)

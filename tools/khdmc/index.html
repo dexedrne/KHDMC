@@ -63,7 +63,12 @@ hr{border:0;border-bottom:1px solid var(--line);margin:21px 0}
 #error:empty,#message:empty{display:none}
 #distance{display:inline-block;width:78px;margin:0 6px}
 #script{font:15px/1.58 ui-monospace,Consolas,monospace;color:#c2e2ff;width:100%;padding:12px 14px;display:block;resize:vertical;margin:12px 0;min-height:110px;tab-size:2}
-#presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#categories{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+#categories button{font-size:13px;padding:6px 9px;color:var(--dim);background:transparent;border-color:transparent}
+#categories button:hover{color:white}
+#categories button[aria-pressed=true]{background:#293424;color:var(--accent);border-color:#526637}
+#presets{gap:6px;margin-top:8px}
+#presets [data-group]:not([hidden]){display:contents}
 #presets button{font-size:13px;padding:6px 11px}
 details{margin-top:15px;font-size:14px}
 details p{margin-top:9px;color:#d1d8e1}
@@ -93,7 +98,7 @@ button:disabled{opacity:.45;cursor:default}
 .event small{font-size:11px}
 #presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 #presets button{padding:7px 3px}
-#presets button:nth-child(n+5){color:var(--blue)}
+#presets [data-group=Recovery] button{color:var(--blue)}
 #preview hr{margin:15px 0}
 #message.ok{color:var(--accent)}
 #findError{color:var(--blue);padding:0}
@@ -110,8 +115,8 @@ th{font-weight:500;color:var(--dim)}
 td:first-child,th:first-child{text-align:left}
 tr.selected{color:var(--accent)}
 tr td.blocked{color:var(--warn)}
-#presets button:nth-child(n+9){color:var(--accent)}
-#presets button:nth-child(n+13){color:var(--warn)}
+#presets [data-group=Encounters] button{color:var(--accent)}
+#presets [data-group=Defense] button{color:var(--warn)}
 #defense{margin-top:12px;padding:12px;border-radius:8px;background:#10171d}
 #defense select{width:auto;padding:4px 8px;margin:0}
 #tap{padding:0;accent-color:var(--blue);cursor:pointer}
@@ -186,16 +191,32 @@ tr td.blocked{color:var(--warn)}
 <button id="findError" class="link" hidden>Go to error</button>
 <hr>
 <div class="row"><h2>Battle script</h2><label>Start distance<input id="distance" type="number" min="0" max="150" required>%</label></div>
-<div id="presets" aria-label="Replace script with example"><button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button>
-<button data-kind="parry">Parry</button><button data-kind="launch">Launcher</button><button data-kind="boss">Boss drill</button><button data-kind="rescue">Recovery</button>
-<button data-kind="crowd">Sweep</button><button data-kind="lock">Retarget</button><button data-kind="armor">Break armor</button><button data-kind="waves">Waves</button>
+<div id="categories" role="group" aria-label="Filter battle presets"></div>
+<div id="presets" role="group" aria-label="Replace script with example">
+<div data-group="Combos">
+<button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button>
+<button data-kind="upper">Upper Slash</button><button data-kind="horizontal">Horizontal Slash</button><button data-kind="counterUpper">Counter lift</button><button data-kind="airSweep">Air sweep</button>
+</div>
+<div data-group="Defense">
 <button data-kind="timed">Timing</button><button data-kind="flurry">Flurry</button><button data-kind="heavy">Heavy</button><button data-kind="pressure">Pressure</button>
 <button data-kind="reflect">Guard cancel</button><button data-kind="startup">Startup</button><button data-kind="late">Expired</button><button data-kind="riposte">Riposte</button>
 <button data-kind="reversal">Counter string</button><button data-kind="punish">Quick punish</button><button data-kind="surround">Surrounded</button><button data-kind="delayed">Late counter</button>
+</div>
+<div data-group="Recovery">
 <button data-kind="rebound">Air comeback</button><button data-kind="earlySave">Early taps</button><button data-kind="lastChance">Last chance</button><button data-kind="shortFall">Short fall</button>
-<button data-kind="spin">Spin link</button><button data-kind="slam">Slam link</button><button data-kind="slashSweep">Slash sweep</button><button data-kind="slashGap">Timing gap</button></div>
+<button data-kind="spin">Spin link</button><button data-kind="slam">Slam link</button><button data-kind="slashSweep">Slash sweep</button><button data-kind="slashGap">Timing gap</button>
+</div>
+<div data-group="Encounters">
+<button data-kind="parry">Parry</button><button data-kind="launch">Launcher</button><button data-kind="boss">Boss drill</button><button data-kind="rescue">Recovery</button>
+<button data-kind="crowd">Sweep</button><button data-kind="lock">Retarget</button><button data-kind="armor">Break armor</button><button data-kind="waves">Waves</button>
+</div>
+</div>
 <textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
 <div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Upper and Horizontal Slash</summary>
+<p>After <code>ground hit</code>, try <code>upper 23 hit</code> then <code>attack 38 hit</code>. In the air use <code>air hit</code>, <code>horizontal 22 hit</code> and <code>attack 33 hit</code>. The first tap requires an open link. Only the follow-up can queue early.</p>
+<p>Both moves use Link contact power. Each adds a middle swing if your usual finisher is on swing two. Try <code>first</code>, <code>miss</code> or <code>sweep</code>. Counter lift starts with a reflect. Air sweep starts with Aerial Recovery.</p>
+</details>
 <details><summary>Retaliating Slash</summary>
 <p>After <code>knockback 20 32</code>, press Shift or Square between frame 16 and landing. Try <code>slash 16 spin hit</code> for two contacts or <code>slash 16 slam hit</code> for all three. Use <code>miss</code> or <code>sweep</code> to change contact.</p>
 <p>Link with <code>attack 16 hit</code> after Spin or <code>attack 38 hit</code> after Slam with the default buffer. Spin links on frames 22–35. Slam links on 44–71. Timing gap tries frame 36, which needs an eight-frame buffer. Choose Spin link or Slam link again after changing the fighter or buffer.</p>
@@ -238,7 +259,7 @@ tr td.blocked{color:var(--warn)}
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.7 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.8 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>

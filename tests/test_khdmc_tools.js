@@ -249,4 +249,28 @@ assert.equal(simulate(axel,knocked+"slash 22 slam hit",110).hits,0);
 assert.equal(script(example(roxas,"slashSweep")).checks,3);
 assert.match(script(example(roxas,"slashGap")).error,/frame 38/);
 assert(!script(example(roxas,"slashGap"),{...roxas,buffer:8}).error);
+for (const [name,mode,first,last,open,end] of [["upper","ground",23,47,44,75],["horizontal","air",22,59,39,59]]) {
+  const route = (frame,outcome="hit") => mode+" hit\n"+name+" "+frame+" "+outcome;
+  for (const frame of [first-1,first,last,last+1])
+    assert.equal(!script(route(frame)).error,frame >= first && frame <= last);
+  for (const frame of [open-7,open-6,open,end,end+1])
+    assert.equal(!script(route(first)+"\nattack "+frame+" hit").error,frame >= open-6 && frame <= end);
+  assert.match(script(route(first,"miss")+"\nattack "+open+" hit").error,/No contact/);
+  assert(script(route(first)+"\n"+name+" "+open+" hit").error);
+  assert(script(route(first)+"\njump "+open).error);
+  assert(script((mode==="air"?"ground":"air")+" hit\n"+name+" 24 hit").error);
+  for (const key of fighters) {
+    for (const buffer of [0,6,12]) {
+      const p = {...defaults[key],buffer};
+      const r = script(example(p,name),p);
+      assert.equal(r.error,undefined);
+      assert.deepEqual(r.events[1].hits,p.moves[1]);
+      assert.equal(r.events[2].name,"Finisher");
+      assert.equal(r.events.length,2+p.finishers);
+    }
+  }
+}
+assert.deepEqual(script("air hit\nhorizontal 22 first",{...defaults.xion,airPower:120}).events[1].hits,[78]);
+assert.equal(script(example(roxas,"counterUpper")).checks,2);
+assert.equal(script(example(roxas,"airSweep")).checks,2);
 console.log("KHDMC Tools tests passed");
