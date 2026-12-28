@@ -1455,6 +1455,8 @@ local function pre(s, input, fresh, floor)
 		if limits and limits.friends and input.combo_ctx and (counter or s.mode == "attack" or s.mode == "airattack") then
 			local at = s.kq and input.attack_sub == 1 and g_mid or s.gfr
 			local opens = Combo.link_frame(counter and "reflect" or s.atk, s.d75, limits, counter, at)
+			-- Leap ends in Fall. Never turn a queued air opener into a ground attack.
+			if s.atk == "a316" and (not s.connected or not PRE.high_up(s)) then opens = nil end
 			if opens and (pending or at >= opens - limits.buffer and at < opens) then
 				s.link_queued = s.gfr < opens
 				input = setmetatable({ attack_pressed = not s.link_queued, attack_sub = 0 }, { __index = input })

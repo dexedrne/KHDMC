@@ -1,11 +1,39 @@
-KHDMC Tools 1.8
+KHDMC Tools 1.9
 ===============
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.7.
+Open project reads projects saved by Tools 1.0 through 1.8.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Finishing Leap
+--------------
+
+Choose Finishing Leap in Combos to turn a ground finisher into a fresh
+air string. Shockwave catches nearby enemies. Counter leap begins with
+a reflect. Early takeoff taps one frame before your buffer opens.
+
+    ground hit
+    attack 17 hit
+    leap 44 sweep
+    attack 58 hit
+
+The files leap.battle and shockwave.battle use the three-swing ground
+route for Roxas, Xion and Axel. Use kairi-leap.battle for Kairi.
+
+This example uses Roxas with the default buffer. Kairi can use leap 23 hit
+right after ground hit. Leap takes a ground finisher slot and cannot queue
+early. Use hit, sweep or miss. After contact, Attack can queue from frame
+58 for the air opener at 64. A miss ends the route. The simulator assumes
+enough height and uses 100% distance for the shockwave.
+
+Set Finishing Leap power from 1 to 400 for each fighter or leave it blank
+for base power (250 in Tools). Export Lua to apply the setting in KHDMC.
+Equip the Keyblade and Finishing Leap with air combos and stage C abilities
+enabled. On Finish, hold a direction and tap Shift or Square to avoid a
+neutral Guard cancel. Tap Attack on Air after the shockwave connects.
+Actual height and contact determine whether the air opener can start.
 
 Upper Slash and Horizontal Slash
 --------------------------------
@@ -249,6 +277,8 @@ needed. A rejected command or failed check gives a nonzero exit status.
 
     node run.js ../examples/guard.battle ../examples/comeback.battle
     node run.js axel ../examples/spacing.battle
+    node run.js roxas ../examples/leap.battle ../examples/shockwave.battle
+    node run.js kairi ../examples/kairi-leap.battle
     node run.js ../examples/juggle.battle
     node run.js all ../examples/punish.battle ../examples/surround.battle
     node run.js all ../examples/reflect.battle ../examples/riposte.battle
@@ -285,8 +315,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.9.0 includes the bridge. For versions 0.3.0 through 0.8.0,
-extract KHDMC-Tools-1.8.0-GMod.zip
+KHDMC 0.10.0 includes the bridge. For versions 0.3.0 through 0.9.0,
+extract KHDMC-Tools-1.9.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

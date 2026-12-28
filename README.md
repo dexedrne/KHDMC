@@ -2,11 +2,11 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Tools 1.8](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.8.0/KHDMC-Tools-1.8.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.8.0/KHDMC-Tools-1.8.0-GMod.zip)
+**[Download KHDMC Tools 1.9](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.9.0/KHDMC-Tools-1.9.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.9.0/KHDMC-Tools-1.9.0-GMod.zip)
 
-Extract the tools ZIP and open `KHDMC Tools.html` offline. Under **Combos**, choose **Upper Slash** or **Horizontal Slash** for a full string. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
+Extract the tools ZIP and open `KHDMC Tools.html` offline. Under **Combos**, choose **Finishing Leap** to go from a ground combo into an air string. Try **Shockwave** against a group. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
 
-Tools 1.8 opens projects from 1.0 through 1.7. Export Lua to use your fighter settings with KHDMC 0.9.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.8.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
+Tools 1.9 opens projects from 1.0 through 1.8. Export Lua to use your fighter settings with KHDMC 0.10.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.9.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
 
 ## Combat preview
 
@@ -17,7 +17,9 @@ Tools 1.8 opens projects from 1.0 through 1.7. Export Lua to use your fighter se
 
 Choose **Character** in GMODHearts settings or use `kh2sora_character` with `sora`, `roxas`, `xion`, `axel` or `kairi`. Highlight a fighter to see their play style and local model status. You can pick any combat profile. If you change fighters during an attack, your last choice takes effect after the string ends.
 
-**Upper Slash and Horizontal Slash in 0.9.0** — Equip the Keyblade and the corresponding ability with air combos and stage C abilities enabled. Unequip Finishing Leap for the ground drill. Land an opener and wait for **Link** or **Finish**. On the ground, hold a direction and press Shift or Square for Upper Slash. Neutral input still guards with Guard cancel enabled. In the air, press Shift or Square for Horizontal Slash. After contact, tap Attack on **Buffer** or **Finish**. With a six-frame buffer, queue from frame 38 on the ground or 33 in the air. Both moves use the fighter’s Link contact power, including Xion’s second hit.
+**Finishing Leap in 0.10.0** — Equip Finishing Leap and the Keyblade with stage C abilities and air combos enabled. Land the ground link, or just the opener with Kairi. When **Finish** appears, hold a direction and tap Shift or Square. After the shockwave connects, tap Attack on **Air**. With the default buffer you can tap from leap frame 58 for a fresh air opener at 64. **Queued** confirms the tap. The queue clears if you lose the Keyblade or get too close to the floor.
+
+**Upper Slash and Horizontal Slash** — Equip the Keyblade and the corresponding ability with air combos and stage C abilities enabled. Unequip Finishing Leap for the ground drill. Land an opener and wait for **Link** or **Finish**. On the ground, hold a direction and press Shift or Square for Upper Slash. Neutral input still guards with Guard cancel enabled. In the air, press Shift or Square for Horizontal Slash. After contact, tap Attack on **Buffer** or **Finish**. With a six-frame buffer, queue from frame 38 on the ground or 33 in the air. Both moves use the fighter’s Link contact power, including Xion’s second hit.
 
 **Retaliating Slash** — Equip Retaliating Slash and the Keyblade with stage C abilities and air combos enabled. While flying back, press Shift or Square on **Slash** from frame 16. If you see **Jump/Slash**, Jump still gives Aerial Recovery. After the spin connects, tap Attack on frames 22–35 for a quick link, or wait for the downward hit and link on frames 44–71. With the default buffer you can queue on frame 16 or 38 of the slash. Kairi goes straight to her finisher. You need enough height to stay airborne.
 
@@ -37,7 +39,7 @@ Basic duel contacts use Arena scoring before the server HP multiplier. A complet
 
 **Models** — Setup builds Roxas. Xion, Axel and Kairi use Sora’s model until you [import a compatible local pack](#local-model-packs). They keep the base animations, voice and weapons. Your saved costume stays available when you switch back to Sora or Roxas.
 
-[Download KHDMC 0.9.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.9.0/KHDMC-0.9.0.zip) · [Installation](#install)
+[Download KHDMC 0.10.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.10.0/KHDMC-0.10.0.zip) · [Installation](#install)
 
 <p align="center">
 <a href="#install">Install</a> &nbsp;·&nbsp;
@@ -87,7 +89,7 @@ pictures on this page show.
 
 <table>
 <tr>
-<td width="25%" valign="top"><img src="https://raw.githubusercontent.com/cristinathegamer056/GMODHearts/f1ef0a03d3ce1cd18ef3d68891a3ed631fe5e2ba/frontpage/150-sora-face.jpg" alt="Sora's face twice, from the PC game: softer in 1.4.1 on the left, sharper in 1.8.0 on the right"><br><b>Sora's face, before and after</b><br>With the PC game his face, hair and clothes are sharper.</td>
+<td width="25%" valign="top"><img src="https://raw.githubusercontent.com/cristinathegamer056/GMODHearts/f1ef0a03d3ce1cd18ef3d68891a3ed631fe5e2ba/frontpage/150-sora-face.jpg" alt="Sora's face twice, from the PC game: softer in 1.4.1 on the left, sharper in 1.9.0 on the right"><br><b>Sora's face, before and after</b><br>With the PC game his face, hair and clothes are sharper.</td>
 <td width="25%" valign="top"><img src="https://raw.githubusercontent.com/cristinathegamer056/GMODHearts/f1ef0a03d3ce1cd18ef3d68891a3ed631fe5e2ba/frontpage/150-sharp-roxas.jpg" alt="Roxas on Sunset Hill with his Keyblade, made from the PC game"><br><b>Sharper Roxas</b><br>His hair and clothes are sharper too, with the PC game.</td>
 <td width="25%" valign="top"><img src="https://raw.githubusercontent.com/cristinathegamer056/GMODHearts/f1ef0a03d3ce1cd18ef3d68891a3ed631fe5e2ba/frontpage/150-anti-clothes.jpg" alt="Roxas and Sora in Anti Form's dark clothes with glowing yellow eyes"><br><b>A Drive Form's clothes</b><br>Wear them all the time, as here Anti Form's.</td>
 <td width="25%" valign="top"><img src="https://raw.githubusercontent.com/cristinathegamer056/GMODHearts/f1ef0a03d3ce1cd18ef3d68891a3ed631fe5e2ba/frontpage/150-curaga.jpg" alt="Sora casts Curaga in the Sandlot, and its light is on the three friends around him too"><br><b>Curaga for everyone</b><br>It heals you and everyone around you completely.</td>
@@ -222,7 +224,7 @@ pictures on this page show.
 
 <p align="center"><img src="branding/png/setup-window.jpg" alt="Setup's window while it makes the light effects, with a bar and a list of what is done" width="640"></p>
 
-4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.9.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.9.0/KHDMC-0.9.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
+4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.10.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.10.0/KHDMC-0.10.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
 
 Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **Become Sora**.
 
@@ -234,7 +236,7 @@ Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **
 
 Optional, on each PC that should display the models. Use only files you have permission to use. Keep the output private and out of Workshop, server downloads and shared folders.
 
-1. Finish PC Setup above and keep its `build` folder. Close Garry’s Mod and Setup. Back up `builder\gmod\costumes.py` and any existing `builder\import_fighter.py`. Extract [the importer](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.9.0/KHDMC-0.9.0-importer.zip) beside `Setup.cmd`, merging the `builder` folder.
+1. Finish PC Setup above and keep its `build` folder. Close Garry’s Mod and Setup. Back up `builder\gmod\costumes.py` and any existing `builder\import_fighter.py`. Extract [the importer](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.10.0/KHDMC-0.10.0-importer.zip) beside `Setup.cmd`, merging the `builder` folder.
 2. Point `--looks` at a folder containing `xion\obj\P_EX100.mdlx`, `axel\obj\P_EX100.mdlx` or `kairi\obj\P_EX100.mdlx`. Point `--obj` at a flat folder with your compatible reference rig and motions (`P_EX100.mdlx`, `P_EX100.mset`, `W_EX010.mdlx`, `W_EX010.mset`). The pack must match the first 228 body bones. Only the base mesh is imported. It keeps the same appearance through all six Drive Forms.
 3. In PowerShell in the Setup folder, adjust the paths and run the following commands. For Axel or Kairi, replace both occurrences of `xion` with `axel` or `kairi`. The importer reads the source pack without changing it.
 

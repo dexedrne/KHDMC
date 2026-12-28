@@ -164,3 +164,22 @@ check.run("Upper and Horizontal Slash spend Link power before a buffered finishe
 	check.eq(B.swing({airPower=125,moves={{90},{80,40}}}, "a342", 2, 1)[2], 50)
 	check.eq(C.swing("sora", "a310", 2, 1), nil)
 end)
+
+check.run("Leap buffers only during the last six frames and loses the tap near the floor", function()
+	local limits = C.limits("roxas", {})
+	local function step(s, press, high)
+		Loco.step(s, { aircombo=true, abil_c=true, attack_pressed=press, limits=limits, connected=true, combo_ctx={targets={}} },
+			{ on_ground=false, floor_high=high, got_dz=0, req_dz=0 })
+	end
+	local s = Loco.new(0)
+	s.mode, s.atk, s.gfr, s.swing = "attack", "a316", 54, 1
+	s.d74, s.d75 = 3, 1
+	step(s, true, true)
+	check.eq(s.link_queued, false)
+	step(s, true, true)
+	check.eq(s.link_queued, true)
+	for _ = 1, 3 do step(s, false, false) end
+	check.eq(s.link_queued, false)
+	check.eq(s.atk, nil)
+	check.eq(s.swing, 1)
+end)

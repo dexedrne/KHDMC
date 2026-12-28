@@ -1,0 +1,10 @@
+# Roxas, Xion or Axel. For Kairi use kairi-leap.battle.
+# Two targets in range, one outside the shockwave.
+spawn 40 0 80
+spawn 40 0 120
+ground hit
+attack 17 hit
+leap 44 sweep
+expect 2 hp 28
+expect 3 hp 40
+attack 58 hit

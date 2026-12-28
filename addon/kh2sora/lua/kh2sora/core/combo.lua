@@ -423,6 +423,7 @@ end
 function Combo.link_frame(name, finishers, limits, counter, frame)
 	local row = Combo.motion_row(name)
 	if not row then return nil end
+	if name == "a316" then return row.frames end
 	if name == "a321" and row.combo then
 		-- The spin closes before the slam. A tap in the gap can only queue the second link.
 		frame = frame or 0

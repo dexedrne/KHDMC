@@ -150,6 +150,7 @@ tr td.blocked{color:var(--warn)}
 <hr>
 <h2>Contact power</h2>
 <div id="powers"></div>
+<label>Finishing Leap power<input type="number" id="leapPower" min="1" max="400" placeholder="Base power (250)"></label>
 <label>Counterguard power<input type="number" id="counterPower" min="1" max="400" placeholder="Base power (100)"></label>
 <p class="muted">Set hit 2 to zero for a single strike. Each hit needs its own collision.</p>
 <hr>
@@ -196,6 +197,7 @@ tr td.blocked{color:var(--warn)}
 <div data-group="Combos">
 <button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button>
 <button data-kind="upper">Upper Slash</button><button data-kind="horizontal">Horizontal Slash</button><button data-kind="counterUpper">Counter lift</button><button data-kind="airSweep">Air sweep</button>
+<button data-kind="leap">Finishing Leap</button><button data-kind="shockwave">Shockwave</button><button data-kind="leapCounter">Counter leap</button><button data-kind="leapEarly">Early takeoff</button>
 </div>
 <div data-group="Defense">
 <button data-kind="timed">Timing</button><button data-kind="flurry">Flurry</button><button data-kind="heavy">Heavy</button><button data-kind="pressure">Pressure</button>
@@ -213,6 +215,10 @@ tr td.blocked{color:var(--warn)}
 </div>
 <textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
 <div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Finishing Leap</summary>
+<p>Use <code>leap 44 hit</code> in place of a ground finisher after Link. Kairi can use <code>leap 23 hit</code> right after her opener. Use <code>sweep</code> to catch targets within 100% distance or <code>miss</code> to test a whiff.</p>
+<p>On contact, <code>attack 58 hit</code> queues the air opener for leap frame 64 with the default buffer. Early takeoff taps one frame too soon. Shockwave uses a group. Counter leap starts with a reflect.</p>
+</details>
 <details><summary>Upper and Horizontal Slash</summary>
 <p>After <code>ground hit</code>, try <code>upper 23 hit</code> then <code>attack 38 hit</code>. In the air use <code>air hit</code>, <code>horizontal 22 hit</code> and <code>attack 33 hit</code>. The first tap requires an open link. Only the follow-up can queue early.</p>
 <p>Both moves use Link contact power. Each adds a middle swing if your usual finisher is on swing two. Try <code>first</code>, <code>miss</code> or <code>sweep</code>. Counter lift starts with a reflect. Air sweep starts with Aerial Recovery.</p>
@@ -259,7 +265,7 @@ tr td.blocked{color:var(--warn)}
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.8 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.9 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>

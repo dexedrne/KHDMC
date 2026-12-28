@@ -273,4 +273,38 @@ for (const [name,mode,first,last,open,end] of [["upper","ground",23,47,44,75],["
 assert.deepEqual(script("air hit\nhorizontal 22 first",{...defaults.xion,airPower:120}).events[1].hits,[78]);
 assert.equal(script(example(roxas,"counterUpper")).checks,2);
 assert.equal(script(example(roxas,"airSweep")).checks,2);
+for (const key of fighters) {
+  for (const buffer of [0,6,12]) {
+    const p = {...defaults[key],buffer};
+    for (const kind of ["leap","shockwave","leapCounter"]) {
+      const r = script(example(p,kind),p);
+      assert.equal(r.error,undefined);
+      const i = r.events.findIndex(e=>e.name==="Finishing Leap");
+      assert(i>0);
+      assert.equal(r.events[i+1].name,"Opener");
+      assert.equal(r.events.at(-1).name,p.finishers===2?"Encore":"Finisher");
+      assert.equal(r.events[i].hits.length,kind==="shockwave"?2:1);
+    }
+  }
+}
+const leapStart = "ground hit\nattack 17 hit\n";
+const jumpOff = leapStart+"leap 44 hit\n";
+for (const frame of [43,44,71,72])
+  assert.equal(!script(leapStart+"leap "+frame+" hit").error,frame===44||frame===71);
+for (const frame of [57,58,63,64,65])
+  assert.equal(!script(jumpOff+"attack "+frame+" hit").error,frame>=58 && frame<=64);
+for (const s of ["ground hit\nleap 23 hit","air hit\nattack 22 hit\nleap 20 hit",jumpOff+"jump 64",jumpOff+"horizontal 64 hit",jumpOff+"leap 64 hit"])
+  assert(script(s).error);
+assert.match(script(leapStart+"leap 44 miss\nattack 58 hit").error,/No contact/);
+assert.equal(script(jumpOff+"attack 58 hit\nhorizontal 22 hit").error,undefined);
+assert.equal(script(leapStart+"attack 44 hit\nleap 35 hit").events.at(-1).name,"Finishing Leap");
+assert.equal(script(jumpOff).power,430);
+const tunedLeap = structuredClone(project);
+tunedLeap.profiles.roxas.leapPower=135;
+assert.match(exportLua(tunedLeap),/leapPower = 135/);
+assert.equal(script(jumpOff,tunedLeap.profiles.roxas).power,315);
+for (const v of [0,401,-1,2.5,"100"]) {
+  tunedLeap.profiles.roxas.leapPower=v;
+  assert.throws(()=>validate(tunedLeap));
+}
 console.log("KHDMC Tools tests passed");

@@ -605,6 +605,12 @@ function KH2Sora.LinkCue(ply)
 	local motion, frame = counter and "reflect" or Pack.motion_name(ply:GetKS_atk()), ply:GetModeGFR()
 	local opens = Combo.link_frame(motion, ply:GetKS_d75(), limits, counter and KH2Sora.AbilCOn(), frame)
 	if not opens then return end
+	if motion == "a316" then
+		if not KH2Sora.AbilCOn() or KH2Sora.RollRootMissing or not ply:GetKS_connected() then return end
+		if ply:GetKS_link_queued() then return "Queued" end
+		if frame >= opens - limits.buffer and frame < opens then return "Air" end
+		return
+	end
 	if ply:GetKS_link_queued() then return "Queued" end
 	if frame < opens - limits.buffer or not (counter or ply:GetKS_connected() or limits.comboMaster) then return end
 	if counter then

@@ -4,7 +4,7 @@ local ref = require("fixtures.combat_ref")
 local function realm(key, server, rate)
 	local r = H.realm({ server = server, tick = 1 / rate, cvars = {
 		kh2sora_feature_hurt = 1, kh2sora_feature_aerialrecovery = 1, kh2sora_feature_guard = 1, kh2sora_feature_combat = 1, kh2sora_feature_aircombo = 1, kh2sora_feature_chaintime = 1 },
-		gen = { ["kh2sora/gen/combat.lua"] = ref } })
+		gen = { ["kh2sora/gen/combat.lua"] = ref, ["kh2sora/gen/rootmotion.lua"] = require("fixtures.root_ref") } })
 	local p = r.ply
 	r.env.CreateClientConVar, r.env.CreateMaterial = function() end, function() end
 	r.env.include("kh2sora/sh_character.lua")
@@ -331,5 +331,47 @@ check.run("Directional Upper Slash and airborne Horizontal Slash queue finishers
 			check.eq(branch(server, rate, true, true), "a330 a342 a332")
 		end
 		check.eq(branch(server, 66, false, false), "a300 a310")
+	end
+end)
+
+check.run("Finishing Leap queues one air opener after contact on both realms", function()
+	local function leap(server, rate, contact, loseBlade)
+		local r = realm("kairi", server, rate)
+		local p, k = r.ply, r.env.KH2Sora
+		k.AbilCOn = function() return true end
+		k.AbilSet = function() return { finishingleap = 1 } end
+		local starts, pressed, tapped, queued = {}, false, false, false
+		for i = 1, rate * 2 do
+			local swing, frame = p:GetKS_swing(), p:GetModeGFR()
+			local keys = i == 6 and H.IN.ATTACK or 0
+			if swing == 1 and frame >= 24 and not pressed then
+				p:SetKS_connected(true)
+				keys, pressed = H.IN.SPEED, true
+			elseif swing == 2 and frame >= 58 and not tapped then
+				p:SetKS_connected(contact)
+				check.eq(k.LinkCue(p), contact and "Air" or nil)
+				keys, tapped = H.IN.ATTACK, true
+			elseif queued and loseBlade then
+				p.keyblade = false
+			end
+			for _, s in ipairs(r:cmd({keys=keys, fwd=pressed and swing == 1 and 10000 or 0})) do
+				if s.ev.swing_start then starts[#starts+1] = s.atk end
+			end
+			if p:GetKS_link_queued() then
+				check.eq(k.LinkCue(p), p.keyblade and "Queued" or nil, tostring(loseBlade) .. " g=" .. frame)
+				queued = true
+			end
+		end
+		check.eq(tapped, true)
+		check.eq(queued, contact)
+		check.eq(p:GetKS_link_queued(), false)
+		return table.concat(starts, " ")
+	end
+	for _, server in ipairs({true, false}) do
+		for _, rate in ipairs({33,66,100}) do
+			check.eq(leap(server, rate, true), "a300 a316 a330")
+		end
+		check.eq(leap(server, 66, false), "a300 a316")
+		check.eq(leap(server, 66, true, true), "a300 a316")
 	end
 end)

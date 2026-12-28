@@ -266,3 +266,22 @@ check.run("Link contact powers apply to slash blade windows without changing Sor
 	end
 	KH2Sora.Fighter, KH2Sora.BossCanHit, KH2Sora.BossTakeHit = nil, nil, nil
 end)
+
+check.run("Finishing Leap overrides only the shockwave power for the selected fighter", function()
+	local profile = require("kh2sora.core.character").profiles.xion
+	local old = profile.leapPower
+	profile.leapPower = 135
+	KH2Sora.BossCanHit = function() return true end
+	for _, key in ipairs({"sora", "xion", "roxas"}) do
+		KH2Sora.Fighter = function() return key end
+		local powers = {}
+		KH2Sora.BossTakeHit = function(_, _, row) powers[#powers+1] = row.power end
+		near = {npc(50)}
+		near[1].kh2sora_boss = true
+		play("a316", 64)
+		check.eq(table.concat(powers, " "), key == "xion" and "135" or "250")
+		check.eq(hits(), "854@34")
+	end
+	profile.leapPower = old
+	KH2Sora.Fighter, KH2Sora.BossCanHit, KH2Sora.BossTakeHit = nil, nil, nil
+end)

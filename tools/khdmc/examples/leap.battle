@@ -1,0 +1,9 @@
+# Roxas, Xion or Axel. For Kairi use kairi-leap.battle.
+# Finish the ground string, then start a fresh air string.
+ground hit
+attack 17 hit
+leap 44 hit
+attack 58 hit
+attack 16 hit
+attack 14 hit
+expect hp 60

@@ -19,6 +19,7 @@ function validate(project) {
   for (const key of fighters) {
     const p = project.profiles?.[key], text = project.scripts?.[key];
     if (!p || typeof p.jump !== "boolean" || (p.guard !== undefined && typeof p.guard !== "boolean") || !Object.entries(bounds).every(([k,r]) => integer(p[k],...r)) ||
+        (p.leapPower !== undefined && !integer(p.leapPower,1,400)) ||
         (p.counterPower !== undefined && !integer(p.counterPower,1,400)) ||
         (p.finisherReach !== undefined && !integer(p.finisherReach,50,150)) ||
         (p.airLength !== undefined && !integer(p.airLength,2,3)) ||
@@ -36,11 +37,12 @@ function exportLua(project) {
   const lines = fighters.map(key => {
     const p = project.profiles[key];
     const moves = p.moves.map(m => "{ " + m.join(", ") + " }").join(", ");
+    const leap = p.leapPower ? `leapPower = ${p.leapPower}, ` : "";
     const counter = p.counterPower ? `counterPower = ${p.counterPower}, ` : "";
     const reach = p.finisherReach ? `finisherReach = ${p.finisherReach}, ` : "";
     const length = p.airLength ? `airLength = ${p.airLength}, ` : "";
     const power = p.airPower && p.airPower !== 100 ? `airPower = ${p.airPower}, ` : "";
-    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, guard = ${p.guard === true}, ${counter}moves = { ${moves} } },`;
+    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, guard = ${p.guard === true}, ${counter}${leap}moves = { ${moves} } },`;
   });
   return "return {\n" + lines.join("\n") + "\n}\n";
 }
@@ -49,6 +51,7 @@ function exportLua(project) {
 const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]]};
 
 const reflectWindow = [40,69], counterWindow = [34,55];
+const leapWindow = [64,64];
 const jumpOpen = 16, airOpen = 24, airLast = 29;
 // A tap before frame 36 takes the spin link even with a long buffer.
 const slashWindows = { spin: [22,35], slam: [44,71,36] };
@@ -87,6 +90,21 @@ const drills = {
 
 function example(p, kind) {
   if (Object.hasOwn(drills,kind)) return drills[kind];
+  if (["leap","shockwave","leapCounter","leapEarly"].includes(kind)) {
+    const lines = kind === "shockwave" ? ["spawn 40 0 80","spawn 40 0 120"] : [];
+    lines.push("ground hit");
+    const counter = kind === "leapCounter";
+    if (counter) lines.push("guard 24 30 20","counter " + firstTap(reflectWindow,p.buffer) + " hit");
+    let window = counter ? counterWindow : timing.ground[0];
+    if (p.length === 3) {
+      lines.push("attack " + firstTap(window,p.buffer) + " hit");
+      window = timing.ground[1];
+    }
+    lines.push("leap " + window[0] + (kind === "shockwave" ? " sweep" : " hit"));
+    const tap = firstTap(leapWindow,p.buffer) - Number(kind === "leapEarly");
+    lines.push("attack " + tap + " hit", ...example(p,"air").split("\n").slice(1));
+    return lines.join("\n");
+  }
   if (Object.hasOwn(specials,kind)) {
     const {mode,window} = specials[kind];
     const lines = [mode + " hit", kind + " " + timing[mode][0][0] + " hit",
@@ -302,7 +320,8 @@ function simulate(p, script, distance) {
     }
     const rebound = /^rebound (\d{1,3}) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text);
     const start = /^(ground|air) (hit|first|miss|sweep)$/.exec(text);
-    const next = /^(attack|upper|horizontal) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text)
+    const next = /^(leap) (\d{1,3}) (hit|miss|sweep)$/.exec(text)
+      || /^(attack|upper|horizontal) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text)
       || /^(jump|launch) (\d{1,3})$/.exec(text)
       || /^(guard) (\d{1,3}) (\d{1,3}) (\d{1,3})$/.exec(text);
     let note, outcome;
@@ -331,20 +350,33 @@ function simulate(p, script, distance) {
     } else if (next) {
       if (!mode) return airborne ? "Use air hit after takeoff." : "Start with ground hit or air hit.";
       const special = specials[next[1]];
-      const cancel = !special && next[1] !== "attack", frame = Number(next[2]);
+      const leap = next[1] === "leap";
+      const cancel = !leap && !special && next[1] !== "attack", frame = Number(next[2]);
       if (!connected) return "No contact on the previous swing.";
       const guard = next[1] === "guard";
+      if (leap && (mode !== "ground" || !(slots[index+1] >= 2)))
+        return "Finishing Leap needs an available ground finisher.";
       if (special && (mode !== special.mode || index !== 0))
         return special.name + " needs a connected " + special.mode + " opener.";
       if (cancel && (!(guard ? p.guard : p.jump) || mode !== "ground" || ![0,1].includes(slots[index])))
         return (guard ? "Guard" : "Jump") + " needs an enabled basic ground link.";
       if (index + 1 === slots.length) return "Final swing already reached.";
       const slot = slots[index];
-      const window = specials[slot]?.window || slashWindows[slot] || (slot === 4 ? counterWindow : timing[mode][slot]);
+      const window = mode === "leap" ? leapWindow : specials[slot]?.window || slashWindows[slot] || (slot === 4 ? counterWindow : timing[mode][slot]);
       const [open,last] = window;
-      const earliest = cancel || special ? open : firstTap(window,p.buffer);
+      const earliest = cancel || special || leap ? open : firstTap(window,p.buffer);
       if (frame < earliest) return "Too early. Try frame " + earliest + " or later.";
       if (frame > last) return "Too late. Last frame is " + last + ".";
+      if (leap) {
+        const targets = next[3] === "sweep" ? living() : [locked()];
+        lastTargets = next[3] === "miss" ? [] : targets.filter(f => f.distance <= 100);
+        connected = lastTargets.length > 0;
+        mode = "leap";
+        slots = sequence(p,true);
+        index = 0;
+        const note = connected ? "Leap F" + frame + " · Impact F34" : next[3] === "miss" ? "Miss" : "Out of range";
+        return record("Finishing Leap",note,[p.leapPower || 250],connected ? 20 : 0,lastTargets);
+      }
       if (guard) {
         const age = Number(next[3]) - frame, damage = Number(next[4]);
         if (age < 0 || !damage) return "Impact must be at or after Guard with positive damage.";
@@ -369,7 +401,8 @@ function simulate(p, script, distance) {
       }
       note = frame < open ? "Queued F" + frame + " → F" + open : "Linked F" + frame;
       outcome = next[3];
-      index++;
+      if (mode === "leap") mode = "air";
+      else index++;
       // The special replaces Link, or adds it before a second-swing finisher.
       if (special) slots.splice(index,slots[index] === 1 ? 1 : 0,next[1]);
     } else return "Use a command from the script reference.";

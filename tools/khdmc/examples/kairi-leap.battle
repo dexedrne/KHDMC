@@ -1,0 +1,10 @@
+# Kairi takes the finisher straight from the opener.
+spawn 40 0 80
+spawn 40 0 120
+ground hit
+leap 23 sweep
+expect 2 hp 28
+expect 3 hp 40
+attack 58 hit
+attack 16 hit
+expect hits 6

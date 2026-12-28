@@ -150,7 +150,7 @@ function render(step) {
     const times = firstTap(window,p.buffer) + " → " + window[0];
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${mode === "ground" ? times : "—"}</span><span>${mode === "air" ? times : "—"}</span></div>`);
   }
-  for (const [name,[open]] of [["Reflect",reflectWindow],["Counterguard",counterWindow]]) {
+  for (const [name,[open]] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow]]) {
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
   }
   for (const [name,window] of [["Jump",[jumpOpen]],["Recovery",[airOpen]],["Spin",slashWindows.spin],["Slam",slashWindows.slam]]) {
@@ -177,6 +177,7 @@ function populate() {
   el("airLength").value = p.airLength || "";
   el("finisherReach").value = p.finisherReach || "";
   el("airPower").value = p.airPower || 100;
+  el("leapPower").value = p.leapPower || "";
   el("counterPower").value = p.counterPower || "";
   el("jump").checked = p.jump;
   el("guard").checked = p.guard === true;
@@ -219,7 +220,7 @@ for (const key of [...Object.keys(bounds),"distance","airPower"]) {
     render();
   };
 }
-for (const key of ["airLength","finisherReach","counterPower"]) {
+for (const key of ["airLength","finisherReach","counterPower","leapPower"]) {
   el(key).oninput = () => {
     if (!el(key).validity.valid) return;
     if (el(key).value) current()[key] = Number(el(key).value);
