@@ -1,0 +1,8 @@
+spawn 40 0 100
+spawn 40 0 101
+ground hit
+attack 17 hit
+explosion 38 sweep enter 32
+attack 54 hit
+expect 2 hp 23
+expect 3 hp 40

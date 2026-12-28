@@ -153,6 +153,10 @@ check.run("abilc_twin_window_player", function() -- a hit player is safe from an
 	KH2Sora.CanHitPlayer, KH2Sora.DuelHitBegin, KH2Sora.DuelHitEnd = function() return true end, function() end, function() end
 	KH2Sora.DuelCanHit = function() return true end
 	near = { p }; play("a301", 48); check.eq((hits():gsub("@%d+", "")), "7 8")
+	cv.kh2sora_feature_abilities_b = "1"
+	play("a315", 88)
+	check.eq(hits(), "911@32 911@40 911@48 911@56 912@57")
+	cv.kh2sora_feature_abilities_b = "0"
 	KH2Sora.CanHitPlayer, KH2Sora.DuelHitBegin, KH2Sora.DuelHitEnd = keep[1], keep[2], keep[3]
 	KH2Sora.DuelCanHit = function() return false end
 end)
@@ -267,10 +271,11 @@ check.run("Link contact powers apply to slash blade windows without changing Sor
 	KH2Sora.Fighter, KH2Sora.BossCanHit, KH2Sora.BossTakeHit = nil, nil, nil
 end)
 
-check.run("Finishing Leap and Magnet Burst override only the selected fighter’s final hit", function()
+check.run("Body finishers override only the selected fighter’s final hit", function()
 	local profile = require("kh2sora.core.character").profiles.xion
-	local leap, magnet = profile.leapPower, profile.magnetPower
-	profile.leapPower, profile.magnetPower = 135, 170
+	local leap, magnet, explosion = profile.leapPower, profile.magnetPower, profile.explosionPower
+	profile.leapPower, profile.magnetPower, profile.explosionPower = 135, 170, 210
+	cv.kh2sora_feature_abilities_b = "1"
 	KH2Sora.BossCanHit = function() return true end
 	for _, key in ipairs({"sora", "xion", "roxas"}) do
 		KH2Sora.Fighter = function() return key end
@@ -285,7 +290,12 @@ check.run("Finishing Leap and Magnet Burst override only the selected fighter’
 		play("a346", 90)
 		check.eq(table.concat(powers, " "), key == "xion" and "0 25 170" or "0 25 150")
 		check.eq(hits(), "1900@16 1901@20 1903@64")
+		powers = {}
+		play("a315", 88)
+		check.eq(table.concat(powers, " "), key == "xion" and "25 25 25 25 210 210" or "25 25 25 25 150 150")
+		check.eq(hits(), "911@32 911@40 911@48 911@56 912@57 912@58")
 	end
-	profile.leapPower, profile.magnetPower = leap, magnet
+	cv.kh2sora_feature_abilities_b = "0"
+	profile.leapPower, profile.magnetPower, profile.explosionPower = leap, magnet, explosion
 	KH2Sora.Fighter, KH2Sora.BossCanHit, KH2Sora.BossTakeHit = nil, nil, nil
 end)

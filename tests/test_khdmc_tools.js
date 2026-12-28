@@ -390,4 +390,49 @@ for (const v of [0,401,-1,2.5,"100"]) {
   tunedBreak.profiles.roxas.breakPower=v;
   assert.throws(()=>validate(tunedBreak));
 }
+
+for (const key of fighters) {
+  for (const buffer of [0,6,12]) {
+    const p = {...defaults[key],buffer};
+    for (const kind of ["explosion","blastGroup","lateEntry","bossBlast"]) {
+      const r = script(example(p,kind),p);
+      assert.equal(r.error,undefined);
+      const blast = r.events.find(e=>e.name==="Explosion");
+      assert.deepEqual(blast.struck,kind==="blastGroup"?[1,2]:[1]);
+      assert.equal(r.events.filter(e=>e.name==="Pulse").length,kind==="lateEntry"?1:4);
+      assert.equal(r.events.some(e=>e.name==="Second blast"),kind==="bossBlast");
+      assert.equal(r.events.at(-1).name,p.finishers===2?"Encore":kind==="bossBlast"?"Second blast":"Explosion");
+    }
+  }
+}
+const explosion = leapStart+"explosion 38 hit";
+for (const frame of [37,38,71,72])
+  assert.equal(!script(leapStart+"explosion "+frame+" hit").error,frame>=38 && frame<=71);
+for (const frame of [53,54,60,71,72])
+  assert.equal(!script(explosion+"\nattack "+frame+" hit").error,frame>=54 && frame<=71);
+for (let frame=32; frame<=57; frame++) {
+  const r = script(explosion+" npc enter "+frame);
+  assert.equal(r.events.at(-1).entry,frame);
+  assert.equal(r.hits,4+Math.ceil((57-frame)/8));
+  assert.equal(r.events.at(-2).note,"F57");
+  assert.equal(r.events.at(-1).note,"F58");
+}
+for (const text of ["ground hit\nexplosion 23 hit",airLink+"explosion 20 hit",explosion+"\nexplosion 60 hit",
+    explosion+" enter 31",explosion+" enter 58",explosion+" enter 45 npc",leapStart+"explosion 38 miss\nattack 60 hit"])
+  assert(script(text).error);
+const earlyKO = script("vitals 60 13 0\nspawn 40 0 90\n"+leapStart+"explosion 38 sweep");
+assert.equal(earlyKO.defeated,1);
+assert.equal(earlyKO.lock,2);
+assert.equal(earlyKO.target,23);
+assert.equal(earlyKO.hits,8);
+assert.equal(script(leapStart+"range 101\nexplosion 38 hit").events.at(-1).note,"Out of range");
+assert.equal(script("ground hit\nupper 23 hit\nexplosion 38 hit").power,430);
+const tunedBlast = structuredClone(project);
+tunedBlast.profiles.roxas.explosionPower=135;
+assert.match(exportLua(tunedBlast),/explosionPower = 135/);
+assert.equal(script(explosion+" npc",tunedBlast.profiles.roxas).power,550);
+for (const v of [0,401,-1,2.5,"100"]) {
+  tunedBlast.profiles.roxas.explosionPower=v;
+  assert.throws(()=>validate(tunedBlast));
+}
 console.log("KHDMC Tools tests passed");

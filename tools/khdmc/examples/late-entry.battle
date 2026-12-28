@@ -1,0 +1,6 @@
+ground hit
+attack 17 hit
+explosion 38 hit enter 49
+attack 54 hit
+expect hits 5
+expect power 555

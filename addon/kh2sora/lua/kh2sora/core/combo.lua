@@ -443,7 +443,8 @@ function Combo.link_frame(name, finishers, limits, counter, frame)
 		or name == "a320" or name == "a310" or name == "a342" then
 		return row.combo_from
 	end
-	if (name == "a303" or name == "a304" or name == "a332" or name == "a333" or name == "a346" or name == "a314") and finishers < limits.finisherCount then
+	if (name == "a303" or name == "a304" or name == "a332" or name == "a333" or name == "a346"
+		or name == "a314" or name == "a315") and finishers < limits.finisherCount then
 		return row.fin and row.fin[1]
 	end
 end
@@ -462,8 +463,9 @@ function Combo.press(cs, ctx)
 	-- Friends allow one equipped substitution on the first finisher.
 	local cur = motion_id(ctx.motion)
 	if ctx.limits and ctx.limits.friends then
-		local stat = air and 179 or 93 -- Magnet Burst or Guard Break
-		c.stats = c.d75 == 1 and c.stats and c.stats[stat] and { [stat] = true } or nil
+		local stats = c.d75 == 1 and c.stats
+		-- Leave target priority to the ability rows. Guard Break wins ahead, Explosion at the side.
+		c.stats = stats and { [179] = stats[179], [93] = stats[93], [94] = stats[94] } or nil
 		-- Both counters replace their route’s opener and take its usual follow-up.
 		if cur == motion_id("a320") then cur = motion_id("a300") end
 		if cur == motion_id("a321") then cur = motion_id("a330") end

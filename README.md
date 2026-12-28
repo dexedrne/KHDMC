@@ -2,11 +2,11 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Tools 1.11](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.11.0/KHDMC-Tools-1.11.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.11.0/KHDMC-Tools-1.11.0-GMod.zip)
+**[Download KHDMC Tools 1.12](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.12.0/KHDMC-Tools-1.12.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.12.0/KHDMC-Tools-1.12.0-GMod.zip)
 
-Extract the tools ZIP and open `KHDMC Tools.html` offline. Under **Combos**, choose **Deflect** and select the Deflect replay event. Move the incoming strike slider from frame 4 to 5 to see Guard Break start deflecting. At frame 42 the strike can interrupt your follow-up. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
+Extract the tools ZIP and open `KHDMC Tools.html` offline. Under **Combos**, choose **Late entry** and select the Explosion replay event. Move the target entry slider from frame 49 to 48 to catch one more pulse. Try **Blast radius** against a group. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
 
-Tools 1.11 opens projects from 1.0 through 1.10. Export Lua to use your fighter settings with KHDMC 0.12.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.11.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
+Tools 1.12 opens projects from 1.0 through 1.11. Export Lua to use your fighter settings with KHDMC 0.13.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.12.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
 
 ## Combat preview
 
@@ -17,7 +17,9 @@ Tools 1.11 opens projects from 1.0 through 1.10. Export Lua to use your fighter 
 
 Choose **Character** in GMODHearts settings or use `kh2sora_character` with `sora`, `roxas`, `xion`, `axel` or `kairi`. Highlight a fighter to see their play style and local model status. You can pick any combat profile. If you change fighters during an attack, your last choice takes effect after the string ends.
 
-**Guard Break in 0.12.0** — Equip Guard Break and the Keyblade. Enable air combos, stage A abilities and Guard. Face a single enemy and press Attack for the first ground finisher after Link, or after the opener with Kairi. Guard Break deflects basic strikes on frames 5–41 and can connect from frame 28. Nearby enemies to the side can trigger the usual sweeping finisher. With Roxas, tap Attack again after contact on frames 48–59, or queue from frame 42 with the default buffer.
+**Explosion in 0.13.0** — Equip Explosion and the Keyblade. Enable air combos and stage B abilities. Press Attack for the first ground finisher after Link, or after the opener with Kairi. With Guard Break also equipped, a nearby enemy to the side favors Explosion and a lone enemy ahead favors Guard Break. The blast pulses every eight frames from first contact through frame 56, then detonates at 57. With Roxas, tap Attack again after contact on frames 60–71, or queue from frame 54 with the default buffer.
+
+**Guard Break** — Equip Guard Break and the Keyblade. Enable air combos, stage A abilities and Guard. Face a single enemy and press Attack for the first ground finisher after Link, or after the opener with Kairi. Guard Break deflects basic strikes on frames 5–41 and can connect from frame 28. Nearby enemies to the side can trigger the usual sweeping finisher. With Roxas, tap Attack again after contact on frames 48–59, or queue from frame 42 with the default buffer.
 
 **Magnet Burst** — Equip Magnet Burst and the Keyblade with stage C abilities and air combos enabled. Land an air link, or just the air opener with Kairi. Press Attack for the first finisher with an enemy to the side or a distant enemy locked on. Against a single enemy close ahead, you keep the usual finisher. With Roxas, tap Attack again on **Buffer** after contact to queue the second finisher. The default buffer opens at frame 64 and the link runs from 70 through 85.
 
@@ -43,7 +45,7 @@ Basic duel contacts use Arena scoring before the server HP multiplier. A complet
 
 **Models** — Setup builds Roxas. Xion, Axel and Kairi use Sora’s model until you [import a compatible local pack](#local-model-packs). They keep the base animations, voice and weapons. Your saved costume stays available when you switch back to Sora or Roxas.
 
-[Download KHDMC 0.12.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.12.0/KHDMC-0.12.0.zip) · [Installation](#install)
+[Download KHDMC 0.13.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.13.0/KHDMC-0.13.0.zip) · [Installation](#install)
 
 <p align="center">
 <a href="#install">Install</a> &nbsp;·&nbsp;
@@ -228,7 +230,7 @@ pictures on this page show.
 
 <p align="center"><img src="branding/png/setup-window.jpg" alt="Setup's window while it makes the light effects, with a bar and a list of what is done" width="640"></p>
 
-4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.12.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.12.0/KHDMC-0.12.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
+4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.13.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.13.0/KHDMC-0.13.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
 
 Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **Become Sora**.
 
@@ -240,7 +242,7 @@ Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **
 
 Optional, on each PC that should display the models. Use only files you have permission to use. Keep the output private and out of Workshop, server downloads and shared folders.
 
-1. Finish PC Setup above and keep its `build` folder. Close Garry’s Mod and Setup. Back up `builder\gmod\costumes.py` and any existing `builder\import_fighter.py`. Extract [the importer](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.12.0/KHDMC-0.12.0-importer.zip) beside `Setup.cmd`, merging the `builder` folder.
+1. Finish PC Setup above and keep its `build` folder. Close Garry’s Mod and Setup. Back up `builder\gmod\costumes.py` and any existing `builder\import_fighter.py`. Extract [the importer](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.13.0/KHDMC-0.13.0-importer.zip) beside `Setup.cmd`, merging the `builder` folder.
 2. Point `--looks` at a folder containing `xion\obj\P_EX100.mdlx`, `axel\obj\P_EX100.mdlx` or `kairi\obj\P_EX100.mdlx`. Point `--obj` at a flat folder with your compatible reference rig and motions (`P_EX100.mdlx`, `P_EX100.mset`, `W_EX010.mdlx`, `W_EX010.mset`). The pack must match the first 228 body bones. Only the base mesh is imported. It keeps the same appearance through all six Drive Forms.
 3. In PowerShell in the Setup folder, adjust the paths and run the following commands. For Axel or Kairi, replace both occurrences of `xion` with `axel` or `kairi`. The importer reads the source pack without changing it.
 

@@ -1,0 +1,4 @@
+ground hit
+explosion 17 hit npc enter 32
+expect hits 7
+expect power 510

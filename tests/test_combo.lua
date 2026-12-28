@@ -930,7 +930,7 @@ check.run("Roxas links a second finisher without giving it to the other players"
 		local motion
 		for i, gfr in ipairs({ 0, 23, 44 }) do
 			local entry = Combo.press(cs, ctx{ motion = motion, gfr = gfr, connected = i > 1,
-				limits = limits, stats = { [90] = true, [94] = true },
+				limits = limits, stats = { [90] = true, [180] = true },
 				targets = { { dist = 100, dy = -10, cos = 1, h = 80 } } })
 			motion = entry.name
 			check.eq(motion, ({ "A300", "A302", "A304" })[i])
@@ -982,4 +982,22 @@ check.run("Guard Break uses the first forward Friends finisher only", function()
 	check.eq(pick("roxas","A314",3,59,0).name, "A304")
 	check.eq(pick("roxas","A314",3,60,0), nil)
 	check.eq(pick("xion","A314",3,48,0), nil)
+end)
+
+check.run("Explosion competes with Guard Break only on the first Friends finisher", function()
+	local C = require("kh2sora.core.character")
+	local both = BS{guardbreak=1, explosion=1}
+	local function pick(key, motion, count, frame, angle)
+		return Combo.press({d74=count, d75=1}, ctx{motion=motion, gfr=frame, connected=true,
+			limits=C.limits(key, {}), stats=both, targets={GT(100,angle)}})
+	end
+	check.eq(pick("roxas","A300",1,23,0).name, "A302")
+	check.eq(pick("kairi","A300",1,23,60).name, "A315")
+	check.eq(pick("axel","A302",2,44,0).name, "A314")
+	check.eq(pick("xion","A302",2,44,60).name, "A315")
+	check.eq(pick("roxas","A315",3,59,0), nil)
+	check.eq(pick("roxas","A315",3,60,0).name, "A304")
+	check.eq(pick("roxas","A315",3,71,60).name, "A303")
+	check.eq(pick("roxas","A315",3,72,0), nil)
+	check.eq(pick("xion","A315",3,60,0), nil)
 end)

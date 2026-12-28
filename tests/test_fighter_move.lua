@@ -403,27 +403,32 @@ check.run("Magnet Burst buffers a single Roxas encore on both realms", function(
 	end
 end)
 
-check.run("A buffered Guard Break leads to one Roxas encore on both realms", function()
+check.run("Guard Break and Explosion each lead to one Roxas encore on both realms", function()
+	local function route(server, rate, blast)
+		local r = realm("roxas", server, rate)
+		local p, k = r.ply, r.env.KH2Sora
+		r.cv.kh2sora_feature_abilities_a = 1
+		k.AbilBOn = function() return blast end
+		k.AbilSet = function() return {guardbreak=blast and 0 or 1, explosion=1} end
+		local starts, tapped, frames = {}, {}, {17,38,blast and 54 or 42}
+		for i = 1, rate * 3 do
+			local swing, frame = p:GetKS_swing(), p:GetModeGFR()
+			local tap = i == 6
+			if frames[swing] and frame >= frames[swing] and not tapped[swing] then
+				p:SetKS_connected(true)
+				if swing == 3 then check.eq(k.LinkCue(p), "Buffer") end
+				tap, tapped[swing] = true, true
+			end
+			for _, s in ipairs(r:cmd({keys=tap and H.IN.ATTACK or 0})) do
+				if s.ev.swing_start then starts[#starts+1] = s.atk end
+			end
+		end
+		return table.concat(starts," ")
+	end
 	for _, server in ipairs({true, false}) do
 		for _, rate in ipairs({33,66,100}) do
-			local r = realm("roxas", server, rate)
-			local p, k = r.ply, r.env.KH2Sora
-			r.cv.kh2sora_feature_abilities_a = 1
-			k.AbilSet = function() return {guardbreak=1} end
-			local starts, tapped, frames = {}, {}, {17,38,42}
-			for i = 1, rate * 3 do
-				local swing, frame = p:GetKS_swing(), p:GetModeGFR()
-				local tap = i == 6
-				if frames[swing] and frame >= frames[swing] and not tapped[swing] then
-					p:SetKS_connected(true)
-					if swing == 3 then check.eq(k.LinkCue(p), "Buffer") end
-					tap, tapped[swing] = true, true
-				end
-				for _, s in ipairs(r:cmd({keys=tap and H.IN.ATTACK or 0})) do
-					if s.ev.swing_start then starts[#starts+1] = s.atk end
-				end
-			end
-			check.eq(table.concat(starts," "), "a300 a302 a314 a304", tostring(server) .. " " .. rate)
+			check.eq(route(server, rate, false), "a300 a302 a314 a304")
+			check.eq(route(server, rate, true), "a300 a302 a315 a304")
 		end
 	end
 end)

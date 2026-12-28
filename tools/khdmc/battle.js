@@ -19,6 +19,7 @@ function validate(project) {
   for (const key of fighters) {
     const p = project.profiles?.[key], text = project.scripts?.[key];
     if (!p || typeof p.jump !== "boolean" || (p.guard !== undefined && typeof p.guard !== "boolean") || !Object.entries(bounds).every(([k,r]) => integer(p[k],...r)) ||
+        (p.explosionPower !== undefined && !integer(p.explosionPower,1,400)) ||
         (p.breakPower !== undefined && !integer(p.breakPower,1,400)) ||
         (p.magnetPower !== undefined && !integer(p.magnetPower,1,400)) ||
         (p.leapPower !== undefined && !integer(p.leapPower,1,400)) ||
@@ -39,6 +40,7 @@ function exportLua(project) {
   const lines = fighters.map(key => {
     const p = project.profiles[key];
     const moves = p.moves.map(m => "{ " + m.join(", ") + " }").join(", ");
+    const blast = p.explosionPower ? `explosionPower = ${p.explosionPower}, ` : "";
     const breaker = p.breakPower ? `breakPower = ${p.breakPower}, ` : "";
     const magnet = p.magnetPower ? `magnetPower = ${p.magnetPower}, ` : "";
     const leap = p.leapPower ? `leapPower = ${p.leapPower}, ` : "";
@@ -46,7 +48,7 @@ function exportLua(project) {
     const reach = p.finisherReach ? `finisherReach = ${p.finisherReach}, ` : "";
     const length = p.airLength ? `airLength = ${p.airLength}, ` : "";
     const power = p.airPower && p.airPower !== 100 ? `airPower = ${p.airPower}, ` : "";
-    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, guard = ${p.guard === true}, ${counter}${leap}${magnet}${breaker}moves = { ${moves} } },`;
+    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, guard = ${p.guard === true}, ${counter}${leap}${magnet}${breaker}${blast}moves = { ${moves} } },`;
   });
   return "return {\n" + lines.join("\n") + "\n}\n";
 }
@@ -55,7 +57,8 @@ function exportLua(project) {
 const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]]};
 
 const reflectWindow = [40,69], counterWindow = [34,55];
-const leapWindow = [64,64], magnetWindow = [70,85], breakWindow = [48,59];
+const leapWindow = [64,64], magnetWindow = [70,85], breakWindow = [48,59], explosionWindow = [60,71];
+const finisherWindows = {magnet:magnetWindow,guardbreak:breakWindow,explosion:explosionWindow};
 const jumpOpen = 16, airOpen = 24, airLast = 29;
 // A tap before frame 36 takes the spin link even with a long buffer.
 const slashWindows = { spin: [22,35], slam: [44,71,36] };
@@ -94,6 +97,16 @@ const drills = {
 
 function example(p, kind) {
   if (Object.hasOwn(drills,kind)) return drills[kind];
+  if (["explosion","blastGroup","lateEntry","bossBlast"].includes(kind)) {
+    const lines = example(p,"ground").split("\n");
+    lines.splice(-p.finishers);
+    if (kind === "blastGroup") lines.unshift("spawn 40 0 100","spawn 40 0 101");
+    const frame = firstTap(timing.ground[p.length - 2],p.buffer);
+    const contact = kind === "blastGroup" ? "sweep" : kind === "bossBlast" ? "hit npc" : "hit";
+    lines.push("explosion " + frame + " " + contact + " enter " + (kind === "lateEntry" ? 49 : 32));
+    if (p.finishers === 2) lines.push("attack " + firstTap(explosionWindow,p.buffer) + " hit");
+    return lines.join("\n");
+  }
   if (["guardbreak","deflect","strikeEarly","strikeLate"].includes(kind)) {
     const lines = example(p,"ground").split("\n");
     lines.splice(-p.finishers);
@@ -343,7 +356,8 @@ function simulate(p, script, distance) {
     }
     const rebound = /^rebound (\d{1,3}) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text);
     const start = /^(ground|air) (hit|first|miss|sweep)$/.exec(text);
-    const next = /^(guardbreak) (\d{1,3}) (hit|miss)(?: vs (\d{1,2}) (\d{1,3}))?$/.exec(text)
+    const next = /^(explosion) (\d{1,3}) (hit|miss|sweep)( npc)?(?: enter (\d{1,2}))?$/.exec(text)
+      || /^(guardbreak) (\d{1,3}) (hit|miss)(?: vs (\d{1,2}) (\d{1,3}))?$/.exec(text)
       || /^(leap|magnet) (\d{1,3}) (hit|miss|sweep)$/.exec(text)
       || /^(attack|upper|horizontal) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text)
       || /^(jump|launch) (\d{1,3})$/.exec(text)
@@ -380,8 +394,9 @@ function simulate(p, script, distance) {
       const cancel = ["guard","jump","launch"].includes(next[1]), frame = Number(next[2]);
       if (!connected) return "No contact on the previous swing.";
       const guard = next[1] === "guard";
-      if (breaker && (mode !== "ground" || slots[index+1] !== 2))
-        return "Guard Break needs the first ground finisher.";
+      const blast = next[1] === "explosion";
+      if ((breaker || blast) && (mode !== "ground" || slots[index+1] !== 2))
+        return (blast ? "Explosion" : "Guard Break") + " needs the first ground finisher.";
       if (magnet && (mode !== "air" || slots[index+1] !== 2))
         return "Magnet Burst needs the first air finisher.";
       if (leap && (mode !== "ground" || !(slots[index+1] >= 2)))
@@ -392,7 +407,7 @@ function simulate(p, script, distance) {
         return (guard ? "Guard" : "Jump") + " needs an enabled basic ground link.";
       if (index + 1 === slots.length) return "Final swing already reached.";
       const slot = slots[index];
-      const window = mode === "leap" ? leapWindow : slot === "magnet" ? magnetWindow : slot === "guardbreak" ? breakWindow :
+      const window = mode === "leap" ? leapWindow : finisherWindows[slot] ||
         specials[slot]?.window || slashWindows[slot] || (slot === 4 ? counterWindow : timing[mode][slot]);
       const [open,last] = window;
       const earliest = cancel || special || leap ? open : firstTap(window,p.buffer);
@@ -434,6 +449,24 @@ function simulate(p, script, distance) {
       outcome = next[3];
       if (mode === "leap") mode = "air";
       else index++;
+      if (blast) {
+        const entry = Number(next[5] || 32);
+        if (entry < 32 || entry > 57) return "Enter Explosion on frames 32–57.";
+        slots[index] = "explosion";
+        const targets = outcome === "sweep" ? living() : [locked()];
+        lastTargets = outcome === "miss" ? [] : targets.filter(f => f.distance <= 100);
+        connected = lastTargets.length > 0;
+        if (!connected) return record("Explosion",outcome === "miss" ? "Miss" : "Out of range");
+        function pulse(name,frame,power) {
+          const alive = lastTargets.filter(f => f.hp);
+          if (alive.length) record(name,"F" + frame,[power],20,alive);
+        }
+        for (let f=entry; f<57; f+=8) pulse("Pulse",f,25);
+        pulse("Explosion",57,p.explosionPower || 150);
+        if (next[4]) pulse("Second blast",58,p.explosionPower || 150);
+        if (next[5]) result.events.at(-1).entry = entry;
+        return;
+      }
       if (breaker) {
         slots[index] = "guardbreak";
         const impact = Number(next[4]), damage = Number(next[5]);
