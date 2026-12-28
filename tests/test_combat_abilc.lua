@@ -233,3 +233,17 @@ check.run("abilc_off", function()
 	play("a300", 48)
 	check.eq(hits(), "7", "on: a normal swing is the same")
 end)
+
+check.run("Counter power applies to one body hit and leaves the shared window alone", function()
+	local function damage(key)
+		KH2Sora.Fighter = function() return key end
+		near = { npc(50) }
+		play("a320", 56)
+		check.eq(hits(), "1581@20")
+		return near[1].dmg[1]
+	end
+	local base = damage("sora")
+	check.eq(damage("roxas") > base, true)
+	check.eq(damage("sora"), base)
+	KH2Sora.Fighter = nil
+end)

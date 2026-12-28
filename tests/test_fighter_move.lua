@@ -166,3 +166,45 @@ check.run("Neutral Guard can replace a confirmed ground follow-up on either real
 		end
 	end
 end)
+
+check.run("Counterguard cues and buffered attacks require the equipped ability after a block", function()
+	for _, server in ipairs({ true, false }) do
+		for _, rate in ipairs({ 33, 66, 100 }) do
+			local r = realm("roxas", server, rate)
+			local p, k = r.ply, r.env.KH2Sora
+			k.AbilCOn = function() return true end
+			local Pack = require("kh2sora.core.loco_pack")
+			local blocked, pressed, queued, swings = false, false, false, 0
+			for i = 1, rate * 2 do
+				local mode, frame = Pack.mode_name(p:GetMode()), p:GetModeGFR()
+				local keys = i == 6 and H.IN.SPEED or 0
+				if mode == "guard" and frame >= 8 and not blocked then
+					p:SetBlockDir(r.env.Vector(1, 0, 0))
+					p:SetBlockSeq(1)
+					blocked = true
+				elseif mode == "reflect" and frame >= 34 and not pressed then
+					check.eq(k.LinkCue(p), nil)
+					k.AbilSet = function() return { counterguard = 1 } end
+					check.eq(k.LinkCue(p), "Buffer")
+					p:SetModeGFR(40)
+					check.eq(k.LinkCue(p), "Counter")
+					p:SetModeGFR(frame)
+					keys, pressed = H.IN.ATTACK, true
+				end
+				for _, step in ipairs(r:cmd({ keys = keys })) do
+					if step.ev.swing_start then
+						check.eq(step.atk, "a320")
+						swings = swings + 1
+					end
+				end
+				if p:GetKS_link_queued() then
+					check.eq(k.LinkCue(p), "Queued")
+					queued = true
+				end
+			end
+			check.eq(pressed, true)
+			check.eq(queued, true)
+			check.eq(swings, 1)
+		end
+	end
+end)

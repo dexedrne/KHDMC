@@ -940,7 +940,13 @@ hook.Add("FinishMove", "kh2sora_combat", function(ply)
 			local body = {}
 			local fd = Forms.DEFS[a.form or 0]
 			if cs or ab and (a.form or 0) == 0 and not Abil.C_MOTIONS[name] then
-				for i, s in ipairs(BodyVol.step(name, f0, f1, kp, a.yaw)) do body[i] = bodyToGmod(s) end
+				local profile = not wsw.melee and name == "a320" and Character.profiles[book.fighter]
+				for i, s in ipairs(BodyVol.step(name, f0, f1, kp, a.yaw)) do
+					body[i] = bodyToGmod(s)
+					if profile and profile.counterPower and s.win.atkp == 1581 then
+						body[i].win = setmetatable({ fighterPower = profile.counterPower }, { __index = s.win })
+					end
+				end
 			elseif fd and fd.bodyHits then -- anti task 6
 				for i, s in ipairs(BodyVol.step(name, f0, f1, kp, a.yaw, fd.key)) do body[i] = bodyToGmod(s) end
 			end

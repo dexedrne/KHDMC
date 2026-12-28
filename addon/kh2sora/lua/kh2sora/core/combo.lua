@@ -420,10 +420,16 @@ function Combo.retaliate(cs, ctx)
 	return make_entry(idx, e), "blow"
 end
 
-function Combo.link_frame(name, finishers, limits)
+function Combo.link_frame(name, finishers, limits, counter)
 	local row = Combo.motion_row(name)
 	if not row then return nil end
-	if name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" then
+	if name == "reflect" and counter then
+		local c = pick_ctx({ d74 = 1, d75 = 1 }, { limits = limits, stats = limits.stats }, {})
+		if by_id(set_of(), ID_COUNTERGUARD, c) and row.free_from then
+			return math.max(row.free_from, P("reflectFreeFrom"))
+		end
+	end
+	if name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" or name == "a320" then
 		return row.combo_from
 	end
 	if (name == "a303" or name == "a304" or name == "a332" or name == "a333") and finishers < limits.finisherCount then
@@ -443,8 +449,12 @@ function Combo.press(cs, ctx)
 		if idx then return make_entry(idx, e), "reflect" end
 	end
 	-- Keep automatic ability substitutions from replacing the Friends string.
-	if ctx.limits and ctx.limits.friends then c.stats = nil end
 	local cur = motion_id(ctx.motion)
+	if ctx.limits and ctx.limits.friends then
+		c.stats = nil
+		-- Counterguard replaces the opener. Use its usual follow-up, including the two-contact link.
+		if cur == motion_id("a320") then cur = motion_id("a300") end
+	end
 	local marks = {}
 	for _, t in ipairs(ctx.targets or {}) do
 		mark_target(S, marks, t, 2, c)

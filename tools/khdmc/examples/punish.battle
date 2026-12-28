@@ -1,0 +1,6 @@
+ground hit
+guard 24 30 20
+counter 34 hit
+attack 28 hit
+expect reflects 1
+expect hp 60

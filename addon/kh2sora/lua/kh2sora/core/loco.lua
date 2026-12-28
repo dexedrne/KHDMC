@@ -997,6 +997,7 @@ local function apply_block(s, b, abil_a)
 		s.held, s.released, s.takeoff, s.no_steer, s.land_age = false, false, 0, 0, -1
 		s.roll_air, s.ceiling_hit = false, false
 	end
+	s.link_queued = false
 	s.mode, s.gfr, s.anim = "reflect", -P("physStep"), nil
 	s.mseq = Loco.next_seq(s) -- the Reflect cut in: a new motion instance (sound)
 	s.yaw = atan2(-dx, -dz)
@@ -1433,8 +1434,9 @@ local function pre(s, input, fresh, floor)
 		local pending = s.link_queued
 		s.link_queued = false
 		local limits = PRE.limits_of(input)
-		if limits and limits.friends and input.combo_ctx and (s.mode == "attack" or s.mode == "airattack") then
-			local opens = Combo.link_frame(s.atk, s.d75, limits)
+		local counter = PRE.reflect_c(s)
+		if limits and limits.friends and input.combo_ctx and (counter or s.mode == "attack" or s.mode == "airattack") then
+			local opens = Combo.link_frame(counter and "reflect" or s.atk, s.d75, limits, counter)
 			local at = s.kq and input.attack_sub == 1 and g_mid or s.gfr
 			if opens and (pending or at >= opens - limits.buffer and at < opens) then
 				s.link_queued = s.gfr < opens

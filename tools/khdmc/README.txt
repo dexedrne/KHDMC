@@ -1,11 +1,26 @@
-KHDMC Tools 1.4
+KHDMC Tools 1.5
 ===============
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.3.
-Older projects leave Guard cancel off. Enable it separately for each
+Open project reads projects saved by Tools 1.0 through 1.4.
+Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Counter after a block
+---------------------
+
+1. Pick Counter string. It uses the selected fighter's input buffer and
+   combo length. Try Kairi for a direct finisher, or Roxas for two.
+2. Quick punish uses fixed taps on frames 34 and 28. Set the buffer to
+   five frames to see the first tap fail. Choose Counter string to adjust
+   both taps. Late counter waits until each window's last frame.
+3. Surrounded counters against a group. Tools models the counter at
+   100% distance, independent of blade reach. The addon uses actual
+   contact with the counter's hitbox.
+4. Counterguard power is 180 on new builds. Clear it for the base value
+   (100 in Tools). A project saved before 1.5 keeps the base value until
+   you edit it. The plain counter command still uses 180 power.
 
 Turn a hit into a guard
 -----------------------
@@ -117,6 +132,13 @@ The first rejected action or failed check stops the replay.
   strike 120 12 take   Skip the input. No recovery cost.
   expect ready 104     Check the next frame a defense can start. You can
                        also check frame, parries, blocks and dodges.
+  counter 34 hit       After Reflect, press Attack at frame 34 to queue
+                       Counterguard. It opens at frame 40 and ends at 69.
+                       Use miss or sweep instead of hit to change contact.
+                       After a hit, link with attack on frames 34 to 55
+                       of Counterguard. Both taps use the input buffer.
+                       A counter replaces the opener. Only basic ground
+                       hits can cancel into Guard or Jump.
   counter              Strike after a parry or reflect for 180 power.
                        A successful counter builds 20 focus.
   burst                Spend 60 focus on hits of 150, 150 and 200 power.
@@ -153,6 +175,7 @@ needed. A rejected command or failed check gives a nonzero exit status.
     node run.js ../examples/guard.battle ../examples/comeback.battle
     node run.js axel ../examples/spacing.battle
     node run.js ../examples/juggle.battle
+    node run.js all ../examples/punish.battle ../examples/surround.battle
     node run.js all ../examples/reflect.battle ../examples/riposte.battle
     node run.js all ../examples/crossfire.battle
     node run.js ../examples/timed.battle ../examples/pressure.battle
@@ -187,8 +210,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.5.0 includes the bridge. For 0.3.0 or 0.4.0, extract
-KHDMC-Tools-1.4.0-GMod.zip
+KHDMC 0.6.0 includes the bridge. For versions 0.3.0 through 0.5.0,
+extract KHDMC-Tools-1.5.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
@@ -199,11 +222,15 @@ changes. Equip the Keyblade with air combos on. Sora and Drive Forms keep
 their own rules. Restore the backup to remove the bridge.
 
 The bridge reads combo lengths, air power, finishers, contact power, basic
-and finisher reach, input buffers, jump and guard cancels. Air power scales each
+and finisher reach, Counterguard power, input buffers, jump and guard
+cancels. Air power scales each
 aerial contact before damage rounding. Buffer means Attack can queue early.
 With Guard enabled, land a basic ground hit, release movement and press
 Shift or Square when the Attack row changes to Link or Finish.
-Older profiles use their basic reach for all swings. A finisher still needs
+Equip Counterguard with stage C abilities enabled. After a block, tap
+Attack on Counter or use Buffer to queue it early. Land the counter
+and tap Attack again on Link or Finish to continue the string.
+Profiles without finisher reach use basic reach for all swings. A finisher still needs
 a real blade collision in Garry's Mod.
 
 Waves, target commands, scripted sweeps, defense drills, armor, focus,

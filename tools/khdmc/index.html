@@ -145,6 +145,7 @@ tr td.blocked{color:var(--warn)}
 <hr>
 <h2>Contact power</h2>
 <div id="powers"></div>
+<label>Counterguard power<input type="number" id="counterPower" min="1" max="400" placeholder="Base power (100)"></label>
 <p class="muted">Set hit 2 to zero for a single strike. Each hit needs its own collision.</p>
 <hr>
 <h2>Link windows</h2>
@@ -189,9 +190,15 @@ tr td.blocked{color:var(--warn)}
 <button data-kind="parry">Parry</button><button data-kind="launch">Launcher</button><button data-kind="boss">Boss drill</button><button data-kind="rescue">Recovery</button>
 <button data-kind="crowd">Sweep</button><button data-kind="lock">Retarget</button><button data-kind="armor">Break armor</button><button data-kind="waves">Waves</button>
 <button data-kind="timed">Timing</button><button data-kind="flurry">Flurry</button><button data-kind="heavy">Heavy</button><button data-kind="pressure">Pressure</button>
-<button data-kind="reflect">Guard cancel</button><button data-kind="startup">Startup</button><button data-kind="late">Expired</button><button data-kind="riposte">Riposte</button></div>
+<button data-kind="reflect">Guard cancel</button><button data-kind="startup">Startup</button><button data-kind="late">Expired</button><button data-kind="riposte">Riposte</button>
+<button data-kind="reversal">Counter string</button><button data-kind="punish">Quick punish</button><button data-kind="surround">Surrounded</button><button data-kind="delayed">Late counter</button></div>
 <textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
 <div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Counterguard</summary>
+<p>Choose Counter string to start a ground combo after a reflect. The preset adapts to your input buffer and combo length. Try Quick punish to compare all fighters with fixed timing.</p>
+<p><code>counter 34 hit</code> queues Attack on Reflect frame 34 with the default six-frame buffer. Counterguard starts on frame 40. Press by frame 69. After a hit, link on Counterguard frames 34–55, or queue early. Jump and Guard cancels need a basic swing.</p>
+<p>Use <code>counter 40 sweep</code> to strike all enemies within 100% distance. Use <code>miss</code> for a whiff. The plain <code>counter</code> command still gives one 180-power strike after a parry or reflect.</p>
+</details>
 <details><summary>Guard cancels</summary>
 <p>Choose the Guard cancel preset to try <code>guard 24 30 20</code>. You press Guard on swing frame 24 and face a 20 damage hit on frame 30. Both frames count from the start of your swing.</p>
 <p>Guard reflects a frontal melee hit 6–36 frames after your press. Try Startup and Expired to see misses at 5 and 37. A reflect gives 30 focus and opens <code>counter</code>. Check <code>expect reflects 1</code>.</p>
@@ -220,7 +227,7 @@ tr td.blocked{color:var(--warn)}
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.4 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.5 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>

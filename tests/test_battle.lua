@@ -94,3 +94,36 @@ check.run("Guard cancel respects the link, profile and normal Guard window", fun
 	check.eq(Guard.window("guard", 36), "window")
 	check.eq(Guard.window("guard", 37), nil)
 end)
+
+check.run("Reflect buffers only an equipped Counterguard, then links from its contact", function()
+	local Abil = require("kh2sora.core.abil")
+	local function step(s, tap, equipped, enabled, contact)
+		Loco.step(s, { aircombo = true, attack_pressed = tap, abil_c = enabled, guard_on = true,
+			limits = C.limits("roxas", Abil.limits({ counterguard = equipped and 1 or 0 })),
+			connected = contact, combo_ctx = { targets = {} } }, { on_ground = true, got_dz = 0, req_dz = 0 })
+		return s
+	end
+	local function attempt(frame, equipped, enabled)
+		local s = Loco.new(0)
+		s.mode, s.gfr = "reflect", frame - 2
+		return step(s, true, equipped, enabled)
+	end
+	check.eq(attempt(32, true, true).link_queued, false)
+	check.eq(attempt(34, false, true).link_queued, false)
+	check.eq(attempt(34, true, false).link_queued, false)
+	local lost = attempt(34, true, true)
+	step(lost, false, false, true)
+	check.eq(lost.link_queued, false)
+	local s = attempt(34, true, true)
+	check.eq(s.link_queued, true)
+	for _ = 1, 3 do step(s, false, true, true) end
+	check.eq(s.atk, "a320")
+	check.eq(s.link_queued, false)
+	check.eq(s.d74, 1)
+	s.gfr = 26
+	step(s, true, true, true, true)
+	check.eq(s.link_queued, true)
+	for _ = 1, 3 do step(s, false, true, true) end
+	check.eq(s.d74, 2)
+	check.eq(s.atk, "a302")
+end)

@@ -146,6 +146,9 @@ function render(step) {
     };
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${labels[slot]}</span><span>${pair("ground")}</span><span>${pair("air")}</span></div>`);
   }
+  for (const [name,[open]] of [["Reflect",reflectWindow],["Counterguard",counterWindow]]) {
+    el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
+  }
   trace = simulate(p, project.scripts[project.fighter], project.distance);
   compareBuilds();
   el("step").max = Math.max(1,trace.events.length);
@@ -167,6 +170,7 @@ function populate() {
   el("airLength").value = p.airLength || "";
   el("finisherReach").value = p.finisherReach || "";
   el("airPower").value = p.airPower || 100;
+  el("counterPower").value = p.counterPower || "";
   el("jump").checked = p.jump;
   el("guard").checked = p.guard === true;
   el("distance").value = project.distance;
@@ -208,7 +212,7 @@ for (const key of [...Object.keys(bounds),"distance","airPower"]) {
     render();
   };
 }
-for (const key of ["airLength","finisherReach"]) {
+for (const key of ["airLength","finisherReach","counterPower"]) {
   el(key).oninput = () => {
     if (!el(key).validity.valid) return;
     if (el(key).value) current()[key] = Number(el(key).value);

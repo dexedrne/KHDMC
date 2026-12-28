@@ -1,0 +1,7 @@
+spawn 30 0 80
+spawn 30 0 120
+ground hit
+guard 24 30 20
+counter 40 sweep
+expect 3 hp 30
+expect reflects 1

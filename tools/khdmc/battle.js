@@ -3,10 +3,10 @@
 const fighters = ["roxas", "xion", "axel", "kairi"];
 const labels = ["Opener", "Link", "Finisher", "Encore"];
 const defaults = {
-  roxas: { length: 3, finishers: 2, reach: 100, buffer: 6, jump: true, guard: true, moves: [[100], [80], [200], [200]] },
-  xion:  { length: 3, finishers: 1, reach: 100, buffer: 6, jump: true, guard: true, moves: [[100], [65,33], [250], [200]] },
-  axel:  { length: 3, finishers: 1, reach: 118, buffer: 6, jump: true, guard: true, moves: [[75,75], [110], [175], [200]] },
-  kairi: { length: 2, finishers: 1, reach: 100, buffer: 6, jump: true, guard: true, moves: [[110], [110], [115,145], [200]] }
+  roxas: { length: 3, finishers: 2, reach: 100, buffer: 6, jump: true, guard: true, counterPower: 180, moves: [[100], [80], [200], [200]] },
+  xion:  { length: 3, finishers: 1, reach: 100, buffer: 6, jump: true, guard: true, counterPower: 180, moves: [[100], [65,33], [250], [200]] },
+  axel:  { length: 3, finishers: 1, reach: 118, buffer: 6, jump: true, guard: true, counterPower: 180, moves: [[75,75], [110], [175], [200]] },
+  kairi: { length: 2, finishers: 1, reach: 100, buffer: 6, jump: true, guard: true, counterPower: 180, moves: [[110], [110], [115,145], [200]] }
 };
 const bounds = {length:[2,3], finishers:[1,2], reach:[50,150], buffer:[0,12]};
 const sequence = (p, air = false) => [0, ...((air && p.airLength || p.length) === 3 ? [1] : []), 2, ...(p.finishers === 2 ? [3] : [])];
@@ -19,6 +19,7 @@ function validate(project) {
   for (const key of fighters) {
     const p = project.profiles?.[key], text = project.scripts?.[key];
     if (!p || typeof p.jump !== "boolean" || (p.guard !== undefined && typeof p.guard !== "boolean") || !Object.entries(bounds).every(([k,r]) => integer(p[k],...r)) ||
+        (p.counterPower !== undefined && !integer(p.counterPower,1,400)) ||
         (p.finisherReach !== undefined && !integer(p.finisherReach,50,150)) ||
         (p.airLength !== undefined && !integer(p.airLength,2,3)) ||
         (p.airPower !== undefined && !integer(p.airPower,50,150)) ||
@@ -35,10 +36,11 @@ function exportLua(project) {
   const lines = fighters.map(key => {
     const p = project.profiles[key];
     const moves = p.moves.map(m => "{ " + m.join(", ") + " }").join(", ");
+    const counter = p.counterPower ? `counterPower = ${p.counterPower}, ` : "";
     const reach = p.finisherReach ? `finisherReach = ${p.finisherReach}, ` : "";
     const length = p.airLength ? `airLength = ${p.airLength}, ` : "";
     const power = p.airPower && p.airPower !== 100 ? `airPower = ${p.airPower}, ` : "";
-    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, guard = ${p.guard === true}, moves = { ${moves} } },`;
+    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, guard = ${p.guard === true}, ${counter}moves = { ${moves} } },`;
   });
   return "return {\n" + lines.join("\n") + "\n}\n";
 }
@@ -46,7 +48,11 @@ function exportLua(project) {
 // Each row gives the first link frame and last accepted frame for the standard route.
 const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]]};
 
+const reflectWindow = [40,69], counterWindow = [34,55];
 const drills = {
+  punish: "ground hit\nguard 24 30 20\ncounter 34 hit\nattack 28 hit\nexpect reflects 1\nexpect hp 60",
+  surround: "spawn 30 0 80\nspawn 30 0 120\nground hit\nguard 24 30 20\ncounter 40 sweep\nexpect 3 hp 30\nexpect reflects 1",
+  delayed: "ground hit\nguard 24 60 20\ncounter 69 hit\nattack 55 hit\nexpect hp 60",
   reflect: "ground hit\nguard 24 30 20\ncounter\nexpect reflects 1\nexpect hp 60",
   startup: "ground hit\nguard 24 29 20\nexpect hp 40\nexpect reflects 0",
   late: "ground hit\nguard 24 61 20\nexpect hp 40\nexpect reflects 0",
@@ -68,9 +74,11 @@ function example(p, kind) {
   if (Object.hasOwn(drills,kind)) return drills[kind];
   const mode = ["air","jump","launch"].includes(kind) ? "air" : "ground";
   const lines = ["jump","launch"].includes(kind) ? ["ground hit",kind + " 24"] : [];
-  lines.push(mode + (kind === "miss" ? " miss" : " hit"));
+  if (kind === "reversal") lines.push("ground hit","guard 24 30 20","counter " + (reflectWindow[0] - p.buffer) + " hit");
+  else lines.push(mode + (kind === "miss" ? " miss" : " hit"));
   for (const slot of sequence(p,mode === "air").slice(0,-1)) {
-    lines.push("attack " + (timing[mode][slot][0] - p.buffer) + " hit");
+    const [open] = kind === "reversal" && slot === 0 ? counterWindow : timing[mode][slot];
+    lines.push("attack " + (open - p.buffer) + " hit");
     if (kind === "miss") break;
   }
   return lines.join("\n");
@@ -213,6 +221,22 @@ function simulate(p, script, distance) {
       if (attack) result.events.at(-1).attack = attack;
       return;
     }
+    if ((match = /^counter (\d{1,3}) (hit|miss|sweep)$/.exec(text))) {
+      if (result.events.at(-1)?.name !== "Reflect") return "Use a timed counter immediately after Reflect.";
+      const frame = Number(match[1]), [open,last] = reflectWindow;
+      if (frame < open - p.buffer) return "Too early. Try frame " + (open - p.buffer) + " or later.";
+      if (frame > last) return "Too late. Last Reflect frame is " + last + ".";
+      mode = "ground";
+      slots = sequence(p);
+      index = 0;
+      slots[0] = 4; // Counterguard replaces the opener and has its own link window.
+      const targets = match[2] === "sweep" ? living() : [locked()];
+      lastTargets = match[2] === "miss" ? [] : targets.filter(f => f.distance <= 100);
+      connected = lastTargets.length > 0;
+      const note = frame < open ? "Queued F" + frame + " → F" + open : "Reflect F" + frame;
+      return record("Counterguard",connected ? note : match[2] === "miss" ? "Miss" : "Out of range",
+        connected ? [p.counterPower || 100] : [],connected ? 20 : 0,lastTargets);
+    }
     if (text === "counter" || text === "burst") {
       const counter = text === "counter";
       if (counter && !parried) return "Counter immediately after a parry or reflect.";
@@ -245,7 +269,7 @@ function simulate(p, script, distance) {
       if (cancel && (!(guard ? p.guard : p.jump) || mode !== "ground" || slots[index] >= 2))
         return (guard ? "Guard" : "Jump") + " needs an enabled basic ground link.";
       if (index + 1 === slots.length) return "Final swing already reached.";
-      const [open,last] = timing[mode][slots[index]];
+      const [open,last] = slots[index] === 4 ? counterWindow : timing[mode][slots[index]];
       const earliest = cancel ? open : open - p.buffer;
       if (frame < earliest) return "Too early. Try frame " + earliest + " or later.";
       if (frame > last) return "Too late. Last frame is " + last + ".";
