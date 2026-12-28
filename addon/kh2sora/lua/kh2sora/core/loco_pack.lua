@@ -89,6 +89,7 @@ local function motionName(id)
 	if n == nil then n = Attack.motion_name(id) nameOf[id] = n end
 	return n
 end
+Pack.motion_name = motionName
 
 -- o (optional) = a table to fill and give back: the Move hook keeps one, a new one of this size each step costs more than all the rest here
 function Pack.pack(s, o)

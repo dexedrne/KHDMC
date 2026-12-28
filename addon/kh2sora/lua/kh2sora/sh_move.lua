@@ -577,6 +577,26 @@ local pushOn = false -- this Move call's kh2sora_feature_actorpush (hull() reads
 -- ---------------------------------------------------------------- collision (decision 0001 mode a, from the spike)
 -- an actor Sora can overlap (NPC / NextBot / another player / a boss: core/actor.lua): the separation rule below applies to these only
 local Character = include("kh2sora/core/character.lua")
+
+function KH2Sora.LinkCue(ply)
+	local mode = Pack.mode_name(ply:GetMode())
+	if mode ~= "attack" and mode ~= "airattack" then return end
+	if not KH2Sora.CombatData or not CV.Combat:GetBool() or not CV.AirCombo:GetBool()
+		or ply:GetKS_form() ~= 0 or ply:GetKS_cmd_lock() > 0 or not KH2Sora.HasKeyblade(ply) then return end
+	local key = KH2Sora.Fighter(ply)
+	if not Character.profiles[key] then return end
+	local limits = Character.limits(key, CV.abil(ply).limits)
+	local motion, frame = Pack.motion_name(ply:GetKS_atk()), ply:GetModeGFR()
+	local opens = Combo.link_frame(motion, ply:GetKS_d75(), limits)
+	if not opens then return end
+	if ply:GetKS_link_queued() then return "Queued" end
+	if frame < opens - limits.buffer or not (ply:GetKS_connected() or limits.comboMaster) then return end
+	local info = Combo.motion_info(motion, frame)
+	if info.free or frame >= opens and not (info.allow_combo or info.allow_finisher) then return end
+	local length = mode == "airattack" and limits.comboAir or limits.comboGround
+	return ply:GetKS_d74() + 1 >= length and "Finish" or "Link"
+end
+
 local Actor = include("kh2sora/core/actor.lua")
 local function isActor(ent) return IsValid(ent) and Actor.is(ent) end
 -- the overlap kind M.overlap_skips takes: actor / world / physics (a free physics prop: M.prop_kind, from the class and

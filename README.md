@@ -2,11 +2,11 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Tools 1.2](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.2.0/KHDMC-Tools-1.2.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.2.0/KHDMC-Tools-1.2.0-GMod.zip)
+**[Download KHDMC Tools 1.3](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.3.0/KHDMC-Tools-1.3.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.3.0/KHDMC-Tools-1.3.0-GMod.zip)
 
-Extract the tools ZIP and open `KHDMC Tools.html` offline. Choose **Sweep** to compare the same script across four fighters, or **Waves** to carry HP, focus and score across rounds. Replay a fight to inspect each target’s health, armor and distance.
+Extract the tools ZIP and open `KHDMC Tools.html` offline. Try **Pressure**. Select the first dodge and move it one frame earlier to escape the second hit. **Sweep** compares four fighters against the same group of enemies. **Waves** carries HP, focus and score between rounds.
 
-Tools 1.2 opens projects from 1.0 and 1.1. Tune finisher reach separately from basic reach and export Lua for the [optional KHDMC 0.3.0 bridge](tools/khdmc/README.txt). Multi-target encounters run in the standalone editor and command-line runner.
+Tools 1.3 opens projects from 1.0 through 1.2. Export Lua to use your fighter settings with KHDMC 0.4.0. The [optional bridge](tools/khdmc/README.txt) upgrades an existing 0.3.0 install. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
 
 ## Combat preview
 
@@ -17,7 +17,9 @@ Tools 1.2 opens projects from 1.0 and 1.1. Tune finisher reach separately from b
 
 Choose **Character** in GMODHearts settings or use `kh2sora_character` with `sora`, `roxas`, `xion`, `axel` or `kairi`. Highlight a fighter to see their play style and local model status. You can pick any combat profile. If you change fighters during an attack, your last choice takes effect after the string ends.
 
-**Linking attacks in 0.3.0** — Keep air combos enabled. With Roxas, Xion, Axel or Kairi, equip the Keyblade and tap Attack up to six motion frames early (about 100 ms) for a ground or air follow-up. One tap queues one swing. The usual hit check still applies, including Combo Master. With Roxas, tap again as the first finisher lands to chain the second. Sora and Drive Forms keep their usual timing.
+**Attack cues in 0.4.0** — Watch the command menu after a hit. Tap on **Link** for a follow-up or **Finish** for a finisher. **Queued** means your early tap is waiting for the link frame. A queued tap still needs contact or Combo Master.
+
+**Linking attacks** — Keep air combos enabled. With Roxas, Xion, Axel or Kairi, equip the Keyblade and tap Attack up to six motion frames early (about 100 ms) for a ground or air follow-up. One tap queues one swing. The usual hit check still applies, including Combo Master. With Roxas, tap again as the first finisher lands to chain the second. Sora and Drive Forms keep their usual timing.
 
 **Jump cancels** — Land a basic ground swing with one of those four fighters. When you could link the next attack, press Jump instead. Tap Attack after takeoff to start a fresh air combo. A miss or a finisher won’t let you jump early.
 
@@ -25,7 +27,7 @@ Basic duel contacts use Arena scoring before the server HP multiplier. A complet
 
 **Models** — Setup builds Roxas. Xion, Axel and Kairi use Sora’s model until you [import a compatible local pack](#local-model-packs). They keep the base animations, voice and weapons. Your saved costume stays available when you switch back to Sora or Roxas.
 
-[Download KHDMC 0.3.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.3.0/KHDMC-0.3.0.zip) · [Installation](#install)
+[Download KHDMC 0.4.0](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.4.0/KHDMC-0.4.0.zip) · [Installation](#install)
 
 <p align="center">
 <a href="#install">Install</a> &nbsp;·&nbsp;
@@ -210,7 +212,7 @@ pictures on this page show.
 
 <p align="center"><img src="branding/png/setup-window.jpg" alt="Setup's window while it makes the light effects, with a bar and a list of what is done" width="640"></p>
 
-4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.3.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.3.0/KHDMC-0.3.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
+4. With the game closed, back up the existing files you plan to replace. Extract [KHDMC-0.4.0.zip](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.4.0/KHDMC-0.4.0.zip) into `GarrysMod\garrysmod\addons`. Merge the `kh2sora` folder and replace the matching files. Install the same preview on the server and every client. Reapply it after rerunning Setup.
 
 Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **Become Sora**.
 
@@ -222,7 +224,7 @@ Then start Garry's Mod, hold **Q**, open **Utilities > GMODHearts** and press **
 
 Optional, on each PC that should display the models. Use only files you have permission to use. Keep the output private and out of Workshop, server downloads and shared folders.
 
-1. Finish PC Setup above and keep its `build` folder. Close Garry’s Mod and Setup. Back up `builder\gmod\costumes.py` and any existing `builder\import_fighter.py`. Extract [the importer](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.3.0/KHDMC-0.3.0-importer.zip) beside `Setup.cmd`, merging the `builder` folder.
+1. Finish PC Setup above and keep its `build` folder. Close Garry’s Mod and Setup. Back up `builder\gmod\costumes.py` and any existing `builder\import_fighter.py`. Extract [the importer](https://github.com/dexedrne/KHDMC/releases/download/khdmc-v0.4.0/KHDMC-0.4.0-importer.zip) beside `Setup.cmd`, merging the `builder` folder.
 2. Point `--looks` at a folder containing `xion\obj\P_EX100.mdlx`, `axel\obj\P_EX100.mdlx` or `kairi\obj\P_EX100.mdlx`. Point `--obj` at a flat folder with your compatible reference rig and motions (`P_EX100.mdlx`, `P_EX100.mset`, `W_EX010.mdlx`, `W_EX010.mset`). The pack must match the first 228 body bones. Only the base mesh is imported. It keeps the same appearance through all six Drive Forms.
 3. In PowerShell in the Setup folder, adjust the paths and run the following commands. For Axel or Kairi, replace both occurrences of `xion` with `axel` or `kairi`. The importer reads the source pack without changing it.
 

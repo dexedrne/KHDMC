@@ -47,7 +47,7 @@ for (const [key,value] of [["reach",151],["length",4],["buffer",-1],["finishers"
 const script = (s, p = roxas) => simulate(p,s,100);
 for (const key of fighters) {
   const p = defaults[key];
-  for (const preset of ["parry","boss","launch","rescue","waves","crowd","lock","armor"])
+  for (const preset of ["parry","boss","launch","rescue","waves","crowd","lock","armor","timed","heavy","pressure","flurry"])
     assert.equal(script(example(p,preset),p).error,undefined);
 }
 const air = {...roxas,airLength:2,airPower:75};
@@ -131,4 +131,23 @@ assert.equal(script("air hit\nattack 22 hit\nrange 125\nattack 20 hit",long).hit
 assert.match(exportLua({...project,profiles:{...defaults,roxas:long}}),/finisherReach = 130/);
 for (const finisherReach of [0,151,85.5,"125"])
   assert.throws(()=>validate({...project,profiles:{...defaults,roxas:{...roxas,finisherReach}}}));
+
+for (const name of ["timed","pressure"]) {
+  const file = fs.readFileSync(__dirname + "/../tools/khdmc/examples/" + name + ".battle","utf8");
+  assert.equal(file.trim(),example(roxas,name));
+}
+assert.equal(script("strike 3 21 guard 0\nexpect parries 1\nexpect ready 12").checks,2);
+assert.equal(script("strike 20 21 guard 5\nexpect blocks 1").hp,54);
+assert.equal(script("heavy 20 21 dodge 12").hp,39);
+assert.equal(script("heavy 20 21 dodge 13").hp,60);
+assert.equal(script("strike 1 21 take").ready,0);
+assert.equal(script("heavy 20 21 guard 20\ncounter").errorLine,2);
+assert.match(script(example(roxas,"pressure")).events[1].note,/Recovering/);
+assert.equal(script("strike 60 12 dodge 57\nheavy 75 20 dodge 75").hp,60);
+assert.equal(script("strike 30 12 guard 30\nstrike 31 12 guard 31").ready,42);
+assert.equal(script("enemy 12 guard 0\nstrike 1 12 guard 0\nexpect parries 2").checks,1);
+for (const cmd of ["strike 0 12 take","heavy 10 0 take","heavy 10 12 dodge 11","strike 10 12 guard -1"])
+  assert.equal(script(cmd).errorLine,1);
+for (const cmd of ["strike 10 12 take","heavy 9 12 take","strike 20 12 guard 10"])
+  assert.equal(script("strike 10 12 take\n" + cmd).errorLine,2);
 console.log("KHDMC Tools tests passed");

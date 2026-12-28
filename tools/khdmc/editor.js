@@ -61,6 +61,17 @@ function showStep() {
   const event = trace.events[step - 1];
   const state = event ? event.state : trace;
   showTargets(state,event);
+  const attack = event?.attack;
+  el("defense").hidden = !attack;
+  if (attack) {
+    const {kind,frame,action,tap,first,ready} = attack;
+    el("impact").textContent = title(kind) + " · F" + frame;
+    el("response").value = action;
+    Object.assign(el("tap"),{min:first,max:frame,value:tap,disabled:action === "take" || first === frame});
+    el("offset").textContent = action === "take" ? "No input" : "F" + tap + " · " + (frame - tap) + " early";
+    const window = kind === "heavy" ? "Guard breaks" : "Parry 0–3 · Block 4–15";
+    el("hint").textContent = window + " · Dodge 0–7 · Ready F" + Math.max(first,ready) + " · Edits line " + event.line;
+  }
   for (const k of ["score","hits","power"]) el(k).textContent = state[k];
   el("player").textContent = title(project.fighter) + " HP";
   for (const [k,max] of Object.entries({hp:trace.maxHp,target:state.maxTarget,focus:100,armor:state.maxArmor})) {
@@ -88,6 +99,25 @@ function showStep() {
     el("events").append(card);
   });
 }
+function editDefense() {
+  const step = Number(el("step").value);
+  const lines = el("script").value.split("\n");
+  const i = trace.events[step - 1].line - 1;
+  const action = el("response").value;
+  const input = action === "take" ? action : action + " " + el("tap").value;
+  lines[i] = lines[i].replace(/(?:take|(?:guard|dodge)\s+\d+)(?=\s*(?:#|$))/i,input);
+  const text = lines.join("\n");
+  if (text.length > el("script").maxLength) {
+    showStep();
+    el("message").classList.remove("ok");
+    el("message").textContent = "Shorten the script before adding a longer input.";
+    return;
+  }
+  el("script").value = project.scripts[project.fighter] = text;
+  render(step);
+}
+el("tap").oninput = el("response").onchange = editDefense;
+
 function locate(line) {
   const box = el("script"), lines = box.value.split("\n");
   const start = lines.slice(0,line - 1).reduce((n,s) => n + s.length + 1,0);
@@ -101,7 +131,7 @@ el("forward").onclick = () => { el("step").stepUp(); showStep(); };
 el("locate").onclick = () => locate(trace.events[el("step").value - 1].line);
 el("findError").onclick = () => locate(trace.errorLine);
 
-function render() {
+function render(step) {
   const p = current();
   const slots = sequence(p), air = sequence(p,true);
   document.querySelectorAll("#powers input").forEach(input => {
@@ -119,7 +149,7 @@ function render() {
   trace = simulate(p, project.scripts[project.fighter], project.distance);
   compareBuilds();
   el("step").max = Math.max(1,trace.events.length);
-  el("step").value = el("step").max;
+  el("step").value = step || el("step").max;
   el("step").disabled = trace.events.length < 2;
   showStep();
   el("message").classList.toggle("ok",!trace.error);

@@ -786,6 +786,9 @@ local function paint()
 		return rcSlot(#rows, dt)
 	end
 	local page = m.page ~= "top" and CMenu.page_rows(m, s) or nil
+	if rows[1].id == "attack" and KH2Sora.LinkCue then
+		rows[1].label = not page and KH2Sora.LinkCue(LocalPlayer()) or nil
+	end
 	pageRows = page and #page or 0
 	topPage(P, rows, dt, pageRows)
 	if page then

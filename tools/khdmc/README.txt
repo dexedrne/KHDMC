@@ -1,9 +1,21 @@
-KHDMC Tools 1.2
+KHDMC Tools 1.3
 ===============
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 and 1.1.
+Open project reads projects saved by Tools 1.0 through 1.2.
+
+Dodge a two-hit string
+----------------------
+
+1. Choose Pressure. The first dodge starts on frame 57. You are still
+   recovering when the heavy hit lands on frame 74.
+2. Select Dodge in the replay and move the input slider one frame left.
+   Step forward. Both dodges now succeed. The script still expects 40 HP.
+3. Change the last two checks to "expect hp 60" and "expect ready 92".
+   Try Guard on the heavy attack. Even a perfect guard breaks.
+4. Try Flurry to chain parries, or Timing to mix defenses with a counter.
+   The slider and defense menu edit the selected line in your script.
 
 Try a group battle
 ------------------
@@ -78,6 +90,14 @@ The first rejected action or failed check stops the replay.
                        15, take a quarter damage rounded up. Earlier fails.
   enemy 24 dodge 7     Dodge 0 to 7 frames early for 10 focus. Earlier fails.
   enemy 24 take        Take the full hit and lose up to 20 focus.
+  strike 60 20 guard 58
+                       A 20 damage strike on frame 60. Guard on frame 58.
+                       Use the same parry and block windows as enemy.
+  heavy 90 24 dodge 86
+                       Dodge on frame 86. A heavy hit breaks any guard.
+  strike 120 12 take   Skip the input. No recovery cost.
+  expect ready 104     Check the next frame a defense can start. You can
+                       also check frame, parries, blocks and dodges.
   counter              Strike immediately after a parry for 180 power.
                        A successful counter builds 20 focus.
   burst                Spend 60 focus on hits of 150, 150 and 200 power.
@@ -87,6 +107,13 @@ The first rejected action or failed check stops the replay.
                        After player defeat only checks may follow.
   expect 2 hp 15       Check a specific target's hp, armor or distance in
                        this wave. Defeated targets stay available for checks.
+
+Only strike and heavy advance the enemy clock, at 60 frames per second.
+Impact frames increase from 1 through 999999 across waves. Input starts at
+frame 0 for the first attack, then after the last impact, up to and including
+the current impact. Guard recovers 12 frames after input and dodge takes 18.
+An input during recovery fails without extending it. Untimed enemy drills
+ignore recovery. Both kinds count toward parries, blocks and dodges.
 
 Enemy actions interrupt the current string. Regular combo contacts build
 20 focus each, capped at 100. The launcher costs focus even on a short
@@ -108,6 +135,7 @@ needed. A rejected command or failed check gives a nonzero exit status.
     node run.js axel ../examples/spacing.battle
     node run.js ../examples/juggle.battle
     node run.js all ../examples/crossfire.battle
+    node run.js ../examples/timed.battle ../examples/pressure.battle
     node run.js ../examples/retarget.battle ../examples/waves.battle
     node run.js KHDMC.json
     node run.js KHDMC.json all
@@ -138,10 +166,10 @@ when a target leaves a split opener.
 Optional Garry's Mod bridge
 ---------------------------
 
-Use KHDMC-Tools-1.2.0-GMod.zip with KHDMC 0.3.0 already installed. Close
-the game and back up kh2sora outside addons, including any custom profiles.
-Merge the bridge's kh2sora into GarrysMod/garrysmod/addons and replace the
-matching files. Put your exported profiles.lua in
+Close the game and back up kh2sora outside addons, including custom profiles.
+KHDMC 0.4.0 includes the bridge. For 0.3.0, extract KHDMC-Tools-1.3.0-GMod.zip
+and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
+Put your exported profiles.lua in
 
     GarrysMod/garrysmod/addons/kh2sora/lua/kh2sora/core/
 
@@ -151,8 +179,8 @@ their own rules. Restore the backup to remove the bridge.
 
 The bridge reads combo lengths, air power, finishers, contact power, basic
 and finisher reach, input buffers and jump cancels. Air power scales each
-aerial contact before
-damage rounding. Use the 1.2 bridge for separate finisher reach.
+aerial contact before damage rounding. Watch the Attack row for Link,
+Finish and Queued as you play.
 Older profiles use their basic reach for all swings. A finisher still needs
 a real blade collision in Garry's Mod.
 

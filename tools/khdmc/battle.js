@@ -47,6 +47,10 @@ function exportLua(project) {
 const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]]};
 
 const drills = {
+  timed: "strike 60 20 guard 58\ncounter\nheavy 96 30 dodge 90\nstrike 120 24 guard 116\nexpect hp 54\nexpect frame 120",
+  flurry: "strike 30 12 guard 28\nstrike 40 12 guard 40\nstrike 52 12 guard 52\nexpect parries 3",
+  heavy: "heavy 60 25 guard 60\nheavy 120 25 dodge 113\nexpect dodges 1\nexpect hp 35",
+  pressure: "strike 60 12 dodge 57\nheavy 74 20 dodge 74\nexpect hp 40\nexpect ready 75",
   crowd: "vitals 60 40 0\nspawn 32 5 80\nspawn 35 0 115\nground sweep\nattack 23 sweep\nexpect alive 3",
   lock: "vitals 60 30 0\nspawn 20 0 70\nground hit\nlock 2\nattack 23 hit\nexpect lock 2",
   waves: "vitals 60 6 0\nspawn 4 0 70\nground sweep\nexpect alive 0\nwave 30 0 80\nenemy 20 guard 2\ncounter\nburst\nexpect defeated 3",
@@ -77,7 +81,8 @@ function defend(damage, action, lead) {
 
 function simulate(p, script, distance) {
   const result = {events:[], maxHp:60, checks:0};
-  const state = {hp:60, focus:0, hits:0, score:0, power:0, lock:1, wave:1, defeated:0};
+  const state = {hp:60, focus:0, hits:0, score:0, power:0, lock:1, wave:1, defeated:0,
+    frame:0, ready:0, parries:0, dodges:0, blocks:0};
   const foe = (hp,armor,distance) => ({hp,armor,distance,maxHp:hp,maxArmor:armor});
   let foes = [foe(150,0,distance)];
   const locked = () => foes[state.lock - 1];
@@ -124,7 +129,7 @@ function simulate(p, script, distance) {
   }
   function run(text) {
     let match;
-    if ((match = /^expect (?:([1-4]) (hp|armor|distance)|(hp|target|armor|focus|hits|score|power|distance|alive|defeated|wave|lock)) (\d{1,7})$/.exec(text))) {
+    if ((match = /^expect (?:([1-4]) (hp|armor|distance)|(hp|target|armor|focus|hits|score|power|distance|alive|defeated|wave|lock|frame|ready|parries|dodges|blocks)) (\d{1,7})$/.exec(text))) {
       const [,id,localField,globalField,value] = match;
       const actual = id ? foes[id-1]?.[localField] : snapshot()[globalField];
       if (actual === undefined) return "No target #" + id + " in this wave.";
@@ -173,12 +178,36 @@ function simulate(p, script, distance) {
       recover();
       return record("Recover","Neutral");
     }
-    if ((match = /^enemy (\d{1,3}) (?:(guard|dodge) (\d{1,3})|take)$/.exec(text))) {
-      if (!+match[1]) return "Enemy damage must be positive.";
-      const [name,damage,gain] = defend(+match[1],match[2],+match[3]);
+    const timed = /^(strike|heavy) (\d{1,6}) (\d{1,3}) (?:(guard|dodge) (\d{1,6})|take)$/.exec(text);
+    if (timed || (match = /^enemy (\d{1,3}) (?:(guard|dodge) (\d{1,3})|take)$/.exec(text))) {
+      const [amount,action,input] = timed ? timed.slice(3) : match.slice(1);
+      let lead = +input;
+      if (!+amount) return "Enemy damage must be positive.";
+      let attack, reason = "";
+      if (timed) {
+        const kind = timed[1], frame = +timed[2], tap = action ? +input : frame;
+        const first = state.frame ? state.frame + 1 : 0;
+        if (frame <= state.frame) return "Impact frames must increase, starting at 1.";
+        if (tap < first || tap > frame) return "Choose an input frame from " + first + " to " + frame + ".";
+        lead = frame - tap;
+        attack = {kind,frame,first,tap,action:action || "take",ready:state.ready};
+        state.frame = frame;
+        if (action && tap < state.ready) reason = "Recovering";
+        else if (action) {
+          state.ready = tap + (action === "guard" ? 12 : 18);
+          if (kind === "heavy" && action === "guard") reason = "Guard broken";
+        }
+      }
+      const [name,damage,gain] = defend(+amount,reason ? null : action,lead);
+      if (name === "Parry") state.parries++;
+      if (name === "Dodge") state.dodges++;
+      if (name === "Block") state.blocks++;
       state.hp = Math.max(0,state.hp - damage);
       recover();
-      return record(name, damage ? "−" + damage + " HP" : "+" + gain + " focus",[],gain);
+      const note = damage ? "−" + damage + " HP" : "+" + gain + " focus";
+      record(name, (attack ? "F" + state.frame + " · " : "") + (reason ? reason + " · " : "") + note,[],gain);
+      if (attack) result.events.at(-1).attack = attack;
+      return;
     }
     if (text === "counter" || text === "burst") {
       const counter = text === "counter";

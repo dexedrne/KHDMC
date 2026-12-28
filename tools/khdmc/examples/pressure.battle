@@ -1,0 +1,4 @@
+strike 60 12 dodge 57
+heavy 74 20 dodge 74
+expect hp 40
+expect ready 75

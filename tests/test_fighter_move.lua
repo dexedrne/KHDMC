@@ -82,3 +82,55 @@ check.run("jump from a confirmed Friends link into a fresh air combo", function(
 		check.eq(jumpRoute("kairi", server, 66, 24, true, true), "ground")
 	end
 end)
+
+check.run("Attack cues track the fighter, contact, buffer and queued input", function()
+	for _, key in ipairs({ "roxas", "kairi", "sora" }) do
+		local r = realm(key, false, 66)
+		local p, cue = r.ply, r.env.KH2Sora.LinkCue
+		local tapped, queued, finish
+		for i = 1, 120 do
+			local g, swing = p:GetModeGFR(), p:GetKS_swing()
+			local tap = i == 6
+			if swing == 1 and g >= 17 and not tapped then
+				check.eq(cue(p), nil)
+				p:SetKS_connected(true)
+				check.eq(cue(p), ({ roxas = "Link", kairi = "Finish" })[key])
+				tap, tapped = true, true
+			elseif p:GetKS_link_queued() then
+				check.eq(cue(p), "Queued")
+				queued = true
+			elseif swing == 2 and g >= 40 and not finish then
+				p:SetKS_connected(true)
+				if key == "roxas" then check.eq(cue(p), "Finish") else check.eq(cue(p), nil) end
+				finish = true
+			end
+			r:cmd({ keys = tap and H.IN.ATTACK or 0 })
+		end
+		check.eq(tapped, true)
+		check.eq(not not queued, key ~= "sora")
+		check.eq(not not finish, key ~= "sora")
+		check.eq(cue(p), nil)
+	end
+end)
+
+check.run("Air link cues require the base Keyblade and close with the motion", function()
+	local r = realm("kairi", false, 66)
+	local p, cue = r.ply, r.env.KH2Sora.LinkCue
+	p:SetMode(require("kh2sora.core.loco_pack").mode_id("airattack"))
+	p:SetKS_atk(require("kh2sora.core.attack").motion_id("a330"))
+	p:SetKS_d74(1)
+	p:SetKS_d75(1)
+	p:SetKS_connected(true)
+	p:SetModeGFR(15)
+	check.eq(cue(p), nil)
+	p:SetModeGFR(16)
+	check.eq(cue(p), "Finish")
+	p:SetKS_form(1)
+	check.eq(cue(p), nil)
+	p:SetKS_form(0)
+	p.keyblade = false
+	check.eq(cue(p), nil)
+	p.keyblade = true
+	p:SetModeGFR(60)
+	check.eq(cue(p), nil)
+end)

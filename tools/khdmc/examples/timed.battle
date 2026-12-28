@@ -1,0 +1,6 @@
+strike 60 20 guard 58
+counter
+heavy 96 30 dodge 90
+strike 120 24 guard 116
+expect hp 54
+expect frame 120
