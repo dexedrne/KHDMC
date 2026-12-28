@@ -97,6 +97,20 @@ button:disabled{opacity:.45;cursor:default}
 #preview hr{margin:15px 0}
 #message.ok{color:var(--accent)}
 #findError{color:var(--blue);padding:0}
+#waveInfo{margin-top:15px}
+#roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(102px,1fr));gap:7px;margin-top:7px}
+.foe{padding:9px;border:1px solid var(--line);border-radius:6px;background:#11181b;font-size:12px}
+.foe strong{font-size:13px}.foe small{display:block;font-size:12px}
+.foe.locked{border-color:var(--accent);color:var(--accent)}
+.foe.out{opacity:.65}
+.foe progress{height:4px;margin:6px 0;--bar:var(--warn)}
+table{font-size:13px;border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;margin:10px 0}
+td,th{text-align:right;padding:6px 0;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--dim)}
+td:first-child,th:first-child{text-align:left}
+tr.selected{color:var(--accent)}
+tr td.blocked{color:var(--warn)}
+#presets button:nth-child(n+9){color:var(--accent)}
 @media(max-width:1050px){.event{padding:7px;font-size:13px}}
 @media(max-width:550px){#events,#presets{grid-template-columns:1fr 1fr}}
 @media(max-width:930px){.workspace{grid-template-columns:1fr}nav,main{padding-inline:16px}section{padding:18px}.actions{margin-left:0}nav{justify-content:space-between}}
@@ -117,10 +131,11 @@ button:disabled{opacity:.45;cursor:default}
 <label>Finishers<select id="finishers"><option>1</option><option>2</option></select></label>
 <label>Air finisher<select id="airLength"><option value="">Match ground</option><option value="2">Swing 2</option><option value="3">Swing 3</option></select></label>
 <label>Air power (%)<input type="number" id="airPower" min="50" max="150" required></label>
-<label>Reach (%)<input type="number" id="reach" min="50" max="150" required></label>
+<label>Basic reach (%)<input type="number" id="reach" min="50" max="150" required></label>
+<label>Finisher reach (%)<input type="number" id="finisherReach" min="50" max="150" placeholder="Match basic"></label>
 <label>Input buffer (frames)<input type="number" id="buffer" min="0" max="12" required></label>
-</div>
 <label class="toggle"><input type="checkbox" id="jump">Jump cancel on a ground hit</label>
+</div>
 <hr>
 <h2>Contact power</h2>
 <div id="powers"></div>
@@ -129,12 +144,19 @@ button:disabled{opacity:.45;cursor:default}
 <h2>Link windows</h2>
 <div id="timing"></div>
 <p class="muted">First accepted tap → link frame. Jump uses the link frame with no early buffer.</p>
+<hr>
+<h2>Compare fighters</h2>
+<p class="muted">Current script with each build at the same starting distance.</p>
+<table><thead><tr><th>Fighter</th><th>Hits</th><th>Points</th><th>KOs</th><th>Result</th></tr></thead><tbody id="compare"></tbody></table>
+<small id="compareNote"></small>
 </section>
 <section id="preview">
 <div class="row"><h2>Battle replay</h2><span id="outcome" class="live cap">Preview</span></div>
+<div class="row cap" id="waveInfo" hidden><span id="wave"></span><span id="defeated"></span></div>
+<div id="roster" hidden></div>
 <div id="meters">
 <label><span id="player">Player HP</span><b id="hpValue"></b><progress id="hp"></progress></label>
-<label>Target HP<b id="targetValue"></b><progress id="target"></progress></label>
+<label><span id="targetName">Target HP</span><b id="targetValue"></b><progress id="target"></progress></label>
 <label>Focus<b id="focusValue"></b><progress id="focus"></progress></label>
 <label>Armor<b id="armorValue"></b><progress id="armor"></progress></label></div>
 <div class="stats" aria-live="polite">
@@ -151,9 +173,15 @@ button:disabled{opacity:.45;cursor:default}
 <hr>
 <div class="row"><h2>Battle script</h2><label>Start distance<input id="distance" type="number" min="0" max="150" required>%</label></div>
 <div id="presets" aria-label="Replace script with example"><button data-kind="ground">Ground</button><button data-kind="air">Air</button><button data-kind="jump">Jump cancel</button><button data-kind="miss">Miss</button>
-<button data-kind="parry">Parry</button><button data-kind="launch">Launcher</button><button data-kind="boss">Boss drill</button><button data-kind="rescue">Recovery</button></div>
+<button data-kind="parry">Parry</button><button data-kind="launch">Launcher</button><button data-kind="boss">Boss drill</button><button data-kind="rescue">Recovery</button>
+<button data-kind="crowd">Sweep</button><button data-kind="lock">Retarget</button><button data-kind="armor">Break armor</button><button data-kind="waves">Waves</button></div>
 <textarea id="script" aria-label="Battle script" rows="7" maxlength="4096" spellcheck="false"></textarea>
 <div class="row"><small>Presets replace this script.</small><div><input hidden id="drillFile" type="file" accept=".battle,.txt"><button id="importDrill" class="link">Open script</button><button id="saveDrill" class="link">Save script ↓</button></div></div>
+<details><summary>Targets and waves</summary>
+<p>Use <code>spawn 25 5 90</code> to add a foe with 25 HP, 5 armor and 90% distance. Each wave has four slots, starting with target #1. Use <code>lock 2</code> to switch during a combo. When your target falls the nearest survivor takes its place.</p>
+<p>Use <code>ground sweep</code>, <code>air sweep</code> or <code>attack 23 sweep</code> to strike every living foe in reach. Each foe takes its own damage. Focus builds once per contact across the swing. A launcher needs a hit on the locked foe. Switching targets cancels the slam bonus.</p>
+<p>After a clear, <code>wave 30 0 80</code> starts a new wave and keeps your HP, focus and score. Check the field with <code>expect alive 2</code>, <code>expect defeated 3</code>, <code>expect lock 1</code>, <code>expect wave 2</code> or <code>expect 2 hp 15</code>.</p>
+</details>
 <details><summary>Script commands and examples</summary>
 <p>Try Boss drill and drag the replay slider. Select a line number to jump to that command. Set starting player HP, target HP and armor with <code>vitals 60 75 10</code>. Armor absorbs points first.</p>
 <p>Start with <code>ground hit</code> or <code>air hit</code>. Use <code>attack 17 hit</code> to attack on frame 17 of the previous swing. Use <code>first</code> for one contact or <code>miss</code> for none. Try <code>range 90</code> to change distance or <code>recover</code> for a fresh combo.</p>
@@ -163,11 +191,11 @@ button:disabled{opacity:.45;cursor:default}
 </details>
 <details><summary>Save and use your build</summary>
 <p>Save a project to keep all four fighters and their scripts. Changes stay in this tab until saved. Open project replaces your current settings.</p>
-<p>Export Lua writes all four profiles to <code>profiles.lua</code>. The battle script is a local test. Air length and power go into Lua with the other profile settings. Enemy actions, armor, launchers and focus are standalone simulations. Use the file with the included Lua scripts or the optional KHDMC bridge. See <code>README.txt</code> for installation.</p>
+<p>Export Lua writes all four profiles to <code>profiles.lua</code>. The battle script is a local test. Finisher reach and air tuning go into Lua with the other profile settings. Waves and sweep commands run in the simulator. Enemy actions, armor, launchers and focus are standalone simulations. Use the file with the included Lua scripts or the optional KHDMC bridge. See <code>README.txt</code> for installation.</p>
 </details>
 </section>
 </div>
-<footer>KHDMC Tools 1.1 · Offline editor · Save your project before closing the tab.</footer>
+<footer>KHDMC Tools 1.2 · Offline editor · Save your project before closing the tab.</footer>
 </main>
 <script src="battle.js"></script>
 <script src="editor.js"></script>

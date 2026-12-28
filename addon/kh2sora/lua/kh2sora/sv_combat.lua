@@ -920,7 +920,7 @@ hook.Add("FinishMove", "kh2sora_combat", function(ply)
 			local kb = not wsw.melee and kbFor(ply, a.swing, a.form) or nil
 			local hands = handsFor(a.form, kb) -- drive task 7: a form's two blades
 			local ks
-			local reach = move and Character.profiles[book.fighter].reach / 100 or 1
+			local reach = move and Character.reach(Character.profiles[book.fighter], name) / 100 or 1
 			if hands then
 				ks = {}
 				local pow = gaS or (Forms.DEFS[a.form] and Forms.DEFS[a.form].powerOnly) -- final task 6; for a hand only the Power-0 rule

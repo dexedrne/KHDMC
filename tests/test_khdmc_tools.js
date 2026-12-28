@@ -47,7 +47,7 @@ for (const [key,value] of [["reach",151],["length",4],["buffer",-1],["finishers"
 const script = (s, p = roxas) => simulate(p,s,100);
 for (const key of fighters) {
   const p = defaults[key];
-  for (const preset of ["parry","boss","launch","rescue"])
+  for (const preset of ["parry","boss","launch","rescue","waves","crowd","lock","armor"])
     assert.equal(script(example(p,preset),p).error,undefined);
 }
 const air = {...roxas,airLength:2,airPower:75};
@@ -80,10 +80,55 @@ assert.equal(replay.events[4].state.armor,0);
 assert.equal(replay.events[4].state.target,74);
 assert.equal(replay.events[6].state.focus,20);
 assert.equal(replay.checks,2);
-for (const [name,p] of [["guard",roxas],["comeback",roxas],["juggle",roxas],["spacing",axel]]) {
+for (const [name,p] of [["guard",roxas],["comeback",roxas],["juggle",roxas],["spacing",axel],["waves",roxas],["retarget",roxas],["crossfire",axel]]) {
   const text = fs.readFileSync(__dirname + "/../tools/khdmc/examples/" + name + ".battle","utf8");
   const trace = script(text,p);
   assert.equal(trace.error,undefined);
   assert(trace.checks >= 2);
 }
+
+const crowd = script(example(roxas,"crowd"));
+assert.deepEqual(crowd.foes.map(f => f.hp),[29,26,35]);
+assert.deepEqual(crowd.events[4].struck,[1,2]);
+assert.equal(crowd.events[2].state.foes[1].armor,5);
+assert.equal(crowd.focus,40);
+assert.equal(crowd.hits,4);
+assert.equal(crowd.score,22);
+const waves = script(example(roxas,"waves"));
+assert.equal(waves.events[2].state.alive,0);
+assert.equal(waves.events[3].state.wave,2);
+assert.equal(waves.events[3].state.focus,20);
+assert.equal(waves.events[3].state.maxTarget,30);
+assert.equal(waves.events[2].state.maxTarget,6);
+assert.equal(waves.defeated,3);
+assert.equal(waves.alive,0);
+const focus = script("spawn 12 0 50\nrange 130\nground sweep");
+assert.deepEqual(focus.events.at(-1).struck,[2]);
+assert.equal(focus.target,150);
+assert.equal(focus.focus,20);
+assert.match(script("spawn 12 0 50\nground hit\nlock 2\nlaunch 23").error,/locked target/);
+assert.equal(script("spawn 12 0 50\nground sweep\nlock 2\nlaunch 23").error,undefined);
+assert.equal(script("vitals 10 6 0\nspawn 9 0 65\nspawn 10 0 65\nground hit").lock,2);
+assert.match(script("vitals 10 6 0\nspawn 9 0 65\nground hit\nlock 1").error,/living/);
+assert.match(script("spawn 5 1 100\nexpect 2 armor 2").error,/#2 armor 2, got 1/);
+assert.match(script("spawn 5 0 151").error,/distance/);
+assert.match(script("spawn 0 0 80").error,/HP/);
+assert.match(script("spawn 1 0 40\n".repeat(4)).error,/four targets/);
+assert.match(script("wave 10 0 50").error,/Clear/);
+assert.match(script("enemy 100 take\nwave 10 0 50").error,/Battle ended/);
+assert.match(script("vitals 10 6 0\nground hit\nspawn 5 0 10").error,/wave/);
+assert.equal(script("vitals 10 1 0\nground hit\nwave 40 10 50\nattack 23 hit").errorLine,4);
+const slam = script("spawn 99 0 70\nground hit\nlaunch 23\nair sweep\nattack 22 sweep\nattack 20 sweep\nattack 21 sweep");
+assert.equal(slam.events.at(-1).name,"Slam");
+assert.deepEqual(slam.events.at(-1).hits,[200,150,200]);
+assert.equal(slam.foes[1].hp,64);
+const reachScript = fs.readFileSync(__dirname + "/../tools/khdmc/examples/reach.battle","utf8");
+const long = {...roxas,finisherReach:130};
+assert.equal(script(reachScript).score,35);
+assert.equal(script(reachScript,long).score,59);
+assert.equal(script(reachScript,long).events[3].state.foes[1].hp,30);
+assert.equal(script("air hit\nattack 22 hit\nrange 125\nattack 20 hit",long).hits,3);
+assert.match(exportLua({...project,profiles:{...defaults,roxas:long}}),/finisherReach = 130/);
+for (const finisherReach of [0,151,85.5,"125"])
+  assert.throws(()=>validate({...project,profiles:{...defaults,roxas:{...roxas,finisherReach}}}));
 console.log("KHDMC Tools tests passed");

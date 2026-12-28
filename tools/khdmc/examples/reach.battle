@@ -1,0 +1,7 @@
+# Try default Roxas, then set his finisher reach to 130%.
+vitals 60 60 0
+spawn 30 0 125
+ground hit
+attack 23 hit
+attack 44 sweep
+attack 35 sweep

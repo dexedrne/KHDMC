@@ -103,6 +103,7 @@ local Profiles = include and include("kh2sora/core/profiles.lua") or require("kh
 Character.profiles = Profiles
 Character.contact = Battle.contact
 Character.sequence = Battle.sequence
+Character.reach = Battle.reach
 
 function Character.limits(key, limits)
 	return Battle.limits(Profiles[key], limits)

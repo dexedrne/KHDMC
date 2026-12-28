@@ -1,0 +1,16 @@
+# Default Roxas takes out #1. The nearest surviving foe is #3.
+vitals 60 6 0
+spawn 25 0 90
+spawn 10 2 60
+ground hit
+expect lock 3
+attack 23 hit
+expect 3 armor 0
+expect 3 hp 7
+lock 2
+attack 44 hit
+expect 2 hp 13
+attack 35 sweep
+expect 2 hp 1
+expect lock 2
+expect defeated 2

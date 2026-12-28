@@ -10,18 +10,65 @@ let project = {
 const current = () => project.profiles[project.fighter];
 
 let trace;
+function showTargets(state,event) {
+  const group = state.foes.length > 1;
+  el("targetName").textContent = group ? "Target #" + state.lock + " HP" : "Target HP";
+  el("waveInfo").hidden = !group && state.wave === 1;
+  el("wave").textContent = "Wave " + state.wave + " · " + state.alive + " left";
+  el("defeated").textContent = state.defeated + " KO";
+  const roster = el("roster");
+  roster.hidden = !group;
+  roster.replaceChildren();
+  if (!group) return;
+  state.foes.forEach((foe,i) => {
+    const id = i+1, card = document.createElement("div");
+    const label = document.createElement("strong"), meter = document.createElement("progress");
+    const info = document.createElement("small"), detail = document.createElement("small");
+    card.className = "foe" + (!foe.hp ? " out" : id === state.lock ? " locked" : "");
+    label.textContent = "#" + id + (!foe.hp ? " · KO" : id === state.lock ? " · Locked" : "");
+    meter.max = foe.maxHp;
+    meter.value = foe.hp;
+    meter.setAttribute("aria-label","Target " + id + " HP");
+    info.textContent = foe.hp + " HP · " + foe.armor + " armor";
+    detail.textContent = foe.distance + "%" + (event?.struck.includes(id) ? " · Hit" : "");
+    card.append(label,meter,info,detail);
+    roster.append(card);
+  });
+}
+
+function compareBuilds() {
+  const table = el("compare");
+  table.replaceChildren();
+  let stopped = false;
+  for (const key of fighters) {
+    const r = key === project.fighter ? trace : simulate(project.profiles[key],project.scripts[project.fighter],project.distance);
+    const row = table.insertRow();
+    if (key === project.fighter) row.className = "selected";
+    for (const value of [title(key),r.hits,r.score,r.defeated]) row.insertCell().textContent = value;
+    const status = row.insertCell();
+    if (r.error) {
+      stopped = true;
+      status.className = "blocked";
+      status.title = r.error;
+      status.textContent = r.errorLine ? "Line " + r.errorLine : "Empty";
+    } else status.textContent = !r.hp ? "Defeat" : !r.alive ? "Victory" : "OK";
+  }
+  el("compareNote").textContent = stopped ? "A line number marks where that fighter stopped." : "";
+}
+
 function showStep() {
   const count = trace.events.length, step = count ? Number(el("step").value) : 0;
   const event = trace.events[step - 1];
   const state = event ? event.state : trace;
+  showTargets(state,event);
   for (const k of ["score","hits","power"]) el(k).textContent = state[k];
   el("player").textContent = title(project.fighter) + " HP";
-  for (const [k,max] of Object.entries({hp:trace.maxHp,target:trace.maxTarget,focus:100,armor:trace.maxArmor})) {
+  for (const [k,max] of Object.entries({hp:trace.maxHp,target:state.maxTarget,focus:100,armor:state.maxArmor})) {
     el(k).max = max || 1;
     el(k).value = state[k];
     el(k + "Value").textContent = max ? state[k] + " / " + max : "None";
   }
-  el("outcome").textContent = !state.hp ? "Defeat" : !state.target ? "Victory" : step < count ? "Replay" : "Preview";
+  el("outcome").textContent = !state.hp ? "Defeat" : !state.alive ? (state.wave < trace.wave ? "Wave clear" : "Victory") : step < count ? "Replay" : "Preview";
   el("back").disabled = step <= 1;
   el("forward").disabled = step >= count;
   el("locate").disabled = !event;
@@ -70,6 +117,7 @@ function render() {
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${labels[slot]}</span><span>${pair("ground")}</span><span>${pair("air")}</span></div>`);
   }
   trace = simulate(p, project.scripts[project.fighter], project.distance);
+  compareBuilds();
   el("step").max = Math.max(1,trace.events.length);
   el("step").value = el("step").max;
   el("step").disabled = trace.events.length < 2;
@@ -87,6 +135,7 @@ function populate() {
   const p = current();
   for (const key of Object.keys(bounds)) el(key).value = p[key];
   el("airLength").value = p.airLength || "";
+  el("finisherReach").value = p.finisherReach || "";
   el("airPower").value = p.airPower || 100;
   el("jump").checked = p.jump;
   el("distance").value = project.distance;
@@ -128,11 +177,14 @@ for (const key of [...Object.keys(bounds),"distance","airPower"]) {
     render();
   };
 }
-el("airLength").onchange = () => {
-  if (el("airLength").value) current().airLength = Number(el("airLength").value);
-  else delete current().airLength;
-  render();
-};
+for (const key of ["airLength","finisherReach"]) {
+  el(key).oninput = () => {
+    if (!el(key).validity.valid) return;
+    if (el(key).value) current()[key] = Number(el(key).value);
+    else delete current()[key];
+    render();
+  };
+}
 el("jump").onchange = () => { current().jump = el("jump").checked; render(); };
 el("script").oninput = () => { project.scripts[project.fighter] = el("script").value; render(); };
 for (const button of el("presets").children) {

@@ -1,9 +1,25 @@
-KHDMC Tools 1.1
+KHDMC Tools 1.2
 ===============
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0.
+Open project reads projects saved by Tools 1.0 and 1.1.
+
+Try a group battle
+------------------
+
+1. Pick Roxas, then Sweep. The first two targets are close enough to hit.
+   The last one stands at 115% of base reach. Drag the replay slider to
+   see each target's HP, armor and distance after each command.
+2. Look at Compare fighters to see the same script with all four builds.
+   Axel's 118% reach catches the third foe. A line number means the run
+   stopped at that command. Scores include all hits before the stop.
+3. Choose Open script and load examples/reach.battle with default Roxas.
+   Change Finisher reach to 130%. Both finishers now hit the far target.
+   Points rise from 35 to 59. Clear the field to match basic reach again.
+4. Try Waves to carry focus into the next round. Try retarget.battle to
+   switch between enemies mid-combo, or crossfire.battle to compare reach
+   against four targets. Each wave numbers its foes from 1.
 
 Try an encounter
 ----------------
@@ -32,7 +48,22 @@ The first rejected action or failed check stops the replay.
 
   vitals 60 75 10      Start with 60 HP against 75 HP and 10 armor.
                        Optional first line. Defaults are 60, 150 and 0.
-  range 90             Move to 90% of base reach. Range is 0 to 150.
+  spawn 25 5 90        Add a foe with 25 HP, 5 armor and 90% distance.
+                       Each wave has up to four slots including defeated
+                       targets. The initial enemy occupies slot 1.
+  lock 2               Switch to a living foe. Keep the combo but lose any
+                       slam bonus on a switch. After a KO, lock moves to
+                       the nearest survivor, then lowest slot on a tie.
+  range 90             Set the locked target's distance from 0 to 150%.
+  ground sweep         Hit every living foe within reach. Air sweep and
+                       attack 23 sweep work too. Power and score count each
+                       target separately. Gain focus once per contact, even
+                       if that contact hits multiple foes. A launch requires
+                       the last swing to hit the locked foe. Only that foe
+                       takes the extra slam contact.
+  wave 30 0 80         After a clear, begin a new wave with one foe at 30 HP,
+                       0 armor and 80% distance. Keep HP, focus and totals.
+                       Your next attack starts a fresh string.
   ground hit           Start a ground string. Use air hit for an air string.
   attack 17 hit        Tap Attack 17 frames into the previous swing.
                        Use first for one contact or miss for a whiff.
@@ -51,8 +82,11 @@ The first rejected action or failed check stops the replay.
                        A successful counter builds 20 focus.
   burst                Spend 60 focus on hits of 150, 150 and 200 power.
   expect hp 54         Check hp, target, armor, focus, distance, hits,
-                       score or power against a whole number. Only checks
-                       can follow a knockout.
+                       score, power, alive, defeated, wave or lock against a
+                       whole number. Target means the locked enemy's HP.
+                       After player defeat only checks may follow.
+  expect 2 hp 15       Check a specific target's hp, armor or distance in
+                       this wave. Defeated targets stay available for checks.
 
 Enemy actions interrupt the current string. Regular combo contacts build
 20 focus each, capped at 100. The launcher costs focus even on a short
@@ -73,12 +107,17 @@ needed. A rejected command or failed check gives a nonzero exit status.
     node run.js ../examples/guard.battle ../examples/comeback.battle
     node run.js axel ../examples/spacing.battle
     node run.js ../examples/juggle.battle
+    node run.js all ../examples/crossfire.battle
+    node run.js ../examples/retarget.battle ../examples/waves.battle
     node run.js KHDMC.json
+    node run.js KHDMC.json all
     node run.js KHDMC.json xion ../examples/guard.battle
 
 Use your saved project's path in place of KHDMC.json. Running just a project
 uses its selected fighter, saved script and starting distance. A fighter
 name overrides the selection. With no project, the runner uses default builds.
+Use all for a summary of every build against the same selected script. In
+single runs the asterisk marks the locked enemy.
 
 Standalone Lua
 --------------
@@ -99,7 +138,7 @@ when a target leaves a split opener.
 Optional Garry's Mod bridge
 ---------------------------
 
-Use KHDMC-Tools-1.1.0-GMod.zip with KHDMC 0.3.0 already installed. Close
+Use KHDMC-Tools-1.2.0-GMod.zip with KHDMC 0.3.0 already installed. Close
 the game and back up kh2sora outside addons, including any custom profiles.
 Merge the bridge's kh2sora into GarrysMod/garrysmod/addons and replace the
 matching files. Put your exported profiles.lua in
@@ -110,11 +149,14 @@ Use the same bridge and profiles on the server and clients. Restart after
 changes. Equip the Keyblade with air combos on. Sora and Drive Forms keep
 their own rules. Restore the backup to remove the bridge.
 
-The bridge reads combo lengths, air power, finishers, contact power, reach,
-input buffers and jump cancels. Air power scales each aerial contact before
-damage rounding. Use the 1.1 bridge for the new air settings. Existing 1.0
-profiles default to matching ground length and 100% power.
+The bridge reads combo lengths, air power, finishers, contact power, basic
+and finisher reach, input buffers and jump cancels. Air power scales each
+aerial contact before
+damage rounding. Use the 1.2 bridge for separate finisher reach.
+Older profiles use their basic reach for all swings. A finisher still needs
+a real blade collision in Garry's Mod.
 
-Enemy scripts, defense drills, armor, focus, launchers, slams and bursts
-are standalone encounter mechanics. The bridge only loads fighter settings.
+Waves, target commands, scripted sweeps, defense drills, armor, focus,
+launchers, slams and bursts run in the standalone simulator. The bridge
+only loads fighter settings.
 Use only Lua files you trust. No game assets are included.

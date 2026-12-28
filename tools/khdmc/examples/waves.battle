@@ -1,0 +1,14 @@
+# Clear a pair, then spend the focus from the first wave.
+vitals 60 6 0
+spawn 4 0 70
+ground sweep
+expect defeated 2
+expect alive 0
+wave 30 0 80
+enemy 20 guard 2
+counter
+burst
+expect wave 2
+expect hp 60
+expect defeated 3
+expect alive 0

@@ -2,11 +2,11 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Tools 1.1](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.1.0/KHDMC-Tools-1.1.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.1.0/KHDMC-Tools-1.1.0-GMod.zip)
+**[Download KHDMC Tools 1.2](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.2.0/KHDMC-Tools-1.2.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.2.0/KHDMC-Tools-1.2.0-GMod.zip)
 
-Extract the tools ZIP and open `KHDMC Tools.html` offline. Pick **Boss drill** to practice parries and counters, then step through the replay to see armor break and focus build. Try **Launcher** to take a ground hit into an air combo and slam. Save and share `.battle` scripts or run them from a terminal.
+Extract the tools ZIP and open `KHDMC Tools.html` offline. Choose **Sweep** to compare the same script across four fighters, or **Waves** to carry HP, focus and score across rounds. Replay a fight to inspect each target’s health, armor and distance.
 
-Tools 1.1 opens projects from 1.0. Set different ground and air combo lengths and adjust aerial power. The [optional bridge](tools/khdmc/README.txt) brings these fighter settings into KHDMC 0.3.0. Scripted encounters run in the standalone tools.
+Tools 1.2 opens projects from 1.0 and 1.1. Tune finisher reach separately from basic reach and export Lua for the [optional KHDMC 0.3.0 bridge](tools/khdmc/README.txt). Multi-target encounters run in the standalone editor and command-line runner.
 
 ## Combat preview
 

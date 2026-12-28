@@ -54,3 +54,15 @@ check.run("Air tuning changes the aerial route and each contact without changing
 	a = Combo.press(cs, { air = true, motion = a.name, gfr = 22, connected = true, targets = {}, limits = limits })
 	check.eq(a.name, "A332")
 end)
+
+check.run("Finishers on both routes can override reach", function()
+	local p = { reach = 110, finisherReach = 80, finishers = 2, moves = { {80}, {120}, {150}, {160} } }
+	for _, name in ipairs({ "a303", "a304", "a332", "a333" }) do
+		local reach = B.reach(p, name)
+		check.eq(reach, 80)
+	end
+	local reach = B.reach(p, "A330")
+	check.eq(reach, 110)
+	p.finisherReach = nil
+	check.eq(B.reach(p, "A304"), 110)
+end)

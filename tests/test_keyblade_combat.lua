@@ -283,3 +283,19 @@ check.run("Friends contacts require a fresh collision and keep their fighter for
 	K.DuelCanHit = old
 	K.Fighter = nil
 end)
+
+check.run("A custom finisher reaches a second foe without extending the opener", function()
+	local profile = require("kh2sora.core.profiles").roxas
+	local previous = profile.finisherReach
+	profile.finisherReach = 150
+	on, held = true, "30"
+	_G.KH2Sora.Fighter = function() return "roxas" end
+	near = { npc(150), npc(225) }
+	step(newSwing(), nil, 9, 0, "a300", 1)
+	check.eq(#near[1].dmg, 1)
+	check.eq(#near[2].dmg, 0)
+	step(newSwing(), nil, 9, 0, "a304", 3)
+	check.eq(#near[2].dmg, 1)
+	profile.finisherReach = previous
+	_G.KH2Sora.Fighter = nil
+end)

@@ -19,6 +19,7 @@ function validate(project) {
   for (const key of fighters) {
     const p = project.profiles?.[key], text = project.scripts?.[key];
     if (!p || typeof p.jump !== "boolean" || !Object.entries(bounds).every(([k,r]) => integer(p[k],...r)) ||
+        (p.finisherReach !== undefined && !integer(p.finisherReach,50,150)) ||
         (p.airLength !== undefined && !integer(p.airLength,2,3)) ||
         (p.airPower !== undefined && !integer(p.airPower,50,150)) ||
         !Array.isArray(p.moves) || p.moves.length !== 4 ||
@@ -34,9 +35,10 @@ function exportLua(project) {
   const lines = fighters.map(key => {
     const p = project.profiles[key];
     const moves = p.moves.map(m => "{ " + m.join(", ") + " }").join(", ");
+    const reach = p.finisherReach ? `finisherReach = ${p.finisherReach}, ` : "";
     const length = p.airLength ? `airLength = ${p.airLength}, ` : "";
     const power = p.airPower && p.airPower !== 100 ? `airPower = ${p.airPower}, ` : "";
-    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, buffer = ${p.buffer}, jump = ${p.jump}, moves = { ${moves} } },`;
+    return `\t${key} = { length = ${p.length}, ${length}${power}finishers = ${p.finishers}, reach = ${p.reach}, ${reach}buffer = ${p.buffer}, jump = ${p.jump}, moves = { ${moves} } },`;
   });
   return "return {\n" + lines.join("\n") + "\n}\n";
 }
@@ -45,6 +47,10 @@ function exportLua(project) {
 const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]]};
 
 const drills = {
+  crowd: "vitals 60 40 0\nspawn 32 5 80\nspawn 35 0 115\nground sweep\nattack 23 sweep\nexpect alive 3",
+  lock: "vitals 60 30 0\nspawn 20 0 70\nground hit\nlock 2\nattack 23 hit\nexpect lock 2",
+  waves: "vitals 60 6 0\nspawn 4 0 70\nground sweep\nexpect alive 0\nwave 30 0 80\nenemy 20 guard 2\ncounter\nburst\nexpect defeated 3",
+  armor: "vitals 60 35 10\nspawn 30 18 70\nenemy 24 guard 2\ncounter\nexpect 1 armor 0\nlock 2\nground sweep\nexpect alive 2",
   parry: "vitals 60 90 10\nenemy 20 guard 3\ncounter\nexpect hp 60\nexpect armor 0",
   boss: "vitals 60 75 10\nenemy 24 guard 6\nenemy 18 dodge 4\nenemy 30 guard 2\ncounter\nground hit\nburst\nexpect hp 54\nexpect armor 0",
   rescue: "vitals 30 90 0\nenemy 20 take\nrange 150\nground miss\nrecover\nrange 50\nenemy 20 dodge 5\nground hit\nexpect hp 10"
@@ -70,20 +76,46 @@ function defend(damage, action, lead) {
 }
 
 function simulate(p, script, distance) {
-  const result = {events:[], maxHp:60, maxTarget:150, maxArmor:0, checks:0};
-  const state = {hp:60, target:150, armor:0, focus:0, hits:0, score:0, power:0, distance};
-  let mode, slots, index, connected, airborne, launched, parried, line;
-  function record(name, note, hits = [], gain = 0) {
-    const score = hits.reduce((s,x) => s + arena(x),0);
-    const blocked = Math.min(state.armor,score);
-    state.armor -= blocked;
-    if (blocked && !state.armor) note += " · Break";
-    state.target = Math.max(0,state.target - (score - blocked));
+  const result = {events:[], maxHp:60, checks:0};
+  const state = {hp:60, focus:0, hits:0, score:0, power:0, lock:1, wave:1, defeated:0};
+  const foe = (hp,armor,distance) => ({hp,armor,distance,maxHp:hp,maxArmor:armor});
+  let foes = [foe(150,0,distance)];
+  const locked = () => foes[state.lock - 1];
+  const living = () => foes.filter(f => f.hp > 0);
+  let mode, slots, index, connected, airborne, launched, parried, line, lastTargets = [];
+
+  function snapshot() {
+    const f = locked();
+    return {...state, target:f.hp, armor:f.armor, distance:f.distance, maxTarget:f.maxHp, maxArmor:f.maxArmor,
+      alive:living().length, foes:foes.map(x => ({...x}))};
+  }
+
+  function record(name, note, hits = [], gain = 0, targets = [locked()], slam = false) {
+    const contacts = [], struck = [];
+    let score = 0, broken = false;
+    for (const f of hits.length ? targets : []) {
+      const powers = slam && f === locked() ? [...hits,150] : hits;
+      const points = powers.reduce((s,x) => s + arena(x),0);
+      const blocked = Math.min(f.armor,points);
+      f.armor -= blocked;
+      f.hp = Math.max(0,f.hp - (points - blocked));
+      if (blocked && !f.armor) broken = true;
+      if (!f.hp) state.defeated++;
+      contacts.push(...powers);
+      score += points;
+      struck.push(foes.indexOf(f) + 1);
+    }
+    if (broken) note += " · Break";
+    if (!locked().hp) {
+      const nearest = living().sort((a,b) => a.distance - b.distance)[0];
+      if (nearest) state.lock = foes.indexOf(nearest) + 1;
+      launched = false;
+    }
     state.score += score;
-    state.hits += hits.length;
-    state.power += hits.reduce((s,x) => s + x,0);
+    state.hits += contacts.length;
+    state.power += contacts.reduce((s,x) => s + x,0);
     state.focus = Math.max(0,Math.min(100,state.focus + gain));
-    result.events.push({name,note,hits,score,line,state:{...state}});
+    result.events.push({name,note,hits:contacts,score,line,struck,state:snapshot()});
     parried = name === "Parry";
   }
   function recover() {
@@ -92,25 +124,50 @@ function simulate(p, script, distance) {
   }
   function run(text) {
     let match;
-    if ((match = /^expect (hp|target|armor|focus|hits|score|power|distance) (\d{1,7})$/.exec(text))) {
-      const [,field,value] = match;
-      if (state[field] !== Number(value)) return "Expected " + field + " " + value + ", got " + state[field] + ".";
+    if ((match = /^expect (?:([1-4]) (hp|armor|distance)|(hp|target|armor|focus|hits|score|power|distance|alive|defeated|wave|lock)) (\d{1,7})$/.exec(text))) {
+      const [,id,localField,globalField,value] = match;
+      const actual = id ? foes[id-1]?.[localField] : snapshot()[globalField];
+      if (actual === undefined) return "No target #" + id + " in this wave.";
+      if (actual !== Number(value)) return "Expected " + (id ? "#" + id + " " + localField : globalField) + " " + value + ", got " + actual + ".";
       result.checks++;
       return;
     }
-    if (!state.hp || !state.target) return "Battle ended. Only checks can follow a knockout.";
+    if (!state.hp) return "Battle ended. Only checks can follow a knockout.";
+    if ((match = /^(wave|spawn) (\d{1,3}) (\d{1,3}) (\d{1,3})$/.exec(text))) {
+      if (!+match[2] || +match[4] > 150) return "Use 1–999 HP and 0–150 distance.";
+      const next = foe(+match[2],+match[3],+match[4]);
+      if (match[1] === "wave") {
+        if (living().length) return "Clear every target before the next wave.";
+        recover();
+        foes = [next];
+        state.lock = 1;
+        state.wave++;
+        return record("Wave " + state.wave,"New target");
+      }
+      if (!living().length) return "Use wave after clearing the field.";
+      if (foes.length === 4) return "Up to four targets per wave.";
+      foes.push(next);
+      return record("Spawn #" + foes.length,next.distance + "%");
+    }
+    if (!locked().hp) return "Battle ended. Use wave or check the result.";
     if ((match = /^vitals (\d{1,3}) (\d{1,3}) (\d{1,3})$/.exec(text))) {
       if (result.events.length || result.checks || !+match[1] || !+match[2])
         return "Put vitals first and give both sides at least 1 HP.";
       result.maxHp = state.hp = Number(match[1]);
-      result.maxTarget = state.target = Number(match[2]);
-      result.maxArmor = state.armor = Number(match[3]);
-      return record("Ready","Armor " + state.armor);
+      foes[0] = foe(+match[2],+match[3],distance);
+      return record("Ready","Armor " + locked().armor);
+    }
+    if ((match = /^lock ([1-4])$/.exec(text))) {
+      const id = Number(match[1]);
+      if (!foes[id-1]?.hp) return "Pick a living target in this wave.";
+      if (id !== state.lock) launched = false;
+      state.lock = id;
+      return record("Lock #" + id,locked().distance + "%");
     }
     if ((match = /^range (\d{1,3})$/.exec(text))) {
       if (+match[1] > 150) return "Distance must be 0 to 150.";
-      state.distance = Number(match[1]);
-      return record("Range",state.distance + "%");
+      locked().distance = Number(match[1]);
+      return record("Range",locked().distance + "%");
     }
     if (text === "recover") {
       recover();
@@ -128,14 +185,14 @@ function simulate(p, script, distance) {
       if (counter && !parried) return "Counter immediately after a parry.";
       if (!counter && state.focus < 60) return "Burst needs 60 focus.";
       recover();
-      const inReach = state.distance <= p.reach;
+      const inReach = locked().distance <= p.reach;
       const hits = counter ? [180] : [150,150,200];
       return record(counter ? "Counter" : "Burst",inReach ? (counter ? "Riposte" : "−60 focus") : "Out of range",
         inReach ? hits : [], counter ? (inReach ? 20 : 0) : -60);
     }
 
-    const start = /^(ground|air) (hit|first|miss)$/.exec(text);
-    const next = /^(attack|jump|launch) (\d{1,3})(?: (hit|first|miss))?$/.exec(text);
+    const start = /^(ground|air) (hit|first|miss|sweep)$/.exec(text);
+    const next = /^(attack|jump|launch) (\d{1,3})(?: (hit|first|miss|sweep))?$/.exec(text);
     let note, outcome;
     if (start) {
       if (mode) return "Continue the combo or use recover.";
@@ -158,9 +215,10 @@ function simulate(p, script, distance) {
       if (frame > last) return "Too late. Last frame is " + last + ".";
       if (cancel) {
         const launch = next[1] === "launch";
-        if (launch && state.armor) return "Break armor before launching.";
+        if (launch && !lastTargets.includes(locked())) return "Hit the locked target before launching.";
+        if (launch && locked().armor) return "Break armor before launching.";
         if (launch && state.focus < 20) return "Launch needs 20 focus.";
-        if (launch && state.distance > p.reach) return "Move into range before launching.";
+        if (launch && locked().distance > p.reach) return "Move into range before launching.";
         mode = null;
         airborne = true;
         launched = launch;
@@ -171,16 +229,18 @@ function simulate(p, script, distance) {
       index++;
     } else return "Use a command from the script reference.";
     const slot = slots[index];
-    if (state.distance > p.reach) outcome = "range";
-    const hits = p.moves[slot].slice(0,outcome === "first" ? 1 : outcome === "hit" ? 2 : 0);
+    const reach = slot >= 2 && p.finisherReach || p.reach;
+    const candidates = outcome === "sweep" ? living() : [locked()];
+    lastTargets = candidates.filter(f => f.distance <= reach);
+    if (!lastTargets.length) outcome = "range";
+    const hits = p.moves[slot].slice(0,outcome === "first" ? 1 : outcome === "miss" || outcome === "range" ? 0 : 2);
     connected = hits.length > 0;
     if (mode === "air") {
       for (let i=0; i<hits.length; i++) hits[i] = Math.round(hits[i] * (p.airPower || 100) / 100);
     }
     if (!connected) note = outcome === "range" ? "Out of range" : "Miss";
-    const slam = launched && connected && index === slots.length - 1;
-    if (slam) hits.push(150);
-    record(slam ? "Slam" : labels[slot],note,hits,20 * hits.length);
+    const slam = !!launched && connected && lastTargets.includes(locked()) && index === slots.length - 1;
+    record(slam ? "Slam" : labels[slot],note,hits,20 * (hits.length + Number(slam)),lastTargets,slam);
   }
   for (const [i,raw] of script.split("\n").entries()) {
     const text = raw.split("#")[0].trim().toLowerCase().replace(/\s+/g," ");
@@ -194,7 +254,7 @@ function simulate(p, script, distance) {
     }
   }
   if (!result.events.length && !result.error) result.error = "Line 1 · Start with ground hit or air hit.";
-  return {...result,...state};
+  return {...result,...snapshot()};
 }
 
 if (typeof module !== "undefined") module.exports = {defaults, fighters, sequence, example, simulate, validate, exportLua};

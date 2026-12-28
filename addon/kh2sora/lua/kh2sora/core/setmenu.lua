@@ -677,7 +677,7 @@ function SetMenu.help(st, r, env)
 		local hits = {}
 		for i, slot in ipairs(Character.sequence(p)) do hits[i] = #p.moves[slot] end
 		return name .. " hits " .. table.concat(hits, " + ") .. " on ground. Air finisher on swing "
-			.. (p.airLength or p.length) .. " at " .. (p.airPower or 100) .. "% power. Reach " .. p.reach
+			.. (p.airLength or p.length) .. " at " .. (p.airPower or 100) .. "% power. Reach " .. p.reach .. (p.finisherReach and "%, finishers " .. p.finisherReach or "")
 			.. "%. Buffer " .. p.buffer .. " frames." .. (p.jump and " Jump on a ground link." or "")
 	end
 	if r then return SetMenu.say(r.help, env) end
