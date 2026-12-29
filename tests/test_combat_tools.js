@@ -99,6 +99,26 @@ async function test() {
   assert.equal(new TextDecoder().decode(overlay.get("mod.yml")).match(/method: copy/g).length,3);
   const replay={...p,exp:1,edits:tools.compare(original,battle)};
   assert.deepEqual(tools.zip(await tools.build(read,replay)),tools.zip(overlay));
+  const mixed=await tools.build(read,tools.merge(p,scene));
+  const paths=tools.targets(tools.merge(p,scene));
+  const modified=key=>mixed.get("installed/"+key);
+  const recovered=await tools.recover(read,paths,modified);
+  assert.deepEqual(recovered,tools.merge(replay,scene));
+  assert.deepEqual(tools.zip(await tools.build(read,recovered)),tools.zip(mixed));
+  assert.deepEqual(recovered,JSON.parse(JSON.stringify(recovered)));
+  await assert.rejects(tools.recover(read,[room],read),/No changes/);
+  await assert.rejects(tools.recover(read,[room,room],modified),/Duplicate/);
+  await assert.rejects(tools.recover(read,["../test"],()=>assert.fail()),/Unsupported/);
+  await assert.rejects(tools.recover(read,[mission],()=>new Uint8Array(1)),/size/);
+  await assert.rejects(tools.recover(()=>null,[mission],modified),/Missing/);
+  for (const path of paths) {
+    const invalid=modified(path).slice();
+    invalid[24]=255; // Edited member offset must never be followed.
+    await assert.rejects(tools.recover(read,paths,key=>key===path ? invalid : modified(key)),/outside supported/);
+  }
+  const signed=Buffer.from(modified(room));
+  signed.writeFloatLE(-0,32+52+4);
+  await assert.rejects(tools.recover(read,[room],()=>signed),/outside supported/);
   const broken=battle.slice();
   broken[0]=0;
   assert.throws(()=>tools.compare(original,broken),/outside supported/);

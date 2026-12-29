@@ -70,8 +70,10 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="row"><h1>Combat editor</h1><span id="count"></span></div>
 <section class="source">
 <div class="row"><h2 id="source">Choose your PC mod files</h2>
-<div class="actions"><button id="folderBtn">Choose folder</button><button id="battleBtn">Open 00battle.bin</button></div></div>
+<div class="actions"><button id="folderBtn">Choose folder</button><button id="battleBtn">Open 00battle.bin</button><button id="recover" disabled>Recover recipe</button></div></div>
 <p>Use the folder containing <code>00battle.bin</code> and <code>obj</code>, or just the battle file for table edits. Everything stays on this device. You can design style and enemy recipes without game files.</p>
+<p>Lost a recipe? Choose the untouched source files first. Use <b>Recover recipe</b> to read the <code>installed</code> folder from an extracted local build.</p>
+<input type="file" id="overlay" webkitdirectory multiple hidden>
 <input type="file" id="folder" webkitdirectory multiple hidden><input type="file" id="binary" accept=".bin" hidden><input type="file" id="other" accept=".json" hidden><input type="file" id="recipe" accept=".json" hidden>
 </section>
 <div role="status" id="status"></div>
@@ -146,7 +148,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p class="warn">Keep the ZIP private. It contains game data. Install it as a separate OpenKH mod with priority over the base mod. Other mods changing these same files can conflict.</p>
 <div class="list" id="changes"></div>
 </section>
-<footer>KHDMC Combat Tools 1.17 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.18 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

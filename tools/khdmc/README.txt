@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.17
+KHDMC Combat Tools 1.18
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -50,7 +50,27 @@ included. The editor checks the SHA-256 of every build input.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
 
-To reuse earlier changes, first load the untouched battle file.
+Recover a recipe from a local build
+-----------------------------------
+
+1. Choose the original, untouched PC mod folder as your source.
+2. Extract your local build ZIP separately. Click Recover recipe and
+   select its installed folder. Keep the paths inside it unchanged.
+3. Review the recovered changes. If you have unsaved edits, the editor
+   asks before replacing them. Choose Save recipe to keep the JSON.
+
+Recovery accepts battle tables, room and mission fields, style settings
+and supported enemy script switches. It skips identical files and checks
+each changed file by rebuilding it byte for byte. Unknown files, other
+script changes and edits outside the supported fields stop recovery.
+Your current recipe stays intact on error. The editor reads replacement
+files only. It does not import mod.yml, file order or installation rules.
+
+EXP differences become individual Experience edits. The original
+multiplier cannot be determined reliably. If the 2,048-field limit is
+exceeded, split the files into smaller sets and keep their relative paths.
+
+To reuse a single edited battle file, load the untouched battle file.
 Choose Compare edited file and select your modified copy. It replaces
 the current battle edits and EXP multiplier after confirmation. Room,
 mission, style and enemy changes stay intact. The editor only imports
@@ -69,9 +89,11 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" ../examples/combat-recipe.json
     node combat.js "/path/to/mod" ../examples/combat-recipe.json local.zip
 
+    node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
 
+Use --recover with a new JSON filename. Existing files are never replaced.
 Use --inspect to list row IDs, labels and current fields. Each recipe
 edit uses [table or archive path, row ID, field name, number]. For
 example, ["ard/us/al00.ard","1/0/0","X",77.5] changes one coordinate.
@@ -98,7 +120,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.16.
+Open project reads projects saved by Tools 1.0 through 1.17.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -594,7 +616,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.17.0-GMod.zip
+extract KHDMC-Combat-Tools-1.18.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

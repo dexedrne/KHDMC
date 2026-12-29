@@ -59,10 +59,11 @@
       try {await fn(list);} catch(e) {status(e.message,true);}
     };
   }
+  const relative=f=>f.webkitRelativePath ? f.webkitRelativePath.split("/").slice(1).join("/") : f.name;
   async function load(list) {
     const map=new Map();
     for (const f of list) {
-      const key=f.webkitRelativePath ? f.webkitRelativePath.split("/").slice(1).join("/") : f.name;
+      const key=relative(f);
       if (Object.hasOwn(files,key)) map.set(key,f);
     }
     if (!map.size) throw Error("Choose 00battle.bin or the folder containing it.");
@@ -84,6 +85,7 @@
     base=view && Combat.rows(view);
     $("diff").disabled=!view;
     local=map;
+    $("recover").disabled=false;
     $("source").textContent=map.size.toLocaleString("en-US")+" of 4,861 files found";
     status((view ? "Battle archive verified. " : "")+scenes.size+" encounter files verified."+
       (skipped.length ? " Skipped "+skipped.length+" incompatible files including "+skipped[0] : ""),skipped.length>0);
@@ -105,17 +107,32 @@
   });
   async function importRecipe(file,merge) {
     if (file.size>524288) throw Error("Recipe exceeds 512 KiB.");
-    const incoming=JSON.parse(await file.text());
+    openRecipe(JSON.parse(await file.text()),merge,merge ? "Recipes merged." : "Recipe loaded.");
+  }
+  function openRecipe(incoming,merge,message) {
     const p=merge ? Combat.merge(recipe,incoming) : incoming;
     const next=grid(p);
     p.format=Combat.blank().format;
-    if (!merge && Combat.targets(recipe).length && !confirm("Replace your current edits with this recipe?")) return;
+    if (!merge && Combat.targets(recipe).length && !confirm("Replace your current edits with this recipe?")) return status("Current edits kept.");
     recipe=p;
     edited=next;
     styleInputs();
     show("reviewPage");
-    status(merge ? "Recipes merged." : "Recipe loaded.");
+    status(message);
   }
+  input("recover","overlay",async list=>{
+    const inputs=new Map(list.map(f=>[relative(f),f])), map=local;
+    if (inputs.size!==list.length) throw Error("Duplicate files in the selected folder.");
+    try {
+      $("recover").disabled=true;
+      status("Rebuilding edits and checking each file…");
+      const p=await Combat.recover(reader(map),[...inputs.keys()].sort(),reader(inputs));
+      if (map!==local) throw Error("Source files changed. Recover the recipe again.");
+      openRecipe(p,false,"Recovered "+Combat.targets(p).length+" changed files. EXP differences are individual edits. Save the recipe to keep it.");
+    } finally {
+      $("recover").disabled=false;
+    }
+  });
   input("open","recipe",([file])=>importRecipe(file,false));
   input("merge","other",([file])=>importRecipe(file,true));
   $("save").onclick=()=>json("KHDMC-recipe.json",recipe);

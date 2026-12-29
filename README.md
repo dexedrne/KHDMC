@@ -2,17 +2,19 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Combat Tools 1.17](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.17.0/KHDMC-Combat-Tools-1.17.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.17.0/KHDMC-Combat-Tools-1.17.0-GMod.zip)
+**[Download KHDMC Combat Tools 1.18](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.18.0/KHDMC-Combat-Tools-1.18.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.18.0/KHDMC-Combat-Tools-1.18.0-GMod.zip)
 
 Extract the ZIP and choose an offline editor. Both run without Garry’s Mod.
 
 **KHDMC Combat Tools** — Open `KHDMC Combat Tools.html` and choose your compatible PC mod folder. Under **Encounters**, select a room to change spawn positions and delays or a mission to edit rewards and command parameters. You can also edit 12 battle tables, tune style ranks and choose harder enemy scripts. For battle tables alone, open `00battle.bin`.
 
+**Recover a lost recipe** — Choose the untouched source folder, click **Recover recipe** and select the `installed` folder from an extracted local build. The editor checks that it can reproduce every changed file byte for byte. Review the results and save the JSON.
+
 Try `examples/combat-recipe.json` or use **Compare edited file** to import existing battle edits. **Merge recipe** checks for conflicts. Share the JSON and keep the generated OpenKH ZIP private because it contains game data. The [combat guide](tools/khdmc/README.txt) covers supported files, local builds and command-line tools. Credit to the original mod team and the OpenKH contributors.
 
 **Battle Lab** — Open `Battle Lab.html`. Under **Combos**, try **Flash deflect**. Move the incoming strike from frame 21 to 22. The swing gives way to Reflect. Choose **Flash counter** to practice the counterattack, or **Slapshot** for a quick close-range opener. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
 
-Battle Lab opens projects from 1.0 through 1.16. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
+Battle Lab opens projects from 1.0 through 1.17. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
 
 ## Combat preview
 

@@ -203,6 +203,10 @@ function createCombatTools(data) {
     for (const [name,id,key,value] of p.edits) if (!archives.has(name)) grid[name].field(id,key,value);
     return grid;
   }
+  // Verify the values that survive saving the recipe, including the sign of zero.
+  function saved(p) {
+    return JSON.parse(JSON.stringify(validate(p)));
+  }
   function compare(original,bytes) {
     check(bytes.length===original.byteLength,"The modified archive has a different size.");
     // Use only the verified original's offsets, even when the input directory differs.
@@ -218,10 +222,74 @@ function createCombatTools(data) {
       }
     }
     const replay=new DataView(original.buffer.slice(0));
-    tune(replay,validate(p));
+    tune(replay,saved(p));
     const rebuilt=new Uint8Array(replay.buffer);
     check(bytes.every((v,i)=>v===rebuilt[i]),"Changes outside supported battle fields. Nothing was imported.");
     return p.edits;
+  }
+  // Script addresses count 16-bit words after the 16-byte header.
+  const at = pc => 16 + pc*2;
+  const rankOffset = i=>at(24785+16*i), glowOffset=at(1091);
+  async function recover(read,paths,modified) {
+    const p=blank(), seen=new Set();
+    for (const path of paths) {
+      check(path===battle || path===style || archives.has(path) || Object.hasOwn(actors,path),
+        "Unsupported file "+path+". Choose the extracted installed folder.");
+      check(!seen.has(path),"Duplicate file "+path);
+      seen.add(path);
+      const original=await source(read,path);
+      const bytes=await modified(path);
+      check(bytes?.length===original.byteLength,"Missing or different size — "+path);
+      if (bytes.every((v,i)=>v===original.getUint8(i))) continue;
+      if (path===battle) {
+        p.edits.push(...compare(original,bytes));
+      } else {
+        // Bind all offsets and row counts to the verified file before reading changed values.
+        const file=blank();
+        if (archives.has(path)) {
+          const copy=new DataView(original.buffer.slice(0));
+          const before=encounter(path,original), after=encounter(path,copy);
+          new Uint8Array(copy.buffer).set(bytes);
+          for (const [id,row] of after) for (const key of row.fields) {
+            const value=row.field(key);
+            if (value!==before.get(id).field(key)) file.edits.push([path,id,key,value]);
+            check(p.edits.length+file.edits.length<=2048,"More than 2,048 changes. Recover a smaller set.");
+          }
+        } else if (path===style) {
+          const {byteOffset,byteLength}=member(original,2);
+          const script=new DataView(bytes.buffer,bytes.byteOffset+byteOffset,byteLength);
+          file.ranks=ranks.map((_,i)=>script.getFloat32(rankOffset(i),true));
+          file.glow=script.getFloat32(glowOffset,true);
+        } else {
+          file.enemies.push(path);
+        }
+        apply(path,original,saved(file));
+        check(bytes.every((v,i)=>v===original.getUint8(i)),"Changes outside supported fields in "+path+". Nothing was imported.");
+        if (path===style) {
+          p.ranks=file.ranks;
+          p.glow=file.glow;
+        }
+        p.edits.push(...file.edits);
+        p.enemies.push(...file.enemies);
+      }
+    }
+    check(targets(p).length,"No changes found in the selected folder.");
+    return p;
+  }
+  function apply(path,view,p) {
+    if (path===battle) tune(view,p);
+    else if (archives.has(path)) applyEncounter(path,view,p);
+    else if (path===style) {
+      const script = member(view,2);
+      p.ranks.forEach((value,i)=>script.setFloat32(rankOffset(i),value,true));
+      script.setFloat32(glowOffset,p.glow,true);
+    } else {
+      const {ordinal,helper,branches} = actors[path];
+      const script = member(view,ordinal);
+      // Both Standard (1) and Less Than Nothing (3) now take the harder branch.
+      script.setUint16(at(helper+12),0xfd,true);
+      for (const [pc] of branches) script.setUint16(at(pc-3),1,true);
+    }
   }
   async function build(read,p) {
     const paths = targets(p);
@@ -230,23 +298,7 @@ function createCombatTools(data) {
     let manifest = "title: KHDMC Combat Tools\nassets:\n";
     for (const path of paths) {
       const view = await source(read,path);
-      if (path===battle) tune(view,p);
-      else if (archives.has(path)) applyEncounter(path,view,p);
-      else {
-        // Script addresses count 16-bit words after the 16-byte header.
-        const at = pc => 16 + pc*2;
-        if (path===style) {
-          const script = member(view,2);
-          p.ranks.forEach((value,i)=>script.setFloat32(at(24785+16*i),value,true));
-          script.setFloat32(at(1091),p.glow,true);
-        } else {
-          const {ordinal,helper,branches} = actors[path];
-          const script = member(view,ordinal);
-          // Both Standard (1) and Less Than Nothing (3) now take the harder branch.
-          script.setUint16(at(helper+12),0xfd,true);
-          for (const [pc] of branches) script.setUint16(at(pc-3),1,true);
-        }
-      }
+      apply(path,view,p);
       output.set("installed/"+path,new Uint8Array(view.buffer));
       manifest += "- name: "+path+"\n  method: copy\n  source:\n  - name: installed/"+path+"\n";
     }
@@ -286,7 +338,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,archivePaths,encounter,applyEncounter,blank,matches,source,rows,validate,merge,targets,tune,compare,build,zip};
+  return {data,battle,archivePaths,encounter,applyEncounter,blank,matches,source,rows,validate,merge,targets,tune,compare,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -296,11 +348,13 @@ if (typeof require === "function" && require.main===module) {
   const Combat = createCombatTools(require("./catalog.js"));
   const fs = require("node:fs"), path = require("node:path");
   async function main([root,recipe,out,...extra]) {
-    if (!root || extra.length || (out && recipe!=="--inspect" && (recipe==="--audit" || !out.endsWith(".zip"))))
-      throw Error("Usage: node combat.js <mod folder> [--audit | --inspect path | recipe.json [new.zip]]");
+    const valid=recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
+      !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
+    if (!root || !valid)
+      throw Error("Usage: node combat.js <mod folder> [--audit | --inspect path | --recover installed new.json | recipe.json [new.zip]]");
     if (fs.existsSync(path.join(root,"installed","00battle.bin"))) root=path.join(root,"installed");
-    function read(key) {
-      const file=path.join(root,key);
+    function read(key,dir=root) {
+      const file=path.join(dir,key);
       if (!fs.existsSync(file) || fs.statSync(file).size!==Combat.data.files[key][0]) return null;
       return fs.readFileSync(file);
     }
@@ -315,6 +369,16 @@ if (typeof require === "function" && require.main===module) {
       }
       console.log(Object.keys(Combat.data.files).length,"paths checked,",bad,"mismatches");
       if (bad) process.exitCode=1;
+    } else if (recipe==="--recover") {
+      const paths=[];
+      for (const entry of fs.readdirSync(out,{recursive:true,withFileTypes:true})) {
+        if (entry.isDirectory()) continue;
+        if (!entry.isFile()) throw Error("Select regular files only.");
+        paths.push(path.relative(out,path.join(entry.parentPath,entry.name)).split(path.sep).join("/"));
+      }
+      const p=await Combat.recover(read,paths.sort(),key=>read(key,out));
+      fs.writeFileSync(extra[0],JSON.stringify(p,null,2)+"\n",{flag:"wx"});
+      console.log(Combat.targets(p).length,"changed files recovered to",extra[0]);
     } else if (recipe==="--inspect") {
       if (!Combat.archivePaths.includes(out)) throw Error("Choose a supported room or mission path.");
       const rows=Combat.encounter(out,await Combat.source(read,out));
