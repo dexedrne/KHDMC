@@ -48,6 +48,8 @@ check.run("Air tuning changes the aerial route and each contact without changing
 	check.eq(B.swing(p, "a332", 2, 1)[2], 181)
 	check.eq(B.swing(p, "a300", 1, 1)[1], 75)
 	check.eq(B.swing(p, "a313", 1, 1)[2], 75)
+	check.eq(B.swing(p, "a311", 1, 1)[2], 75)
+	check.eq(B.swing(p, "a318", 1, 1), nil, "Flash Step keeps both authored contacts")
 	check.eq(B.swing(p, "a304", 3, 1)[2], 145)
 	local cs = Combo.new()
 	local a = Combo.press(cs, { air = true, targets = {}, limits = limits })

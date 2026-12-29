@@ -1,0 +1,7 @@
+flash hit vs 21 20
+attack 24 hit
+attack 38 hit
+attack 29 hit
+expect deflects 1
+expect reflects 0
+expect power 630

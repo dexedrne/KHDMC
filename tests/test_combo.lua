@@ -1040,3 +1040,23 @@ check.run("Slide Dash respects Friends opener range, priority and contact", func
 	check.eq(pick({GLK(300)},"A313",24,false),nil)
 	check.eq(pick({GLK(300)},"A313",24,true).name,"A302")
 end)
+
+check.run("Friends lock-on selects Slapshot, Flash Step or Slide Dash by spacing", function()
+	local C = require("kh2sora.core.character")
+	local stats = GS{slapshot=1,flashstep=1,slidedash=1}
+	local function pick(t, motion, frame, hit)
+		return Combo.press({d74=motion and 1 or 0,d75=1},ctx{motion=motion, gfr=frame or 0, connected=hit,
+			limits=C.limits("roxas",{}), stats=stats, targets={t}, lock=t.locked and 1 or nil})
+	end
+	for _, row in ipairs({{0,"A311"},{119,"A311"},{120,"A318"},{399,"A318"},{400,"A313"},{650,"A300"}}) do
+		check.eq(pick(GLK(row[1])).name,row[2])
+	end
+	check.eq(pick(GT(90,0)).name,"A300")
+	check.eq(pick(GT(300,10)).name,"A318")
+	check.eq(pick(GT(300,20)).name,"A300")
+	for motion, frame in pairs({A311=15,A318=30}) do
+		check.eq(pick(GLK(50),motion,frame-1,true),nil)
+		check.eq(pick(GLK(50),motion,frame,false),nil)
+		check.eq(pick(GLK(50),motion,frame,true).name,"A302")
+	end
+end)

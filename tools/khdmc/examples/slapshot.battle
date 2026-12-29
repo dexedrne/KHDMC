@@ -1,0 +1,6 @@
+slapshot hit
+attack 9 hit
+attack 38 hit
+attack 29 hit
+expect hits 4
+expect power 580

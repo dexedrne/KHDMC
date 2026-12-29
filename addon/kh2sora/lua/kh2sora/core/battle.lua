@@ -46,7 +46,9 @@ function Battle.swing(profile, name, step, finishers)
 		if n <= profile.finishers then slot = 2 + n end
 	elseif name == "a310" or name == "a342" then
 		slot = 2
-	elseif name == "a313" or name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" then
+	elseif name == "a311" or name == "a313" then
+		slot = 1
+	elseif name == "a300" or name == "a301" or name == "a302" or name == "a330" or name == "a331" then
 		slot = step == 2 and 2 or 1
 	end
 	if slot then return Battle.move(profile, slot, AIR[name]) end

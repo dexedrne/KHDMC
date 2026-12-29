@@ -433,20 +433,27 @@ check.run("Guard Break and Explosion each lead to one Roxas encore on both realm
 	end
 end)
 
-check.run("Slide Dash and Vicinity Break buffer a ground follow-up on both realms", function()
-	local function run(key, server, rate, enabled, dash)
+check.run("Friends ground openers buffer the fighter's follow-up on both realms", function()
+	local function run(key, server, rate, ability, z, tapFrame)
 		local r = realm(key, server, rate)
 		local p, k = r.ply, r.env.KH2Sora
-		k.AbilBOn = function() return enabled end
-		r.cv.kh2sora_feature_abilities_a = enabled and 1 or 0
-		k.AbilSet = function() return dash and {slidedash=1} or {vicinitybreak=1} end
-		r.cands = {{id=1, x=dash and 20 or 80, y=80, z=dash and 500 or -220, r=30, h=90, alive=true, kind="npc"}}
+		k.AbilBOn = function() return tapFrame ~= nil end
+		r.cv.kh2sora_feature_abilities_a = tapFrame and 1 or 0
+		k.AbilSet = function() return { [ability]=1 } end
+		local e = H.ent({pos=H.Vector(0,0,0),index=50})
+		r.cands = {{id=50, x=z < 0 and 80 or 0, y=80, z=z, r=30, h=90, alive=true, kind="npc", ent=e,
+			aim={dx=0,dz=z,dist=math.abs(z),dy=0,radius=30}}}
+		if ability == "slapshot" then
+			r.cv.kh2sora_feature_lockon = 1
+			r.byId = {[50]=e}
+			p:SetLockTarget(e)
+		end
 		local starts, tapped = {}, false
 		for i = 1, rate * 2 do
 			local tap = i == 6
-			if enabled and p:GetKS_swing() == 1 and p:GetModeGFR() >= (dash and 18 or 26) and not tapped then
+			if tapFrame and p:GetKS_swing() == 1 and p:GetModeGFR() >= tapFrame and not tapped then
 				p:SetKS_connected(true)
-				check.eq(k.LinkCue(p), "Buffer")
+				check.eq(k.LinkCue(p), "Buffer", ability)
 				tap, tapped = true, true
 			end
 			for _, s in ipairs(r:cmd({keys=tap and H.IN.ATTACK or 0})) do
@@ -456,13 +463,47 @@ check.run("Slide Dash and Vicinity Break buffer a ground follow-up on both realm
 		return table.concat(starts," ")
 	end
 	for _, server in ipairs({true,false}) do
-		for _, rate in ipairs({33,66,100}) do
-			check.eq(run("roxas",server,rate,true,true),"a313 a302")
-			check.eq(run("kairi",server,rate,true,true),"a313 a304")
-			check.eq(run("roxas",server,rate,true),"a319 a302")
-			check.eq(run("kairi",server,rate,true),"a319 a304")
+		for _, route in ipairs({
+			{"slapshot",100,9,"a311"}, {"flashstep",340,24,"a318"},
+			{"slidedash",500,18,"a313"}, {"vicinitybreak",-220,26,"a319"}
+		}) do
+			local ability, z, frame, motion = unpack(route)
+			for _, rate in ipairs({33,66,100}) do
+				check.eq(run("roxas",server,rate,ability,z,frame),motion.." a302", ability)
+				check.eq(run("kairi",server,rate,ability,z,frame),motion.." a304", ability)
+			end
+			check.eq(run("roxas",server,66,ability,z),"a300", ability)
 		end
-		check.eq(run("roxas",server,66,false,true),"a300")
-		check.eq(run("roxas",server,66,false),"a300")
+	end
+end)
+
+check.run("A late Flash Step block opens Counterguard on both realms", function()
+	local Pack = require("kh2sora.core.loco_pack")
+	for _, server in ipairs({true,false}) do
+		for _, rate in ipairs({33,66,100}) do
+			local r = realm("roxas",server,rate)
+			local p, k = r.ply, r.env.KH2Sora
+			r.cv.kh2sora_feature_abilities_a = 1
+			k.AbilCOn = function() return true end
+			k.AbilSet = function() return {flashstep=1,counterguard=1} end
+			r.cands = {{id=1,x=20,y=80,z=340,r=30,h=90,alive=true,kind="npc"}}
+			local starts, blocked, tapped = {}, false, false
+			for i = 1, rate*2 do
+				local mode, frame = Pack.mode_name(p:GetMode()), p:GetModeGFR()
+				local tap = i == 6
+				if mode == "attack" and frame >= 22 and not blocked then
+					p:SetBlockDir(r.env.Vector(1,0,0))
+					p:SetBlockSeq(1)
+					blocked = true
+				elseif mode == "reflect" and frame >= 34 and not tapped then
+					check.eq(k.LinkCue(p),"Buffer")
+					tap, tapped = true, true
+				end
+				for _, s in ipairs(r:cmd({keys=tap and H.IN.ATTACK or 0})) do
+					if s.ev.swing_start then starts[#starts+1] = s.atk end
+				end
+			end
+			check.eq(table.concat(starts," "),"a318 a320")
+		end
 	end
 end)

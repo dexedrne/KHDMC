@@ -83,7 +83,9 @@ function showStep() {
     el("impact").textContent = move.name + " · Incoming strike";
     Object.assign(el("tap"),{min:0,max:move.window[0]-1,value:incoming,disabled:false});
     el("offset").textContent = "F" + incoming + " · " + event.name;
-    el("hint").textContent = `Deflect ${move.from}–${move.to-1} · Hit at ${move.hit} · Edits line ${event.line}`;
+    el("hint").textContent = move === deflectMoves.flash
+      ? `Deflect 17–21 · Reflect 22–29 · Edits line ${event.line}`
+      : `Deflect ${move.from}–${move.to-1} · Hit at ${move.hit} · Edits line ${event.line}`;
   } else if (attack) {
     const {kind,frame,action,tap,first,ready} = attack;
     el("impact").textContent = title(kind) + " · F" + frame;
@@ -175,7 +177,7 @@ function render(selectEvent) {
     const times = firstTap(window,p.buffer) + " → " + window[0];
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${mode === "ground" ? times : "—"}</span><span>${mode === "air" ? times : "—"}</span></div>`);
   }
-  for (const [name,window] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow],["Slide Dash",moveWindows.dash],["Vicinity Break",deflectMoves.vicinity.window],["Guard Break",breakWindow],["Explosion",explosionWindow]]) {
+  for (const [name,window] of [["Reflect",reflectWindow],["Counterguard",counterWindow],["Finishing Leap",leapWindow],["Slapshot",moveWindows.slapshot],["Flash Step",moveWindows.flash],["Slide Dash",moveWindows.dash],["Vicinity Break",deflectMoves.vicinity.window],["Guard Break",breakWindow],["Explosion",explosionWindow]]) {
     if ((window === breakWindow || window === explosionWindow) && p.finishers < 2) continue;
     const [open] = window;
     el("timing").insertAdjacentHTML("beforeend",`<div><span>${name}</span><span>${open - p.buffer} → ${open}</span><span>—</span></div>`);
@@ -281,7 +283,7 @@ for (const button of document.querySelectorAll("#presets button")) {
   button.onclick = () => {
     const kind = button.dataset.kind;
     el("script").value = project.scripts[project.fighter] = example(current(),kind);
-    render(e => e.travel !== undefined || (kind === "rearGuard" && e.incoming !== undefined));
+    render(e => e.travel !== undefined || (e.incoming !== undefined && ["vicinity","flash"].includes(e.deflectMove)));
   };
 }
 el("reset").onclick = () => {

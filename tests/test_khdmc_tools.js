@@ -502,4 +502,47 @@ for (const frame of [17,18,23,24,55,56])
 for (const text of ["dash 101 hit","dash -1 hit","dash 1.5 hit","air hit\ndash 45 sweep","ground hit\ndash 45 hit",
   "ground hit\njump 24\ndash 45 hit","dash 45 miss\nattack 24 hit","range 145\ndash 44 hit\nattack 24 hit","dash 45 hit\njump 24"])
   assert.ok(script(text).error,text);
+
+for (const key of fighters) {
+  for (const buffer of [0,6,12]) {
+    const p = {...defaults[key],buffer};
+    for (const kind of ["slapshot","flash","flashGuard","flashCounter"]) {
+      const r = script(example(p,kind),p);
+      assert.equal(r.error,undefined);
+      assert.equal(r.deflects,Number(kind==="flashGuard"));
+      assert.equal(r.reflects,Number(kind==="flashCounter"));
+      assert.equal(r.events.some(e=>e.name==="Counterguard"),kind==="flashCounter");
+      assert.equal(r.events.at(-1).name,p.finishers===2?"Encore":"Finisher");
+    }
+  }
+}
+for (const frame of [0,7,8,16,17,18,19,21,22,29]) {
+  const r = script("flash hit vs "+frame+" 20");
+  assert.equal(r.error,undefined);
+  assert.equal(r.events.find(e=>e.incoming!==undefined).deflectMove,"flash");
+  assert.equal(r.hp,frame<17?40:60);
+  assert.equal(r.power,frame<8?0:frame<17?50:150);
+  assert.equal(r.deflects,Number(frame>=17 && frame<22));
+  assert.equal(r.reflects,Number(frame>=22));
+  assert.equal(!script("flash hit vs "+frame+" 20\nattack 24 hit").error,frame>=17 && frame<22);
+  assert.equal(!script("flash hit vs "+frame+" 20\ncounter 34 hit").error,frame>=22);
+}
+for (const [move,start,end] of [["slapshot",9,55],["flash",24,59]]) {
+  for (const frame of [start-1,start,end,end+1])
+    assert.equal(!script(move+" hit\nattack "+frame+" hit").error,frame>=start && frame<=end);
+  for (const text of ["air hit\n"+move+" hit","ground hit\njump 24\n"+move+" hit",move+" miss\nattack 30 hit"])
+    assert.ok(script(text).error,text);
+}
+assert.equal(script("flash first").power,50);
+assert.equal(script("slapshot hit",defaults.axel).power,150);
+assert.equal(script("range 101\nflash hit",defaults.axel).hits,0);
+assert.equal(script("flash miss vs 22 20\ncounter 34 hit").power,180);
+assert.equal(script("spawn 3 0 90\nspawn 40 0 101\nflash sweep").hits,3);
+const flashKO = script("vitals 60 3 0\nspawn 30 0 50\nflash hit");
+assert.equal(flashKO.defeated,1);
+assert.equal(flashKO.target,30);
+for (const text of ["flash hit vs 30 20","flash hit vs 21 0","slapshot hit vs 21 10","flash first vs 16 20\nattack 24 hit"])
+  assert.ok(script(text).error,text);
+assert.match(script("flash hit vs 17 20\ncounter 34 hit",{...roxas,buffer:4}).error,/attack 26 hit/);
+assert.match(script("flash hit vs 22 20\nattack 24 hit",{...roxas,buffer:4}).error,/counter 36 hit/);
 console.log("KHDMC Tools tests passed");

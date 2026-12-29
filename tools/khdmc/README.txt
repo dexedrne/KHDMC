@@ -1,11 +1,40 @@
-KHDMC Tools 1.14
+KHDMC Tools 1.15
 ================
 
 Extract the ZIP and open KHDMC Tools.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.13.
+Open project reads projects saved by Tools 1.0 through 1.14.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
+
+Slapshot and Flash Step
+-----------------------
+
+In Combos, pick Flash deflect. Move the incoming strike from frame 21
+to 22. Reflect ends the swing. Pick Flash counter to try the new route
+with your fighter's buffer. Here is the full string with default Roxas.
+
+    flash hit vs 22 20
+    counter 34 hit
+    attack 28 hit
+    attack 38 hit
+    attack 29 hit
+    expect reflects 1
+    expect hits 6
+
+Flash Step hits at frames 8 and 19 for 50 and 100 power. Tools assumes
+you have stepped into position and tests both contacts at 100% reach.
+Use first for one contact, sweep for a group or miss to test a whiff.
+The optional vs adds a frontal strike at frame 0 through 29 for the
+specified damage. Frames 0 through 16 interrupt, 17 through 21 deflect
+and 22 through 29 trigger Reflect. Without an interruption, link after
+contact on frames 30 through 59 or queue from 24 with the default buffer.
+
+For a fast close-range start, try slapshot hit followed by attack 9 hit.
+Slapshot uses your opener power and reach. Its link opens at 15 and
+closes after 55. In Garry's Mod, equip Slapshot and Flash Step with
+stage A abilities, lock on and attack. Enable Guard and equip Counterguard
+with stage C abilities for the counter route.
 
 Slide Dash
 ----------
@@ -469,8 +498,8 @@ Optional Garry's Mod bridge
 ---------------------------
 
 Close the game and back up kh2sora outside addons, including custom profiles.
-KHDMC 0.15.0 includes the bridge. For versions 0.3.0 through 0.14.0,
-extract KHDMC-Tools-1.14.0-GMod.zip
+KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
+extract KHDMC-Tools-1.15.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

@@ -61,10 +61,11 @@ const timing = {ground: [[23,47],[44,71],[35,63]], air: [[22,59],[20,59],[21,49]
 const reflectWindow = [40,69], counterWindow = [34,55];
 const leapWindow = [64,64], magnetWindow = [70,85], breakWindow = [48,59], explosionWindow = [60,71];
 const deflectMoves = {
+  flash: {name:"Flash Step", window:[30,59], hit:19, from:17, to:22},
   guardbreak: {name:"Guard Break", window:breakWindow, hit:28, from:5, to:42},
   vicinity: {name:"Vicinity Break", window:[32,61], hit:20, from:14, to:32}
 };
-const moveWindows = {dash:[24,55],magnet:magnetWindow,guardbreak:breakWindow,explosion:explosionWindow,vicinity:deflectMoves.vicinity.window};
+const moveWindows = {slapshot:[15,55],flash:deflectMoves.flash.window,dash:[24,55],magnet:magnetWindow,guardbreak:breakWindow,explosion:explosionWindow,vicinity:deflectMoves.vicinity.window};
 const jumpOpen = 16, airOpen = 24, airLast = 29;
 // A tap before frame 36 takes the spin link even with a long buffer.
 const slashWindows = { spin: [22,35], slam: [44,71,36] };
@@ -103,6 +104,17 @@ const drills = {
 
 function example(p, kind) {
   if (Object.hasOwn(drills,kind)) return drills[kind];
+  if (["slapshot","flash","flashGuard","flashCounter"].includes(kind)) {
+    const counter = kind === "flashCounter";
+    const lines = example(p,counter ? "reversal" : "ground").split("\n");
+    if (counter) lines.splice(0,2,"flash hit vs 22 20");
+    else {
+      const move = kind === "slapshot" ? "slapshot" : "flash";
+      lines[0] = move + " hit" + (kind === "flashGuard" ? " vs 21 20" : "");
+      lines[1] = "attack " + firstTap(moveWindows[move],p.buffer) + " hit";
+    }
+    return lines.join("\n");
+  }
   if (kind === "shortDash") return "range 145\ndash 44 hit";
   const dash = ["dash","dashSweep","dashBlast"].includes(kind);
   if (dash || ["vicinity","rearGuard","ringSweep","ringBlast"].includes(kind)) {
@@ -245,13 +257,17 @@ function simulate(p, script, distance) {
     airborne = launched = connected = false;
   }
   function deflectSwing(key,note,outcome,impact,damage) {
-    const move = deflectMoves[key], vicinity = key === "vicinity";
+    const move = deflectMoves[key], vicinity = key === "vicinity", flash = key === "flash";
     if (impact !== undefined && (+impact >= move.window[0] || !+damage))
       return "Use an incoming strike on frames 0–" + (move.window[0]-1) + " with positive damage.";
     function strike() {
       if (impact >= move.from && impact < move.to) {
         state.deflects++;
         record("Deflect","F" + impact + " · Swing continues");
+      } else if (flash && impact >= move.to) {
+        recover();
+        state.reflects++;
+        record("Reflect","F" + impact + " · +30 focus",[],30);
       } else {
         recover();
         state.hp = Math.max(0,state.hp - damage);
@@ -259,17 +275,23 @@ function simulate(p, script, distance) {
       }
       Object.assign(result.events.at(-1),{incoming:+impact,deflectMove:key});
     }
+    const reach = flash ? 100 : vicinity ? 125 : p.finisherReach || p.reach;
+    const targets = outcome === "sweep" ? living() : [locked()];
+    lastTargets = outcome === "miss" ? [] : targets.filter(f => f.distance <= reach);
+    connected = lastTargets.length > 0;
+    function contact(frame,power) {
+      record(move.name,connected ? note + " · Hit F" + frame : outcome === "miss" ? "Miss" : "Out of range",
+        [power],connected ? 20 : 0,lastTargets);
+    }
+    if (flash && (impact === undefined || impact >= 8)) contact(8,50);
     if (impact < move.hit) {
       strike();
       if (!mode) return;
     }
-    const reach = vicinity ? 125 : p.finisherReach || p.reach;
-    const power = vicinity ? p.vicinityPower || 125 : p.breakPower || 250;
-    const targets = outcome === "sweep" ? living() : [locked()];
-    lastTargets = outcome === "miss" ? [] : targets.filter(f => f.distance <= reach);
-    connected = lastTargets.length > 0;
-    record(move.name,connected ? note + " · Hit F" + move.hit : outcome === "miss" ? "Miss" : "Out of range",
-      [power],connected ? 20 : 0,lastTargets);
+    if (flash) {
+      lastTargets = lastTargets.filter(f => f.hp);
+      if (outcome !== "first" && lastTargets.length) contact(move.hit,100);
+    } else contact(move.hit,vicinity ? p.vicinityPower || 125 : p.breakPower || 250);
     if (impact >= move.hit) strike();
   }
   function run(text) {
@@ -355,6 +377,8 @@ function simulate(p, script, distance) {
       return;
     }
     if ((match = /^counter (\d{1,3}) (hit|miss|sweep)$/.exec(text))) {
+      if (mode === "ground" && slots[index] === "flash" && connected)
+        return "Flash Step is still active. Link with attack " + firstTap(moveWindows.flash,p.buffer) + " hit.";
       if (result.events.at(-1)?.name !== "Reflect") return "Use a timed counter immediately after Reflect.";
       const frame = Number(match[1]), [open,last] = reflectWindow;
       if (frame < open - p.buffer) return "Too early. Try frame " + (open - p.buffer) + " or later.";
@@ -407,17 +431,20 @@ function simulate(p, script, distance) {
       const note = connected ? "Slash F" + frame : contact === "miss" ? "Miss" : "Out of range";
       return record(route === "spin" ? "Spin" : "Spin + slam",note,hits,connected ? 20 * hits.length : 0,lastTargets);
     }
-    if ((match = /^vicinity (hit|sweep|miss)(?: vs (\d{1,2}) (\d{1,3}))?$/.exec(text))) {
-      if (mode || airborne) return "Vicinity Break needs a fresh ground opener.";
+    const opener = /^(flash) (hit|first|sweep|miss)(?: vs (\d{1,2}) (\d{1,3}))?$/.exec(text)
+      || /^(vicinity) (hit|sweep|miss)(?: vs (\d{1,2}) (\d{1,3}))?$/.exec(text);
+    if (opener) {
+      const [,move,outcome,impact,damage] = opener;
+      if (mode || airborne) return deflectMoves[move].name + " needs a fresh ground opener.";
       mode = "ground";
       slots = sequence(p);
       index = 0;
-      slots[0] = "vicinity";
-      return deflectSwing("vicinity","Rear target",match[1],match[2],match[3]);
+      slots[0] = move;
+      return deflectSwing(move,move === "flash" ? "Step" : "Rear target",outcome,impact,damage);
     }
     const rebound = /^rebound (\d{1,3}) (\d{1,3}) (hit|first|miss|sweep)$/.exec(text);
-    const start = /^(ground|air|dash (\d{1,3})) (hit|first|miss|sweep)$/.exec(text);
-    const dash = start?.[2] !== undefined;
+    const start = /^(ground|air|slapshot|dash (\d{1,3})) (hit|first|miss|sweep)$/.exec(text);
+    const dash = start?.[2] !== undefined, slap = start?.[1] === "slapshot";
     const next = /^(explosion) (\d{1,3}) (hit|miss|sweep)( npc)?(?: enter (\d{1,2}))?$/.exec(text)
       || /^(guardbreak) (\d{1,3}) (hit|miss)(?: vs (\d{1,2}) (\d{1,3}))?$/.exec(text)
       || /^(leap|magnet) (\d{1,3}) (hit|miss|sweep)$/.exec(text)
@@ -442,10 +469,14 @@ function simulate(p, script, distance) {
     } else if (start) {
       if (mode) return "Continue the combo or use recover.";
       if (airborne && start[1] !== "air") return "Start with air after a jump or launcher.";
-      mode = dash ? "ground" : start[1];
+      mode = dash || slap ? "ground" : start[1];
       slots = sequence(p,mode === "air");
       outcome = start[3];
       note = mode === "ground" ? "Ground start" : "Air start";
+      if (slap) {
+        slots[0] = "slapshot";
+        note = "Close lock";
+      }
       if (dash) {
         const travel = +start[2];
         if (travel > 100) return "Slide Dash travel must be 0 to 100.";
@@ -455,6 +486,8 @@ function simulate(p, script, distance) {
       }
       index = 0;
     } else if (next) {
+      if (!mode && result.events.at(-1)?.name === "Reflect")
+        return "Reflect ended the swing. Try counter " + firstTap(reflectWindow,p.buffer) + " hit.";
       if (!mode) return airborne ? "Use air hit after takeoff." : "Start with ground hit or air hit.";
       const special = specials[next[1]];
       const leap = next[1] === "leap";
@@ -558,7 +591,7 @@ function simulate(p, script, distance) {
       if (special) slots.splice(index,slots[index] === 1 ? 1 : 0,next[1]);
     } else return "Use a command from the script reference.";
     const special = specials[slots[index]];
-    const slot = dash ? 0 : special ? 1 : slots[index];
+    const slot = dash || slap ? 0 : special ? 1 : slots[index];
     const reach = slot >= 2 && p.finisherReach || p.reach;
     const candidates = outcome === "sweep" ? living() : [locked()];
     lastTargets = candidates.filter(f => f.distance <= reach);
@@ -570,7 +603,7 @@ function simulate(p, script, distance) {
     }
     if (!connected) note = outcome === "range" ? "Out of range" : "Miss";
     const slam = !!launched && connected && lastTargets.includes(locked()) && index === slots.length - 1;
-    record(dash ? "Slide Dash" : slam ? "Slam" : special?.name || labels[slot],note,hits,20 * (hits.length + Number(slam)),lastTargets,slam);
+    record(slap ? "Slapshot" : dash ? "Slide Dash" : slam ? "Slam" : special?.name || labels[slot],note,hits,20 * (hits.length + Number(slam)),lastTargets,slam);
     if (dash) result.events.at(-1).travel = +start[2];
   }
   for (const [i,raw] of script.split("\n").entries()) {
