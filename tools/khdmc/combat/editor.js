@@ -12,6 +12,31 @@
   };
   let recipe = Combat.blank(), local = new Map(), scenes = new Map(), original, base, edited, selected, page;
   const paths = Object.keys(files);
+  const history=Combat.recipeHistory();
+  function commit(p,label) {
+    history.record(recipe,p,label);
+    recipe=p;
+  }
+  function restore(direction) {
+    const label=history[direction+"Label"];
+    if (!label) return;
+    try {
+      recipe=history[direction](recipe,p=>{edited=grid(p);});
+      styleInputs();
+      refresh();
+      status((direction==="undo" ? "Undid " : "Redid ")+label+".");
+    } catch(e) {status(e.message,true);}
+  }
+  $("undoRecipe").onclick=()=>restore("undo");
+  $("redoRecipe").onclick=()=>restore("redo");
+  document.addEventListener("keydown",e=>{
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if (e.target.isContentEditable || e.target.matches("input:not([type=checkbox]),textarea,select")) return;
+    const key=e.key.toLowerCase();
+    if (key!=="z" && key!=="y") return;
+    e.preventDefault();
+    restore(key==="y" || e.shiftKey ? "redo" : "undo");
+  });
   function node(tag,text,cls) {
     const n=document.createElement(tag);
     if (text!==undefined) n.textContent=text;
@@ -108,7 +133,7 @@
     if (!edits.length) return status("The two battle archives match.");
     const encounters=recipe.edits.filter(([n])=>!Object.hasOwn(tables,n));
     if ((recipe.edits.length!==encounters.length || recipe.exp!==1) && !confirm("Replace battle edits and EXP settings with the file differences?")) return;
-    if (change({...recipe,edits:[...encounters,...edits],exp:1})) {
+    if (change({...recipe,edits:[...encounters,...edits],exp:1},"battle comparison")) {
       styleInputs();
       show("reviewPage");
       status("Imported "+edits.length+" changes. The rebuilt battle file matches the edited copy exactly.");
@@ -167,7 +192,7 @@
     const next=grid(p);
     p.format=Combat.blank().format;
     if (!merge && Combat.targets(recipe).length && !confirm("Replace your current edits with this recipe?")) return status("Current edits kept.");
-    recipe=p;
+    commit(p,merge ? "recipe merge" : "recipe replacement");
     edited=next;
     styleInputs();
     show("reviewPage");
@@ -212,6 +237,10 @@
   }
   for (const b of document.querySelectorAll("[data-page]")) b.onclick=()=>show(b.dataset.page);
   function updateCount() {
+    $("undoRecipe").disabled=!history.undoLabel;
+    $("redoRecipe").disabled=!history.redoLabel;
+    $("undoRecipe").title=history.undoLabel ? "Undo "+history.undoLabel : "Nothing to undo";
+    $("redoRecipe").title=history.redoLabel ? "Redo "+history.redoLabel : "Nothing to redo";
     const count=Combat.targets(recipe).length;
     $("count").textContent=recipe.edits.length+" field edit"+(recipe.edits.length===1?"":"s")+" · "+count+" file"+(count===1?"":"s")+" to build";
   }
@@ -224,10 +253,10 @@
     if (page==="indexPage") inventory();
     if (page==="reviewPage") review();
   }
-  function change(p) {
+  function change(p,label) {
     try {
       edited=grid(p);
-      recipe=p;
+      commit(p,label);
       status();
       refresh();
       return true;
@@ -265,7 +294,7 @@
     $("applyCsv").onclick=()=>{
       dialog.close();
       if (source!==local || snapshot!==JSON.stringify(recipe)) return status("Settings changed. Import the CSV again.",true);
-      if (change(next)) {
+      if (change(next,"CSV import")) {
         show("reviewPage");
         status("Applied "+changes.length+" CSV change"+(changes.length===1?"":"s")+". Save your recipe to keep them.");
       }
@@ -316,7 +345,7 @@
     const edits=recipe.edits.filter(([a,b,c])=>a!==n || b!==selected || c!==k);
     const old=base[n].field(selected,k)*(n==="enmp" && k==="Experience" ? recipe.exp : 1);
     if (value!==undefined && old!==value) edits.push([n,selected,k,value]);
-    change({...recipe,edits});
+    change({...recipe,edits},n+" / "+selected+" · "+k);
   }
   function listRecords() {
     const rows=scenes.get($("archive").value), filter=$("findRow").value.trim().toLowerCase();
@@ -338,14 +367,14 @@
     if (!row) return;
     const edits=recipe.edits.filter(([n,r])=>n!==path || r!==id);
     $("undoRow").disabled=edits.length===recipe.edits.length;
-    $("undoRow").onclick=()=>change({...recipe,edits});
+    $("undoRow").onclick=()=>change({...recipe,edits},"row reset");
     $("recordForm").onsubmit=e=>{
       e.preventDefault();
       const next=[...edits];
       for (const box of body.querySelectorAll("input")) {
         if (box.valueAsNumber!==row.field(box.name)) next.push([path,id,box.name,box.valueAsNumber]);
       }
-      change({...recipe,edits:next});
+      change({...recipe,edits:next},"encounter edit");
     };
     for (const k of row.fields) {
       const tr=body.insertRow(), old=row.field(k);
@@ -396,7 +425,7 @@
   for (const box of styleBoxes) box.onchange=()=>{
     const next={...recipe,exp:$("exp").valueAsNumber,glow:$("glow").valueAsNumber,
       ranks:ranks.map((_,i)=>$("rank"+i).valueAsNumber)};
-    if (!change(next)) styleInputs();
+    if (!change(next,"style or EXP edit")) styleInputs();
   };
   function preview() {
     const n=$("points").valueAsNumber;
@@ -410,7 +439,7 @@
   for (const id of ["sample","defaults"]) $(id).onclick=()=>{
     const p={...recipe,exp:1,glow:5500,ranks:[...ranks]};
     if (id==="sample") {p.exp=2;p.ranks[0]=1100;}
-    change(p);
+    change(p,"style and EXP preset");
     styleInputs();
   };
   function filtered() {
@@ -426,7 +455,8 @@
       box.type="checkbox";
       box.checked=recipe.enemies.includes(k);
       box.onchange=()=>{
-        recipe.enemies=box.checked ? [...recipe.enemies,k] : recipe.enemies.filter(x=>x!==k);
+        const enemies=box.checked ? [...recipe.enemies,k] : recipe.enemies.filter(x=>x!==k);
+        commit({...recipe,enemies},"enemy selection");
         status();
         $("picked").textContent=recipe.enemies.length+" selected · "+items.length+" shown";
         updateCount();
@@ -441,10 +471,10 @@
     }
   }
   $("enemySearch").oninput=listEnemies;
-  $("select").onclick=()=>change({...recipe,enemies:[...new Set([...recipe.enemies,...filtered()])]});
+  $("select").onclick=()=>change({...recipe,enemies:[...new Set([...recipe.enemies,...filtered()])]},"enemy selection");
   $("clear").onclick=()=>{
     const visible=new Set(filtered());
-    change({...recipe,enemies:recipe.enemies.filter(k=>!visible.has(k))});
+    change({...recipe,enemies:recipe.enemies.filter(k=>!visible.has(k))},"enemy selection");
   };
   for (const a of new Set(paths.map(k=>files[k][2]))) $("area").add(new Option(a,a));
   function inventory() {
@@ -474,7 +504,7 @@
       row.append(node("span",label),node("strong",value),b);
       $("changes").append(row);
     }
-    const update=p=>{change({...recipe,...p});styleInputs();};
+    const update=p=>{change({...recipe,...p},"edit removal");styleInputs();};
     if (recipe.exp!==1) item("Enemy EXP",recipe.exp+"×",()=>update({exp:1}));
     if (recipe.glow!==5500) item("Glow above",recipe.glow,()=>update({glow:5500}));
     recipe.ranks.forEach((v,i)=>{
@@ -489,7 +519,7 @@
     for (const k of recipe.enemies) item(k,"Standard + LTN",()=>update({enemies:recipe.enemies.filter(x=>x!==k)}));
   }
   $("reset").onclick=()=>{
-    if (confirm("Discard all recipe changes?")) {change(Combat.blank());styleInputs();}
+    if (confirm("Discard all recipe changes?")) {change(Combat.blank(),"recipe reset");styleInputs();}
   };
   fields();
   styleInputs();

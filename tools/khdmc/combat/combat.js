@@ -10,6 +10,29 @@ function createCombatTools(data) {
   function blank() {
     return {format,exp:1,ranks:[...ranks],glow:5500,enemies:[],edits:[]};
   }
+  function recipeHistory() {
+    const past=[], future=[];
+    function move(from,to,current,verify) {
+      const step=from.at(-1);
+      if (!step) return current;
+      // A different source folder may be open. Keep both stacks intact if validation fails.
+      verify(step.recipe);
+      to.push({recipe:structuredClone(current),label:step.label});
+      return from.pop().recipe;
+    }
+    return {
+      get undoLabel() {return past.at(-1)?.label;},
+      get redoLabel() {return future.at(-1)?.label;},
+      record(before,after,label) {
+        if (JSON.stringify(before)===JSON.stringify(after)) return;
+        past.push({recipe:structuredClone(before),label});
+        if (past.length>50) past.shift();
+        future.length=0;
+      },
+      undo:(current,verify=validate)=>move(past,future,current,verify),
+      redo:(current,verify=validate)=>move(future,past,current,verify)
+    };
+  }
   async function matches(bytes, path) {
     if (bytes.length !== files[path][0]) return false;
     const hash = await globalThis.crypto.subtle.digest("SHA-256",bytes);
@@ -436,7 +459,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,archivePaths,encounter,applyEncounter,blank,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,archivePaths,encounter,applyEncounter,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;

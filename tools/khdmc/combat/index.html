@@ -75,7 +75,11 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <button id="open">Open recipe</button><button id="merge">Merge recipe</button><button id="save">Save recipe</button><button id="build" class="primary">Build local ZIP ↓</button></div>
 </nav></header>
 <main>
-<div class="row"><h1>Combat editor</h1><span id="count"></span></div>
+<div class="row"><h1>Combat editor</h1><div class="actions">
+<span id="count"></span>
+<button id="undoRecipe" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
+<button id="redoRecipe" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled>Redo</button>
+</div></div>
 <section class="source">
 <div class="row"><h2 id="source">Choose your PC mod files</h2>
 <div class="actions"><button id="folderBtn">Choose folder</button><button id="battleBtn">Open 00battle.bin</button><button id="recover" disabled>Recover recipe</button></div></div>
@@ -179,7 +183,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.21 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.22 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

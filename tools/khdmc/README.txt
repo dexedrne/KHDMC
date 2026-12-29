@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.21
+KHDMC Combat Tools 1.22
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -48,6 +48,23 @@ included. The editor checks the SHA-256 of every build input.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Undo and redo recipe changes
+----------------------------
+
+The combat editor keeps up to 50 changes in memory. Hover over Undo or
+Redo to see the next action. Each CSV import, merge, recipe replacement,
+recovery, comparison or reset counts as one step. You can also undo
+individual fields, encounter rows, style settings and enemy selections.
+
+Use Ctrl+Z to undo and Ctrl+Shift+Z or Ctrl+Y to redo. On Mac, use
+Command+Z and Command+Shift+Z. When typing in a field, use the buttons
+to change the recipe. Keyboard shortcuts leave text editing to the browser.
+
+A new change after Undo clears the redo steps. If a step needs a missing
+source file, choose the matching folder and try again. History contains
+recipe data only. Undo leaves downloaded files and original game files
+alone. Save your recipe before closing or reloading the tab.
 
 Combine two recipes
 -------------------
@@ -201,7 +218,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.20.
+Open project reads projects saved by Tools 1.0 through 1.21.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -697,7 +714,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.21.0-GMod.zip
+extract KHDMC-Combat-Tools-1.22.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
