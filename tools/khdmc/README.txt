@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.20
+KHDMC Combat Tools 1.21
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -40,15 +40,30 @@ included. The editor checks the SHA-256 of every build input.
    Choose Apply row before switching rows. Restore row clears its edits.
    You can also remove individual fields in Review changes.
 7. Save recipe makes a JSON file with settings and up to 2,048 field edits.
-   Share this file. Merge recipe combines separate edits and identical
-   changes. A conflicting value stops the merge and preserves your work.
-   Original style and EXP settings count as unchanged during a merge.
+   Share this file. Use Merge recipe to bring in another modder's edits.
+   Resolve any conflicts before building.
 8. Review changes and choose Build local ZIP. Keep this ZIP private.
    It contains mod.yml and full replacement files under installed/.
    Use a separate OpenKH mod folder with priority over the base mod.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Combine two recipes
+-------------------
+
+1. Choose the untouched source folder for the files you plan to change.
+   Open your first recipe or start with the current edits. Choose Merge
+   recipe and select the incoming JSON.
+2. Separate edits and enemy selections combine automatically. Identical
+   changes appear once. Default style and EXP settings count as unchanged.
+   Direct Experience edits still override the combined EXP multiplier.
+3. When two values disagree, choose Current or Incoming for each conflict.
+   Use all current or Use all incoming fills every choice. You can still
+   change individual choices. Apply merge becomes available once every
+   conflict has a choice. Cancel keeps your current recipe intact.
+4. Review the changes and save a new JSON recipe. The combined recipe
+   must fit the same 2,048-field limit.
 
 Edit a battle table in a spreadsheet
 ------------------------------------
@@ -137,6 +152,7 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" ../examples/combat-recipe.json
     node combat.js "/path/to/mod" ../examples/combat-recipe.json local.zip
 
+    node combat.js "/path/to/mod" --merge current.json incoming.json merged.json
     node combat.js "/path/to/mod" --export-csv atkp attacks.csv
     node combat.js "/path/to/mod" --import-csv attacks.csv attacks.json
     node combat.js "/path/to/mod" --export-csv spawns spawns.csv
@@ -147,6 +163,12 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+By default, --merge lists conflicts and writes nothing if any exist.
+Append --prefer-current or --prefer-incoming to choose the same side
+for every conflict. Separate edits from both recipes are kept. The CLI
+checks the combined build against your source files before writing a new
+recipe. Use the editor to pick different sides for individual conflicts.
 
 Append a recipe filename to either CSV command to use its values as
 the starting point. Use the same recipe for both commands. The CLI writes
@@ -179,7 +201,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.19.
+Open project reads projects saved by Tools 1.0 through 1.20.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -675,7 +697,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.20.0-GMod.zip
+extract KHDMC-Combat-Tools-1.21.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

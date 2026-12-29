@@ -2,7 +2,7 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Combat Tools 1.20](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.20.0/KHDMC-Combat-Tools-1.20.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.20.0/KHDMC-Combat-Tools-1.20.0-GMod.zip)
+**[Download KHDMC Combat Tools 1.21](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.21.0/KHDMC-Combat-Tools-1.21.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.21.0/KHDMC-Combat-Tools-1.21.0-GMod.zip)
 
 Extract the ZIP and choose an offline editor. Both run without Garry’s Mod.
 
@@ -12,11 +12,11 @@ Extract the ZIP and choose an offline editor. Both run without Garry’s Mod.
 
 **Recover a lost recipe** — Choose the untouched source folder, click **Recover recipe** and select the `installed` folder from an extracted local build. The editor checks that it can reproduce every changed file byte for byte. Review the results and save the JSON.
 
-Try `examples/combat-recipe.json` or use **Compare edited file** to import existing battle edits. **Merge recipe** checks for conflicts. Share the JSON and keep the generated OpenKH ZIP private because it contains game data. The [combat guide](tools/khdmc/README.txt) covers supported files, local builds and command-line tools. Credit to the original mod team and the OpenKH contributors.
+Try `examples/combat-recipe.json` or use **Compare edited file** to import existing battle edits. **Merge recipe** combines separate changes. If two recipes set the same field differently, choose the current or incoming value for each conflict and click **Apply merge**. Share the JSON and keep the generated OpenKH ZIP private because it contains game data. The [combat guide](tools/khdmc/README.txt) covers supported files, local builds and command-line tools. Credit to the original mod team and the OpenKH contributors.
 
 **Battle Lab** — Open `Battle Lab.html`. Under **Combos**, try **Flash deflect**. Move the incoming strike from frame 21 to 22. The swing gives way to Reflect. Choose **Flash counter** to practice the counterattack, or **Slapshot** for a quick close-range opener. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
 
-Battle Lab opens projects from 1.0 through 1.19. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
+Battle Lab opens projects from 1.0 through 1.20. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
 
 ## Combat preview
 

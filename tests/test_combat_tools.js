@@ -125,6 +125,23 @@ async function test() {
   assert.deepEqual(tools.merge(p,other),{...p,edits:[...p.edits,other.edits[1]]});
   assert.throws(()=>tools.merge(p,{...other,exp:3}),/Conflict at EXP/);
   assert.throws(()=>tools.merge(p,{...other,edits:[["atkp","1","Power",0]]}),/Conflict at atkp/);
+  const left=tools.merge(p,scene), right={...other,exp:3,glow:6250,ranks:[1200,...p.ranks.slice(1)],
+    edits:[["atkp","1","Power",0],other.edits[1],[room,"0/0/0","Delay",3],[mission,"header","BonusReward",9]]};
+  const originals=structuredClone([left,right]), conflicts=[];
+  const selected=tools.merge(left,right,c=>{
+    conflicts.push(c);
+    return ["EXP","rank 1",room+" / 0/0/0 / Delay"].includes(c.name) ? "current" : "incoming";
+  });
+  assert.deepEqual(conflicts.map(c=>[c.name,c.current,c.incoming]),[
+    ["EXP",2,3],["glow",6000,6250],["rank 1",1100,1200],["atkp / 1 / Power",123,0],
+    [room+" / 0/0/0 / Delay",-2,3],[mission+" / header / BonusReward",42,9]]);
+  assert.deepEqual(selected,{...left,glow:6250,edits:[right.edits[0],...left.edits.slice(1,5),
+    right.edits[3],left.edits[6],other.edits[1]]});
+  assert.deepEqual(tools.merge(left,right,()=>"current"),{...left,edits:[...left.edits,other.edits[1]]});
+  assert.equal(tools.merge(left,right,()=>"incoming").exp,3);
+  assert.throws(()=>tools.merge(left,right,()=>"skip"),/Conflict at EXP/);
+  assert.deepEqual([left,right],originals);
+  await tools.build(read,selected);
   const overlay=await tools.build(read,p);
   assert.equal(overlay.size,4);
   const battle=overlay.get("installed/00battle.bin");

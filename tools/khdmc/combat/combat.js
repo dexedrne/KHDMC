@@ -166,13 +166,15 @@ function createCombatTools(data) {
     }
     return p;
   }
-  function merge(left,right) {
+  function merge(left,right,choose) {
     validate(left);
     validate(right);
     function combine(name,a,b,base) {
       if (a===base) return b;
-      check(b===base || a===b,"Conflict at "+name+" ("+a+" vs "+b+"). No edits merged.");
-      return a;
+      if (b===base || a===b) return a;
+      const side=choose?.({name,current:a,incoming:b});
+      check(side==="current" || side==="incoming","Conflict at "+name+" ("+a+" vs "+b+"). No edits merged.");
+      return side==="current" ? a : b;
     }
     const p=blank();
     p.exp=combine("EXP",left.exp,right.exp,1);
@@ -182,10 +184,11 @@ function createCombatTools(data) {
     const fields=new Map();
     for (const edit of [...left.edits,...right.edits]) {
       const key=JSON.stringify(edit.slice(0,3));
-      if (fields.has(key)) combine(edit.slice(0,3).join(" / "),fields.get(key),edit[3]);
-      else p.edits.push(edit);
-      fields.set(key,edit[3]);
+      const existing=fields.get(key);
+      if (existing) existing[3]=combine(edit.slice(0,3).join(" / "),existing[3],edit[3]);
+      else fields.set(key,edit.slice());
     }
+    p.edits=[...fields.values()];
     return validate(p);
   }
   function targets(p) {
@@ -444,11 +447,13 @@ if (typeof require === "function" && require.main===module) {
   const fs = require("node:fs"), path = require("node:path");
   async function main([root,recipe,out,...extra]) {
     const csv=recipe==="--export-csv" || recipe==="--import-csv";
-    const valid=csv ? out && extra.length>=1 && extra.length<=2 && extra[0].endsWith(recipe==="--export-csv" ? ".csv" : ".json") :
+    const valid=recipe==="--merge" ? out && extra[1]?.endsWith(".json") &&
+      (extra.length===2 || extra.length===3 && ["--prefer-current","--prefer-incoming"].includes(extra[2])) :
+      csv ? out && extra.length>=1 && extra.length<=2 && extra[0].endsWith(recipe==="--export-csv" ? ".csv" : ".json") :
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if (fs.existsSync(path.join(root,"installed","00battle.bin"))) root=path.join(root,"installed");
     function read(key,dir=root) {
       const file=path.join(dir,key);
@@ -459,7 +464,22 @@ if (typeof require === "function" && require.main===module) {
       if (fs.statSync(file).size>524288) throw Error("Recipe exceeds 512 KiB.");
       return JSON.parse(fs.readFileSync(file,"utf8"));
     }
-    if (csv) {
+    if (recipe==="--merge") {
+      const [incoming,output,preference]=extra;
+      const conflicts=[];
+      const p=Combat.merge(readRecipe(out),readRecipe(incoming),conflict=>{
+        conflicts.push(conflict);
+        return preference==="--prefer-incoming" ? "incoming" : "current";
+      });
+      if (conflicts.length && !preference) {
+        for (const {name,current,incoming} of conflicts)
+          console.error(JSON.stringify(name),"current",current,"incoming",incoming);
+        throw Error(conflicts.length+" conflicts. Resolve in the editor or use --prefer-current or --prefer-incoming. No file written.");
+      }
+      if (Combat.targets(p).length) await Combat.build(read,p);
+      fs.writeFileSync(output,JSON.stringify(p,null,2)+"\n",{flag:"wx"});
+      console.log(conflicts.length,"conflicts resolved. Merged recipe written to",output);
+    } else if (csv) {
       const p=extra[1] ? readRecipe(extra[1]) : Combat.blank();
       let text, original, name=out;
       if (recipe==="--import-csv") {

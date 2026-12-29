@@ -116,10 +116,54 @@
   });
   async function importRecipe(file,merge) {
     if (file.size>524288) throw Error("Recipe exceeds 512 KiB.");
-    openRecipe(JSON.parse(await file.text()),merge,merge ? "Recipes merged." : "Recipe loaded.");
+    const incoming=JSON.parse(await file.text());
+    if (!merge) return openRecipe(incoming,false,"Recipe loaded.");
+    grid(incoming);
+    const conflicts=[];
+    const combined=Combat.merge(recipe,incoming,c=>{conflicts.push(c);return "current";});
+    if (!conflicts.length) return openRecipe(combined,true,"Recipes merged.");
+    resolveConflicts(incoming,conflicts);
   }
-  function openRecipe(incoming,merge,message) {
-    const p=merge ? Combat.merge(recipe,incoming) : incoming;
+  function resolveConflicts(incoming,conflicts) {
+    const dialog=$("mergePreview"), body=$("mergeChoices"), snapshot=JSON.stringify(recipe), source=local;
+    body.replaceChildren();
+    const choices=conflicts.map(({name,current,incoming},i)=>{
+      const tr=body.insertRow();
+      tr.insertCell().textContent=name;
+      return [current,incoming].map((value,j)=>{
+        const label=node("label"), box=node("input");
+        box.type="radio";
+        box.name="conflict"+i;
+        box.setAttribute("aria-label",(j ? "Incoming " : "Current ")+name+" "+value);
+        label.append(box,String(value));
+        tr.insertCell().append(label);
+        return box;
+      });
+    });
+    function update() {
+      const count=choices.filter(([a,b])=>!a.checked && !b.checked).length;
+      $("remaining").textContent=count+" of "+choices.length+" unresolved";
+      $("applyMerge").disabled=count!==0;
+    }
+    body.onchange=update;
+    for (const [index,id] of ["allCurrent","allIncoming"].entries()) {
+      $(id).onclick=()=>{for (const pair of choices) pair[index].checked=true;update();};
+    }
+    $("cancelMerge").onclick=()=>dialog.close();
+    $("applyMerge").onclick=()=>{
+      dialog.close();
+      if (source!==local || snapshot!==JSON.stringify(recipe)) return status("Settings changed. Merge the recipe again.",true);
+      try {
+        let i=0;
+        const p=Combat.merge(recipe,incoming,()=>choices[i++][0].checked ? "current" : "incoming");
+        openRecipe(p,true,"Recipes merged.");
+      } catch(e) {status(e.message,true);}
+    };
+    status();
+    update();
+    dialog.showModal();
+  }
+  function openRecipe(p,merge,message) {
     const next=grid(p);
     p.format=Combat.blank().format;
     if (!merge && Combat.targets(recipe).length && !confirm("Replace your current edits with this recipe?")) return status("Current edits kept.");

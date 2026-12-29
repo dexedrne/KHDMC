@@ -45,6 +45,11 @@ section,.panel{padding:20px;border:1px solid var(--line);border-radius:12px;back
 .item label{cursor:pointer;color:var(--ink);font-weight:500}
 .item details{margin:4px 0;font-size:13px;color:var(--dim)}
 dialog{width:min(660px,95vw);color:var(--ink)}
+#mergePreview table{table-layout:fixed}
+#mergePreview th:first-child{width:42%}
+#mergePreview label{display:block;padding:6px 0;cursor:pointer}
+#mergePreview input{width:auto;accent-color:var(--green);margin:0 6px 0 0}
+#mergePreview label:has(:checked){color:var(--green)}
 dialog::backdrop{background:#000a}
 dialog .list{max-height:50vh;margin-bottom:16px}
 summary{cursor:pointer;color:var(--blue)}
@@ -156,18 +161,25 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list" id="inventory"></div></section>
 <section id="reviewPage" hidden>
 <div class="row"><h2>Changes from the original files</h2><button id="reset">Clear all edits</button></div>
-<p>Share the JSON recipe with other modders. It contains settings and field edits. Each modder builds with their own matching files. Merge recipe combines separate edits and stops on conflicting values.</p>
+<p>Share the JSON recipe with other modders. It contains settings and field edits. Each modder builds with their own matching files. Merge recipe combines separate edits and lets you choose between conflicting values.</p>
 <p class="warn">Keep the ZIP private. It contains game data. Install it as a separate OpenKH mod with priority over the base mod. Other mods changing these same files can conflict.</p>
 <div class="list" id="changes"></div>
 </section>
 <input type="file" id="sheet" accept=".csv" hidden>
+<dialog id="mergePreview" class="panel" aria-labelledby="mergeTitle">
+<h2 id="mergeTitle">Resolve recipe conflicts</h2>
+<p>Choose the value to keep for each field. Separate edits and enemy selections from both recipes will be included.</p>
+<div class="actions"><button id="allCurrent">Use all current</button><button id="allIncoming">Use all incoming</button></div>
+<div class="list"><table><thead><tr><th>Setting or field</th><th>Current</th><th>Incoming</th></tr></thead><tbody id="mergeChoices"></tbody></table></div>
+<div class="row"><output id="remaining"></output><div class="actions"><button id="applyMerge" class="primary" disabled>Apply merge</button><button id="cancelMerge" autofocus>Cancel</button></div></div>
+</dialog>
 <dialog id="csvPreview" class="panel" aria-labelledby="csvTitle">
 <h2 id="csvTitle"></h2>
 <p>These values will replace the current recipe values. Check for older edits before applying.</p>
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.20 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.21 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>
