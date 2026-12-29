@@ -83,7 +83,7 @@
     $("findRow").value="";
     original=view;
     base=view && Combat.rows(view);
-    $("diff").disabled=!view;
+    $("diff").disabled=$("exportCsv").disabled=$("importCsv").disabled=!view;
     local=map;
     $("recover").disabled=false;
     $("source").textContent=map.size.toLocaleString("en-US")+" of 4,861 files found";
@@ -185,11 +185,40 @@
     I:"0 to 4,294,967,295",i:"−2,147,483,648 to 2,147,483,647",f:"32-bit decimal"};
   const table=()=>$("table").value, key=()=>$("field").value;
   for (const [name,label] of Object.entries(names)) $("table").add(new Option(label+" · "+name,name));
+  $("exportCsv").onclick=()=>{
+    try {
+      download("KHDMC-"+table()+".csv",Combat.exportCsv(original,recipe,table()));
+      status("Exported all "+base[table()].ids.length+" rows. Keep this CSV private.");
+    } catch(e) {status(e.message,true);}
+  };
+  $("cancelCsv").onclick=()=>$("csvPreview").close();
+  input("importCsv","sheet",async ([file])=>{
+    if (file.size>Combat.csvLimit) throw Error("CSV exceeds 4 MiB.");
+    const text=await file.text(), source=original, snapshot=JSON.stringify(recipe);
+    const {recipe:next,changes}=Combat.importCsv(source,recipe,text);
+    if (!changes.length) return status("The CSV matches your current values.");
+    const dialog=$("csvPreview"), body=$("csvChanges");
+    $("csvTitle").textContent=changes.length+" CSV change"+(changes.length===1?"":"s");
+    body.replaceChildren();
+    for (const values of changes) {
+      const tr=body.insertRow();
+      for (const v of values) tr.insertCell().textContent=v;
+      tr.lastChild.className="accent";
+    }
+    $("applyCsv").onclick=()=>{
+      dialog.close();
+      if (source!==original || snapshot!==JSON.stringify(recipe)) return status("Settings changed. Import the CSV again.",true);
+      if (change(next)) {
+        show("reviewPage");
+        status("Applied "+changes.length+" CSV change"+(changes.length===1?"":"s")+". Save your recipe to keep them.");
+      }
+    };
+    status();
+    dialog.showModal();
+  });
   function fields() {
     $("field").replaceChildren();
-    for (const k of Object.keys(tables[table()][1])) {
-      if (!k.startsWith("Padding")) $("field").add(new Option(k,k));
-    }
+    for (const k of Combat.editableFields(table())) $("field").add(new Option(k,k));
     const preferred={atkp:"Power",ptya:"Motion",enmp:"Experience",plrp:"Hp",lvup:"Exp",fmlv:"Exp"};
     if (preferred[table()]) $("field").value=preferred[table()];
     $("search").value="";

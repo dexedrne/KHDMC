@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.18
+KHDMC Combat Tools 1.19
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -50,6 +50,30 @@ included. The editor checks the SHA-256 of every build input.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
 
+Edit a battle table in a spreadsheet
+------------------------------------
+
+1. Open 00battle.bin and load any recipe you want to work from. Under
+   Battle tables, select a table and choose Export table CSV. This saves
+   every row with current values, even when the row filter is active.
+   Keep the CSV private because it contains game data.
+2. Edit numbers in a local spreadsheet. Keep Row first and keep its keys
+   intact. For example, atkp/127 identifies one attack even when several
+   attacks share an ID. Sort whole rows together. You can delete rows
+   and columns to leave those values alone. Keep at least one field.
+3. Save as UTF-8 CSV with commas and decimal points. Use numeric values
+   only. Empty cells, duplicate keys, unknown fields and out-of-range
+   values stop the import. Each CSV covers one table and can be up to
+   4 MiB. The final recipe can contain up to 2,048 field edits.
+4. Choose Import CSV. Review every change against your current recipe.
+   Values in the sheet replace the corresponding cells, so an old export
+   can undo newer edits. Choose Apply changes or Cancel. Save the JSON
+   recipe to share your changes.
+
+Experience values include the EXP multiplier. Importing sets individual
+rewards without changing that multiplier. Restoring the multiplied value
+removes the individual override. Decimal fields use 32-bit float precision.
+
 Recover a recipe from a local build
 -----------------------------------
 
@@ -89,9 +113,15 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" ../examples/combat-recipe.json
     node combat.js "/path/to/mod" ../examples/combat-recipe.json local.zip
 
+    node combat.js "/path/to/mod" --export-csv atkp attacks.csv
+    node combat.js "/path/to/mod" --import-csv attacks.csv attacks.json
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+Append a recipe filename to either CSV command to use its values as
+the starting point. Use the same recipe for both commands. The CLI writes
+a new file without a preview. Open the JSON in the editor for review.
 
 Use --recover with a new JSON filename. Existing files are never replaced.
 Use --inspect to list row IDs, labels and current fields. Each recipe
@@ -120,7 +150,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.17.
+Open project reads projects saved by Tools 1.0 through 1.18.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -616,7 +646,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.18.0-GMod.zip
+extract KHDMC-Combat-Tools-1.19.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

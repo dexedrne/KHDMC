@@ -44,6 +44,9 @@ section,.panel{padding:20px;border:1px solid var(--line);border-radius:12px;back
 .item small{display:block}
 .item label{cursor:pointer;color:var(--ink);font-weight:500}
 .item details{margin:4px 0;font-size:13px;color:var(--dim)}
+dialog{width:min(660px,95vw);color:var(--ink)}
+dialog::backdrop{background:#000a}
+dialog .list{max-height:50vh;margin-bottom:16px}
 summary{cursor:pointer;color:var(--blue)}
 table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:14px;text-align:left}
 th{position:sticky;top:0;background:#222a34;font-size:13px;color:var(--dim)}
@@ -100,6 +103,17 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p>Pick an attack row to copy its Power into a test fighter. Open the downloaded project in Battle Lab to rehearse the combo. The simulation uses Arena scoring.</p>
 <div class="fields"><label>Fighter<select id="fighter"></select></label><label>Contact<select id="slot"></select></label></div>
 <button id="testPower">Save Battle Lab project</button>
+<hr>
+<h3>Spreadsheet editing</h3>
+<p>Export the whole table with your current edits. Keep the Row keys. You can remove rows and columns to import just the cells you want. Keep CSV files private.</p>
+<div class="actions"><button id="exportCsv" disabled>Export table CSV</button><button id="importCsv" disabled>Import CSV</button></div>
+<input type="file" id="sheet" accept=".csv" hidden>
+<dialog id="csvPreview" class="panel" aria-labelledby="csvTitle">
+<h2 id="csvTitle"></h2>
+<p>These values will replace the current recipe values. Check for older edits before applying.</p>
+<div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
+<div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
+</dialog>
 </section>
 </div>
 <div id="encounterPage" class="grid" hidden>
@@ -148,7 +162,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p class="warn">Keep the ZIP private. It contains game data. Install it as a separate OpenKH mod with priority over the base mod. Other mods changing these same files can conflict.</p>
 <div class="list" id="changes"></div>
 </section>
-<footer>KHDMC Combat Tools 1.18 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.19 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

@@ -78,6 +78,26 @@ async function test() {
   p.enemies=["obj/test.mdlx"];
   p.ranks[0]=1100;
   p.glow=6000;
+  const csv=tools.exportCsv(original,p,"atkp");
+  assert.equal(csv,"Row,Id,Power\r\natkp/0,7,0\r\natkp/1,7,123\r\n");
+  assert.deepEqual(tools.importCsv(original,p,csv),{recipe:p,changes:[]});
+  const partial='\ufeff"Row","Power"\r\n"atkp/1","0"\r\natkp/0,99\r\n';
+  const batch=tools.importCsv(original,p,partial);
+  assert.deepEqual(batch.changes,[["atkp/1","Power",123,0],["atkp/0","Power",0,99]]);
+  assert.deepEqual(batch.recipe,{...p,edits:[...p.edits.slice(1),["atkp","0","Power",99]]});
+  const exp=tools.importCsv(original,p,"Row,Experience\nenmp/0,2200");
+  assert.equal(exp.recipe.exp,2);
+  assert.deepEqual(exp.recipe.edits,p.edits.slice(0,2));
+  const comboCsv=tools.importCsv(original,p,"Row,Near\nptya/0/0,2.1e-1");
+  assert.deepEqual(comboCsv.changes,[["ptya/0/0","Near",1.5,Math.fround(0.21)]]);
+  assert.throws(()=>tools.exportCsv(original,p,"constructor"),/table/);
+  for (const bad of ["","Row,Power","Row,Power,Power\natkp/1,4,5","Row,constructor\natkp/0,1",
+    "Row,Power\natkp/0,11\natkp/0,22","Row,Power\natkp/0,7\nenmp/0,9","Row,Power\natkp/9,5",
+    "Row,Power\natkp/0,2,1","Row,Power\natkp/0,2\natkp/1,65536",
+    ...["","=1+2","1.25","0x20","1e-500","NaN","Infinity","-1",'5"'].map(v=>"Row,Power\natkp/0,"+v)])
+    assert.throws(()=>tools.importCsv(original,p,bad),/CSV/);
+  assert.equal(tools.exportCsv(original,p,"atkp"),csv);
+  assert.equal(tools.rows(original).atkp.field("1","Power"),0);
   const other={...tools.blank(),edits:[p.edits[0],["atkp","0","Power",100]],enemies:p.enemies};
   assert.deepEqual(tools.merge(p,p),p);
   assert.deepEqual(tools.merge(p,other),{...p,edits:[...p.edits,other.edits[1]]});
