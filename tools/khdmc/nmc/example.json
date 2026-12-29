@@ -1,0 +1,8 @@
+{
+  "format": "khdmc-nmc/1",
+  "exp": 2,
+  "ranks": [1100, 2500, 4000, 5500, 7000, 8500],
+  "glow": 6000,
+  "enemies": ["obj/B_CA020.mdlx"],
+  "edits": []
+}

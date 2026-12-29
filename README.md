@@ -2,11 +2,17 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Tools 1.15](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.15.0/KHDMC-Tools-1.15.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.15.0/KHDMC-Tools-1.15.0-GMod.zip)
+**[Download KHDMC Tools 1.16](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.16.0/KHDMC-Tools-1.16.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.16.0/KHDMC-Tools-1.16.0-GMod.zip)
 
-Extract the tools ZIP and open `KHDMC Tools.html` offline. Under **Combos**, try **Flash deflect**. Move the incoming strike from frame 21 to 22. The swing gives way to Reflect. Choose **Flash counter** to practice the counterattack, or **Slapshot** for a quick close-range opener. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
+Extract the ZIP and choose an offline editor. Both run without Garry’s Mod.
 
-Tools 1.15 opens projects from 1.0 through 1.14. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
+**NMC Workshop** — Open `NMC Workshop.html` and choose your Nobody May Cry PC folder or its `00battle.bin`. Edit attack power, combo routes, enemy stats and rewards across 12 tables. Tune style ranks, choose harder enemy scripts for Standard and check all 4,861 paths in the file inventory. Try `examples/nmc-recipe.json` to see a build before changing anything.
+
+Use **Compare edited file** to turn existing battle edits into a recipe. **Merge recipe** checks for conflicts. Share the JSON and keep the generated OpenKH ZIP private because it contains game data. The [workshop guide](tools/khdmc/README.txt) covers supported files, local builds and the command-line runner. Built on [Nobody May Cry, decomposed](https://github.com/dexedrne/nmc-decomposed). Credit to Project Nobody May Cry and the OpenKH contributors.
+
+**Battle Lab** — Open `KHDMC Tools.html`. Under **Combos**, try **Flash deflect**. Move the incoming strike from frame 21 to 22. The swing gives way to Reflect. Choose **Flash counter** to practice the counterattack, or **Slapshot** for a quick close-range opener. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
+
+Tools 1.16 opens projects from 1.0 through 1.15. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
 
 ## Combat preview
 
