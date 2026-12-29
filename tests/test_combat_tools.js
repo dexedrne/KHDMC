@@ -55,6 +55,28 @@ async function test() {
   const scene={...tools.blank(),edits:[[room,"0/0/0","X",1.25],[room,"0/0/0","Delay",-2],
     [mission,"header","BonusReward",42],[mission,"command/0","Parameter 3",17]]};
   assert.deepEqual(tools.targets(scene),[room,mission]);
+  const records=new Map();
+  for (const path of [room,mission]) records.set(path,tools.encounter(path,await tools.source(read,path)));
+  for (const group of ["spawns","missions","commands"]) {
+    const sheet=tools.exportCsv(null,scene,group,records);
+    assert.deepEqual(tools.importCsv(null,scene,sheet,records),{recipe:scene,changes:[]});
+  }
+  const spawnId="spawns/"+room+"#0/0/0", cmdId="commands/"+mission+"#command/0 Gauge";
+  const update=text=>tools.importCsv(null,scene,text,records);
+  const spawnChange=update("Row,Delay,X\n"+spawnId+",0,2.5");
+  assert.deepEqual(spawnChange.changes,[[spawnId,"Delay",-2,0],[spawnId,"X",1.25,2.5]]);
+  assert.deepEqual(spawnChange.recipe.edits,[[room,"0/0/0","X",2.5],...scene.edits.slice(2)]);
+  assert.equal(records.get(room).get("0/0/0").field("X"),0);
+  const missionChange=update("Row,BonusReward\nmissions/"+mission+"#header,99");
+  assert.equal(missionChange.recipe.edits[2][3],99);
+  const commands=tools.exportCsv(null,scene,"commands",records);
+  assert.equal(commands,"Row,Parameter 1,Parameter 2,Parameter 3,Parameter 4\r\n"+cmdId+",0,0,17,NA\r\n");
+  assert.equal(update(commands.replace(",17,",",19,")).recipe.edits[3][3],19);
+  for (const bad of [commands.replace("NA","0"),commands.replace("Gauge","Timer"),
+    "Row,X\n"+spawnId+",4\n"+spawnId+",5","Row,Delay\n"+spawnId+",32768",
+    "Row,X\nspawns/../bad#0/0/0,1","Row,X\n"+spawnId+",NA","Row,Flags\n"+spawnId+",1"])
+    assert.throws(()=>update(bad),/CSV/);
+  assert.throws(()=>tools.importCsv(null,scene,commands,new Map()),/verified/);
   const result=await tools.build(read,scene);
   const expected=Buffer.from(inputs.get(room));
   expected.writeFloatLE(1.25,32+52+4);

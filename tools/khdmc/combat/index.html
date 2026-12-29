@@ -107,13 +107,6 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <h3>Spreadsheet editing</h3>
 <p>Export the whole table with your current edits. Keep the Row keys. You can remove rows and columns to import just the cells you want. Keep CSV files private.</p>
 <div class="actions"><button id="exportCsv" disabled>Export table CSV</button><button id="importCsv" disabled>Import CSV</button></div>
-<input type="file" id="sheet" accept=".csv" hidden>
-<dialog id="csvPreview" class="panel" aria-labelledby="csvTitle">
-<h2 id="csvTitle"></h2>
-<p>These values will replace the current recipe values. Check for older edits before applying.</p>
-<div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
-<div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
-</dialog>
 </section>
 </div>
 <div id="encounterPage" class="grid" hidden>
@@ -124,6 +117,11 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="fields"><label>Find a row<input type="search" id="findRow" placeholder="Object ID or command"></label>
 <label>Row<select id="record"></select></label></div>
 <small id="matches"></small>
+<hr>
+<h3>Edit across archives</h3>
+<p>Export all verified rows in one sheet, including your applied edits. Keep the Row keys and any NA cells intact. You can remove rows or columns before import. Keep CSVs private.</p>
+<label>Encounter sheet<select id="sceneSheet" disabled></select></label>
+<div class="actions" style="margin-top:12px"><button id="exportSceneCsv" disabled>Export CSV</button><button id="importSceneCsv" disabled>Import CSV</button></div>
 </section>
 <section>
 <h2 id="recordTitle">Encounter fields</h2>
@@ -162,7 +160,14 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p class="warn">Keep the ZIP private. It contains game data. Install it as a separate OpenKH mod with priority over the base mod. Other mods changing these same files can conflict.</p>
 <div class="list" id="changes"></div>
 </section>
-<footer>KHDMC Combat Tools 1.19 · PC revision 79a23a6d</footer>
+<input type="file" id="sheet" accept=".csv" hidden>
+<dialog id="csvPreview" class="panel" aria-labelledby="csvTitle">
+<h2 id="csvTitle"></h2>
+<p>These values will replace the current recipe values. Check for older edits before applying.</p>
+<div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
+<div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
+</dialog>
+<footer>KHDMC Combat Tools 1.20 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

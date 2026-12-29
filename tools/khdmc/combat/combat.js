@@ -208,51 +208,89 @@ function createCombatTools(data) {
     check(Object.hasOwn(tables,name),"Unknown battle table "+name);
     return Object.keys(tables[name][1]).filter(k=>!k.startsWith("Padding"));
   }
-  function exportCsv(original,p,name) {
+  const encounterSheets={
+    spawns:Object.keys(entityFields), missions:Object.keys(missionFields),
+    commands:["Parameter 1","Parameter 2","Parameter 3","Parameter 4"]
+  };
+  function encounterSheet(path,id) {
+    return path.startsWith("ard/") ? "spawns" : id==="header" ? "missions" : "commands";
+  }
+  const editKey=(name,id,k)=>JSON.stringify([name,id,k]);
+  function csvTable(original,p,name,scenes) {
+    validate(p);
+    const edits=new Map(p.edits.map(e=>[editKey(...e),e])), records=new Map();
+    if (Object.hasOwn(encounterSheets,name)) {
+      for (const [path,rows] of scenes || []) {
+        if (!archives.has(path)) continue;
+        for (const [id,row] of rows) {
+          if (name!==encounterSheet(path,id)) continue;
+          const label=name+"/"+path+"#"+id+(name==="commands" ? " "+row.label : "");
+          records.set(label,{name:path,id,fields:row.fields,base:row.field,
+            field:(k,value)=>row.field(k,value ?? edits.get(editKey(path,id,k))?.[3],true)});
+        }
+      }
+      check(records.size,"No verified rows for "+name+". Choose the matching source folder.");
+      return {fields:encounterSheets[name],records,edits};
+    }
     const fields=editableFields(name);
-    const t=tune(new DataView(original.buffer.slice(0)),validate(p))[name];
+    check(original,"Open the matching 00battle.bin for battle tables.");
+    const base=rows(original)[name], current=tune(new DataView(original.buffer.slice(0)),p)[name];
+    for (const id of current.ids) {
+      records.set(name+"/"+id,{name,id,fields,field:(k,value)=>current.field(id,k,value),
+        base:k=>base.field(id,k)*(name==="enmp" && k==="Experience" ? p.exp : 1)});
+    }
+    return {fields,records,edits};
+  }
+  function exportCsv(original,p,name,scenes) {
+    const {fields,records}=csvTable(original,p,name,scenes);
     const lines=[["Row",...fields].join(",")];
-    for (const id of t.ids) lines.push([name+"/"+id,...fields.map(k=>t.field(id,k))].join(","));
+    for (const [label,row] of records) {
+      lines.push([label,...fields.map(k=>row.fields.includes(k) ? row.field(k) : "NA")].join(","));
+    }
     return lines.join("\r\n")+"\r\n";
   }
   const csvLimit=4*1024*1024;
-  function importCsv(original,p,text) {
+  // Only row keys, field names and numbers are valid, so cells never contain commas or newlines.
+  const cells=(line,limit)=>line.split(",",limit).map(v=>v.trim().replace(/^"([^"]*)"$/,"$1"));
+  function csvName(text) {
     check(text.length<=csvLimit,"CSV exceeds 4 MiB.");
-    // Only row keys, field names and numbers are valid, so cells never contain commas or newlines.
-    const grid=rows(original);
-    const maxColumns=Math.max(...Object.values(grid).map(t=>t.fields.length))+1;
-    const maxRows=Math.max(...Object.values(grid).map(t=>t.ids.length));
-    const cells=line=>line.split(",",maxColumns+1).map(v=>v.trim().replace(/^"([^"]*)"$/,"$1"));
-    const lines=text.trim().split(/\r\n?|\n/,maxRows+2);
-    check(lines.length<=maxRows+1,"Too many CSV rows for a battle table.");
-    const [first,...fields]=cells(lines[0]);
-    check(lines.length>1 && first==="Row" && fields.length && new Set(fields).size===fields.length,
-      "CSV needs Row, unique field names and at least one data row.");
-    const name=cells(lines[1])[0].split("/")[0];
-    check(Object.hasOwn(tables,name),"Unknown CSV table "+name);
-    const allowed=editableFields(name);
+    const line=text.trim().split(/\r\n?|\n/,2)[1];
+    check(line,"CSV needs a header and at least one data row.");
+    return cells(line,1)[0].split("/")[0];
+  }
+  function importCsv(original,p,text,scenes) {
+    const name=csvName(text);
+    check(Object.hasOwn(tables,name) || Object.hasOwn(encounterSheets,name),"Unknown CSV table "+name);
+    const {fields:allowed,records,edits}=csvTable(original,p,name,scenes);
+    const lines=text.trim().split(/\r\n?|\n/,records.size+2);
+    check(lines.length<=records.size+1,"Too many CSV rows for "+name+".");
+    const [first,...fields]=cells(lines[0],allowed.length+2);
+    check(first==="Row" && fields.length && new Set(fields).size===fields.length,
+      "CSV needs Row and unique field names.");
     for (const k of fields) check(allowed.includes(k),"Unknown CSV field "+k+" for "+name);
-    const base=grid[name], current=tune(new DataView(original.buffer.slice(0)),validate(p))[name];
-    const remaining=new Set(current.ids);
-    const edits=new Map(p.edits.map(e=>[JSON.stringify(e.slice(0,3)),e])), changes=[];
+    const changes=[];
     for (let i=1;i<lines.length;i++) {
-      const [label,...values]=cells(lines[i]), id=label.slice(name.length+1);
+      const [label,...values]=cells(lines[i],fields.length+2), row=records.get(label);
       const where="CSV line "+(i+1);
-      check(label.startsWith(name+"/") && remaining.delete(id),where+" has an unknown or duplicate row.");
+      check(row,where+" has an unknown or duplicate row.");
+      records.delete(label);
       check(values.length===fields.length,where+" has the wrong number of cells.");
       fields.forEach((k,j)=>{
         const raw=values[j];
+        if (!row.fields.includes(k)) {
+          check(raw==="NA",where+" has no "+k+". Keep NA in this cell.");
+          return;
+        }
         check(raw.length<=64 && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw),where+" needs a number for "+k+".");
-        const before=current.field(id,k);
+        const before=row.field(k);
         let after;
-        try { after=current.field(id,k,Number(raw)); }
+        try { after=row.field(k,Number(raw)); }
         catch (e) { throw Error(where+" · "+e.message); }
         check(after!==0 || !/[1-9]/.test(raw.split(/[eE]/)[0]),where+" is too small for "+k+".");
         if (before===after) return;
-        const key=JSON.stringify([name,id,k]);
-        const fallback=base.field(id,k)*(name==="enmp" && k==="Experience" ? p.exp : 1);
-        if (after===fallback) edits.delete(key);
-        else edits.set(key,[name,id,k,after]);
+        const key=editKey(row.name,row.id,k);
+        if (after===row.base(k)) edits.delete(key);
+        else edits.set(key,[row.name,row.id,k,after]);
         changes.push([label,k,before,after]);
         // A full recipe can remove every old edit and add as many new ones.
         check(changes.length<=2*maxEdits,"CSV exceeds the recipe limit of 2,048 field edits.");
@@ -395,7 +433,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,archivePaths,encounter,applyEncounter,blank,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,archivePaths,encounter,applyEncounter,blank,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -422,14 +460,25 @@ if (typeof require === "function" && require.main===module) {
       return JSON.parse(fs.readFileSync(file,"utf8"));
     }
     if (csv) {
-      const original=await Combat.source(read,Combat.battle);
       const p=extra[1] ? readRecipe(extra[1]) : Combat.blank();
+      let text, original, name=out;
+      if (recipe==="--import-csv") {
+        if (fs.statSync(out).size>Combat.csvLimit) throw Error("CSV exceeds 4 MiB.");
+        text=fs.readFileSync(out,"utf8");
+        name=Combat.csvName(text);
+      }
+      const scenes=new Map();
+      if (Object.hasOwn(Combat.encounterSheets,name)) {
+        for (const key of Combat.archivePaths) {
+          if (key.startsWith("ard/")!==(name==="spawns") || !fs.existsSync(path.join(root,key))) continue;
+          scenes.set(key,Combat.encounter(key,await Combat.source(read,key)));
+        }
+      } else original=await Combat.source(read,Combat.battle);
       if (recipe==="--export-csv") {
-        fs.writeFileSync(extra[0],Combat.exportCsv(original,p,out),{flag:"wx"});
+        fs.writeFileSync(extra[0],Combat.exportCsv(original,p,name,scenes),{flag:"wx"});
         console.log("Table exported. Keep this CSV private.");
       } else {
-        if (fs.statSync(out).size>Combat.csvLimit) throw Error("CSV exceeds 4 MiB.");
-        const result=Combat.importCsv(original,p,fs.readFileSync(out,"utf8"));
+        const result=Combat.importCsv(original,p,text,scenes);
         fs.writeFileSync(extra[0],JSON.stringify(result.recipe,null,2)+"\n",{flag:"wx"});
         console.log(result.changes.length,"cells changed. Recipe written to",extra[0]);
       }

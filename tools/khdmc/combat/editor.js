@@ -84,6 +84,15 @@
     original=view;
     base=view && Combat.rows(view);
     $("diff").disabled=$("exportCsv").disabled=$("importCsv").disabled=!view;
+    $("sceneSheet").replaceChildren();
+    const counts={spawns:0,missions:0,commands:0};
+    for (const [path,rows] of scenes) {
+      for (const id of rows.keys()) counts[Combat.encounterSheet(path,id)]++;
+    }
+    for (const [group,title] of Object.entries({spawns:"Room spawns",missions:"Mission settings",commands:"Mission commands"})) {
+      if (counts[group]) $("sceneSheet").add(new Option(title+" · "+counts[group]+" rows",group));
+    }
+    $("sceneSheet").disabled=$("exportSceneCsv").disabled=$("importSceneCsv").disabled=!$("sceneSheet").length;
     local=map;
     $("recover").disabled=false;
     $("source").textContent=map.size.toLocaleString("en-US")+" of 4,861 files found";
@@ -185,17 +194,21 @@
     I:"0 to 4,294,967,295",i:"−2,147,483,648 to 2,147,483,647",f:"32-bit decimal"};
   const table=()=>$("table").value, key=()=>$("field").value;
   for (const [name,label] of Object.entries(names)) $("table").add(new Option(label+" · "+name,name));
-  $("exportCsv").onclick=()=>{
+  function exportSheet(name) {
     try {
-      download("KHDMC-"+table()+".csv",Combat.exportCsv(original,recipe,table()));
-      status("Exported all "+base[table()].ids.length+" rows. Keep this CSV private.");
+      const csv=Combat.exportCsv(original,recipe,name,scenes);
+      download("KHDMC-"+name+".csv",csv);
+      status("Exported "+(csv.split("\n").length-2)+" rows. Keep this CSV private.");
     } catch(e) {status(e.message,true);}
-  };
+  }
+  $("exportCsv").onclick=()=>exportSheet(table());
+  $("exportSceneCsv").onclick=()=>exportSheet($("sceneSheet").value);
+  $("importSceneCsv").onclick=()=>$("sheet").click();
   $("cancelCsv").onclick=()=>$("csvPreview").close();
   input("importCsv","sheet",async ([file])=>{
     if (file.size>Combat.csvLimit) throw Error("CSV exceeds 4 MiB.");
-    const text=await file.text(), source=original, snapshot=JSON.stringify(recipe);
-    const {recipe:next,changes}=Combat.importCsv(source,recipe,text);
+    const text=await file.text(), source=local, snapshot=JSON.stringify(recipe);
+    const {recipe:next,changes}=Combat.importCsv(original,recipe,text,scenes);
     if (!changes.length) return status("The CSV matches your current values.");
     const dialog=$("csvPreview"), body=$("csvChanges");
     $("csvTitle").textContent=changes.length+" CSV change"+(changes.length===1?"":"s");
@@ -207,7 +220,7 @@
     }
     $("applyCsv").onclick=()=>{
       dialog.close();
-      if (source!==original || snapshot!==JSON.stringify(recipe)) return status("Settings changed. Import the CSV again.",true);
+      if (source!==local || snapshot!==JSON.stringify(recipe)) return status("Settings changed. Import the CSV again.",true);
       if (change(next)) {
         show("reviewPage");
         status("Applied "+changes.length+" CSV change"+(changes.length===1?"":"s")+". Save your recipe to keep them.");

@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.19
+KHDMC Combat Tools 1.20
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -74,6 +74,30 @@ Experience values include the EXP multiplier. Importing sets individual
 rewards without changing that multiplier. Restoring the multiplied value
 removes the individual override. Decimal fields use 32-bit float precision.
 
+Edit encounters across archives
+--------------------------------
+
+Choose your source folder, load any existing recipe and open Encounters.
+After editing a row in the browser, choose Apply row before exporting.
+Under Edit across archives, select one sheet and choose Export CSV.
+
+- Room spawns includes object IDs, positions, rotations, delays and other
+  spawn fields. For example, keep just Row and Delay to adjust timing.
+- Mission settings includes one header per mission with flags, rewards
+  and other settings.
+- Mission commands includes timer, counter, gauge and drive refill
+  parameters. NA marks a parameter the command does not store. Keep NA
+  unchanged. A value of zero changes an existing parameter.
+
+Each sheet includes all verified rows in the group, regardless of the
+selected archive or filter. Row keys contain the archive path and record
+index. Keep each key with its row, including command names. To edit only
+some records, delete the other rows from your local CSV.
+
+Choose Import CSV, review the changed values and choose Apply changes
+or Cancel. An unknown row, duplicate key or invalid value stops the
+entire import. The same size, privacy and recipe limits apply as above.
+
 Recover a recipe from a local build
 -----------------------------------
 
@@ -115,6 +139,11 @@ Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --export-csv atkp attacks.csv
     node combat.js "/path/to/mod" --import-csv attacks.csv attacks.json
+    node combat.js "/path/to/mod" --export-csv spawns spawns.csv
+    node combat.js "/path/to/mod" --export-csv missions missions.csv
+    node combat.js "/path/to/mod" --export-csv commands commands.csv
+    node combat.js "/path/to/mod" --import-csv spawns.csv rooms.json
+    node combat.js "/path/to/mod" --import-csv missions.csv combined.json rooms.json
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
@@ -150,7 +179,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.18.
+Open project reads projects saved by Tools 1.0 through 1.19.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -646,7 +675,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.19.0-GMod.zip
+extract KHDMC-Combat-Tools-1.20.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
