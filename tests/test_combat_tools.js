@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {createHash} = require("node:crypto");
-const createWorkshop = require("../tools/khdmc/nmc/nmc.js");
+const createCombatTools = require("../tools/khdmc/combat/combat.js");
 
 // Small, synthetic BAR with two attack rows sharing an ID, rewards and grouped combo rows.
 const files={}, inputs=new Map();
@@ -10,8 +10,9 @@ function add(path,parts) {
   const b=Buffer.alloc(pos+parts.reduce((n,[,p])=>n+p.length,0));
   b.write("BAR\x01");
   b.writeUInt32LE(parts.length,4);
-  parts.forEach(([name,part],i)=>{
+  parts.forEach(([name,part,kind=0],i)=>{
     const at=16+i*16;
+    b.writeUInt16LE(kind,at);
     b.write(name,at+4);
     b.writeUInt32LE(pos,at+8);
     b.writeUInt32LE(part.length,at+12);
@@ -34,53 +35,81 @@ combo.writeUInt32LE(1,16);
 add("00battle.bin",[["atkp",attack],["enmp",rewards],["ptya",combo]]);
 add("obj/test.mdlx",[["test",Buffer.alloc(80)]]);
 add("obj/style.mdlx",[["a",Buffer.alloc(0)],["b",Buffer.alloc(0)],["c",Buffer.alloc(50000)]]);
-const workshop=createWorkshop({
+const room="ard/us/test.ard", mission="msn/us/test.bar";
+const spawn=Buffer.alloc(8+44+64), header=Buffer.alloc(44);
+spawn.writeUInt32LE(2);
+spawn.writeUInt32LE(1,4);
+spawn.writeInt16LE(1,12);
+header.writeUInt16LE(6,28);
+header.writeUInt16LE(4,30); // Only three parameters fit.
+add(room,[["test",spawn,12]]);
+files[room][2]="rooms";
+add(mission,[["test",header,2]]);
+const tools=createCombatTools({
   files, actors:{"obj/test.mdlx":{ordinal:0,helper:2,branches:[[10]]}},style:"obj/style.mdlx",
   ranks:[1000,2500,4000,5500,7000,8500],recovery:[500,1500,3000,4500,6000,7500,9000],
   tables:{atkp:[4,{Id:[0,"<H"],Power:[2,"<H"]}],enmp:[2,{Experience:[0,"<H"]}],ptya:[4,{Near:[0,"<f"]}]}
 });
 async function test() {
   const read=key=>inputs.get(key);
-  const original=await workshop.source(read,workshop.battle);
-  const p=workshop.blank();
-  await assert.rejects(workshop.build(read,p),/Change/);
+  const scene={...tools.blank(),edits:[[room,"0/0/0","X",1.25],[room,"0/0/0","Delay",-2],
+    [mission,"header","BonusReward",42],[mission,"command/0","Parameter 3",17]]};
+  assert.deepEqual(tools.targets(scene),[room,mission]);
+  const result=await tools.build(read,scene);
+  const expected=Buffer.from(inputs.get(room));
+  expected.writeFloatLE(1.25,32+52+4);
+  expected.writeInt16LE(-2,32+52+42);
+  assert.deepEqual(Buffer.from(result.get("installed/"+room)),expected);
+  const changed=Buffer.from(result.get("installed/"+mission));
+  assert.equal(changed.readUInt8(32+13),42);
+  assert.equal(changed.readUInt32LE(32+40),17);
+  const entry=tools.encounter(room,await tools.source(read,room)).get("0/0/0");
+  assert.equal(entry.field("X",1.1,true),Math.fround(1.1));
+  assert.equal(entry.field("X"),0);
+  for (const edit of [[mission,"command/0","Parameter 4",1],[mission,"header","BonusReward",256],
+    [room,"0/0/0","Delay",0.5],[room,"0/0/0","X",1e50],[room,"0/0/1","X",1],["../test","header","Flags",1]])
+    await assert.rejects(tools.build(read,{...scene,edits:[edit]}),/Unknown|outside|Invalid/);
+  assert.throws(()=>tools.merge(scene,{...scene,edits:[[room,"0/0/0","Delay",1]]}),/Conflict/);
+  const original=await tools.source(read,tools.battle);
+  const p=tools.blank();
+  await assert.rejects(tools.build(read,p),/Change/);
   p.edits=[["atkp","1","Power",123],["ptya","0/0","Near",1.5],["enmp","0","Experience",42]];
   p.exp=2;
   p.enemies=["obj/test.mdlx"];
   p.ranks[0]=1100;
   p.glow=6000;
-  const other={...workshop.blank(),edits:[p.edits[0],["atkp","0","Power",100]],enemies:p.enemies};
-  assert.deepEqual(workshop.merge(p,p),p);
-  assert.deepEqual(workshop.merge(p,other),{...p,edits:[...p.edits,other.edits[1]]});
-  assert.throws(()=>workshop.merge(p,{...other,exp:3}),/Conflict at EXP/);
-  assert.throws(()=>workshop.merge(p,{...other,edits:[["atkp","1","Power",0]]}),/Conflict at atkp/);
-  const overlay=await workshop.build(read,p);
+  const other={...tools.blank(),edits:[p.edits[0],["atkp","0","Power",100]],enemies:p.enemies};
+  assert.deepEqual(tools.merge(p,p),p);
+  assert.deepEqual(tools.merge(p,other),{...p,edits:[...p.edits,other.edits[1]]});
+  assert.throws(()=>tools.merge(p,{...other,exp:3}),/Conflict at EXP/);
+  assert.throws(()=>tools.merge(p,{...other,edits:[["atkp","1","Power",0]]}),/Conflict at atkp/);
+  const overlay=await tools.build(read,p);
   assert.equal(overlay.size,4);
   const battle=overlay.get("installed/00battle.bin");
-  const grid=workshop.rows(new DataView(battle.buffer));
+  const grid=tools.rows(new DataView(battle.buffer));
   assert.equal(grid.atkp.field("0","Power"),0);
   assert.equal(grid.atkp.field("1","Power"),123);
   assert.equal(grid.enmp.field("0","Experience"),42);
   assert.deepEqual(grid.ptya.ids,["0/0"]);
   assert.equal(grid.ptya.field("0/0","Near"),1.5);
-  assert.equal(workshop.rows(original).atkp.field("1","Power"),0);
+  assert.equal(tools.rows(original).atkp.field("1","Power"),0);
   assert.equal(overlay.get("installed/obj/test.mdlx")[32+16+2*14],253);
   assert.equal(overlay.get("installed/obj/test.mdlx")[32+16+2*7],1);
   assert.equal(new DataView(overlay.get("installed/obj/style.mdlx").buffer).getFloat32(64+16+2*24785,true),1100);
   assert.equal(new TextDecoder().decode(overlay.get("mod.yml")).match(/method: copy/g).length,3);
-  const replay={...p,exp:1,edits:workshop.compare(original,battle)};
-  assert.deepEqual(workshop.zip(await workshop.build(read,replay)),workshop.zip(overlay));
+  const replay={...p,exp:1,edits:tools.compare(original,battle)};
+  assert.deepEqual(tools.zip(await tools.build(read,replay)),tools.zip(overlay));
   const broken=battle.slice();
   broken[0]=0;
-  assert.throws(()=>workshop.compare(original,broken),/outside supported/);
-  await assert.rejects(workshop.build(()=>broken,p),/incompatible/);
-  await assert.rejects(workshop.build(()=>null,p),/Missing/);
+  assert.throws(()=>tools.compare(original,broken),/outside supported/);
+  await assert.rejects(tools.build(()=>broken,p),/incompatible/);
+  await assert.rejects(tools.build(()=>null,p),/Missing/);
   for (const patch of [{exp:65},{exp:-1},{glow:10000},{glow:0.1},{ranks:[500,...p.ranks.slice(1)]},
     {enemies:["../other"]},{enemies:[...p.enemies,...p.enemies]},{edits:[p.edits[0],p.edits[0]]},
     {edits:[["atkp","0","Power",-1]]},{edits:[["atkp","0","Power",65536]]},
     {edits:[["atkp","0","Power",1.5]]},{edits:[["ptya","0/0","Near",1e99]]},
     {edits:[["atkp","25","Power",1]]},{edits:[["atkp","1","constructor",1]]},{extra:true}])
-    await assert.rejects(workshop.build(read,{...p,...patch}));
-  console.log("NMC Workshop tests passed");
+    await assert.rejects(tools.build(read,{...p,...patch}));
+  console.log("KHDMC Combat Tools tests passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});

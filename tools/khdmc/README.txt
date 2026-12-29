@@ -1,20 +1,20 @@
-KHDMC Tools 1.16
-================
+KHDMC Combat Tools 1.17
+=======================
 
-Extract the ZIP. Open NMC Workshop.html to edit Nobody May Cry or open
-KHDMC Tools.html for Battle Lab. Both run offline in a desktop browser.
+Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
+Battle Lab.html to try combat scripts. Both run offline in a desktop browser.
 
-NMC Workshop
-------------
+Combat editor
+-------------
 
-Use your own unmodified PC copy of Nobody May Cry at revision
+Use your own unmodified PC mod files at revision
 79a23a6d05b79553cac901345a6fe4ace1a60918. No game or mod assets are
-included. The workshop checks the SHA-256 of every build input.
+included. The editor checks the SHA-256 of every build input.
 
 1. Choose the folder containing 00battle.bin and obj. If you have a
    reconstructed OpenKH mod, select installed. For table edits alone,
    use Open 00battle.bin. Keep an untouched original.
-2. Try Open recipe and select examples/nmc-recipe.json. Review changes
+2. Try Open recipe and select examples/combat-recipe.json. Review changes
    shows double EXP, the first rank at 1,100, glow above 6,000 and
    Standard using the harder behavior for one enemy. Clear all edits
    to start fresh. Style and enemy recipes need files only at build time.
@@ -31,59 +31,74 @@ included. The workshop checks the SHA-256 of every build input.
    activates strictly above the threshold. EXP applies before direct
    Experience edits. Enemy scripts shows the affected actions per file.
    Checked enemies use Less Than Nothing behavior on Standard too.
-6. Save recipe makes a JSON file with settings and up to 2,048 field edits.
+6. In Encounters, choose an archive from ard or msn. The editor lists
+   files that match the expected SHA-256. Filter by object ID or command.
+   Room rows use member/group/spawn indices starting at zero. Change X,
+   Y, Z or Delay to move a spawn or adjust its timing. Mission headers
+   include BonusReward. Command rows expose stored timer, counter, gauge
+   and drive refill parameters. Values use the original units and IDs.
+   Choose Apply row before switching rows. Restore row clears its edits.
+   You can also remove individual fields in Review changes.
+7. Save recipe makes a JSON file with settings and up to 2,048 field edits.
    Share this file. Merge recipe combines separate edits and identical
    changes. A conflicting value stops the merge and preserves your work.
    Original style and EXP settings count as unchanged during a merge.
-7. Review changes and choose Build local ZIP. Keep this ZIP private.
+8. Review changes and choose Build local ZIP. Keep this ZIP private.
    It contains mod.yml and full replacement files under installed/.
-   Use a separate OpenKH mod folder with priority over the base NMC mod.
+   Use a separate OpenKH mod folder with priority over the base mod.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
 
-To reuse earlier changes, first load the untouched NMC battle file.
+To reuse earlier changes, first load the untouched battle file.
 Choose Compare edited file and select your modified copy. It replaces
-the current battle edits and EXP multiplier after confirmation. Style
-and enemy selections stay intact. The workshop rejects layout changes
-and unsupported differences unless it can reproduce every byte.
+the current battle edits and EXP multiplier after confirmation. Room,
+mission, style and enemy changes stay intact. The editor only imports
+changes it can reproduce byte for byte.
 
 The inventory checks paths and sizes for all 4,861 files. Direct editing
-covers 12 battle tables, the style controller and 83 enemy scripts.
-Rooms, models, native code, music and other assets are inventory only.
-Use the NMC recipe for the workshop and the fighter project for Battle
-Lab. Neither the recipe nor the ZIP is a Garry's Mod profile.
+covers 12 battle tables, the style controller, 83 enemy scripts, 254
+room archives and 118 mission archives. Models, native code and music
+are inventory only. Use a recipe with the combat editor and a fighter
+project with Battle Lab. Neither file is a Garry's Mod profile.
 
 Command line with Node.js 22 or newer, from the scripts directory
 
-    node nmc.js "/path/to/NMC" --audit
-    node nmc.js "/path/to/NMC"
-    node nmc.js "/path/to/NMC" ../examples/nmc-recipe.json
-    node nmc.js "/path/to/NMC" ../examples/nmc-recipe.json local.zip
+    node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/mod"
+    node combat.js "/path/to/mod" ../examples/combat-recipe.json
+    node combat.js "/path/to/mod" ../examples/combat-recipe.json local.zip
+
+    node combat.js "/path/to/mod" --inspect ard/us/al00.ard
+    node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+Use --inspect to list row IDs, labels and current fields. Each recipe
+edit uses [table or archive path, row ID, field name, number]. For
+example, ["ard/us/al00.ard","1/0/0","X",77.5] changes one coordinate.
 
 The audit reads all known files and checks their hashes. The second
 command lists tables and fields. Omitting the ZIP name tests the recipe
 in memory. Output must use a fresh filename.
 
-Modders can import createWorkshop from scripts/nmc.js with require and
+Modders can import createCombatTools from scripts/combat.js with require and
 pass require("./catalog.js") to it. The asynchronous build(read, recipe)
 method calls read(relativePath) for each input. Return a Uint8Array.
-The result is a Map of output paths to bytes. See NMC-NOTICE.txt for
+The result is a Map of output paths to bytes. See Combat-NOTICE.txt for
 credits and the upstream license.
 
 For source checkouts, copy scripts/catalog.js from the ZIP into
-tools/khdmc/nmc beside workshop.html. Alternatively, from that directory
-generate it using a trusted checkout of dexedrne/nmc-decomposed at
+tools/khdmc/combat beside index.html. Alternatively, from that directory
+generate it using a trusted checkout of the PC reconstruction tools at
 57958d69958b0c374ad3bae23b57581db7d814fc with Python 3.10 or newer.
 
-    python3 -B catalog.py /path/to/nmc-decomposed > catalog.js
+    python3 -B catalog.py /path/to/patch-sources > catalog.js
 
 Battle Lab
 ----------
 
-Open KHDMC Tools.html in a current desktop browser.
+Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.15.
+Open project reads projects saved by Tools 1.0 through 1.16.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -579,7 +594,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Tools-1.16.0-GMod.zip
+extract KHDMC-Combat-Tools-1.17.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

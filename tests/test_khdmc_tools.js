@@ -545,4 +545,4 @@ for (const text of ["flash hit vs 30 20","flash hit vs 21 0","slapshot hit vs 21
   assert.ok(script(text).error,text);
 assert.match(script("flash hit vs 17 20\ncounter 34 hit",{...roxas,buffer:4}).error,/attack 26 hit/);
 assert.match(script("flash hit vs 22 20\nattack 24 hit",{...roxas,buffer:4}).error,/counter 36 hit/);
-console.log("KHDMC Tools tests passed");
+console.log("KHDMC Combat Tools tests passed");

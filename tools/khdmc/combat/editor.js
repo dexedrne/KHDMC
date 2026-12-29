@@ -1,16 +1,16 @@
 "use strict";
 (() => {
   const $ = id=>document.getElementById(id);
-  if (!NMC) {
-    $("status").textContent="Missing catalog.js. Copy scripts/catalog.js from the Tools release next to workshop.html and reload.";
+  if (!Combat) {
+    $("status").textContent="Missing catalog.js. Copy scripts/catalog.js from the Tools release next to index.html and reload.";
     return;
   }
-  const {files,tables,actors,ranks,recovery} = NMC.data;
+  const {files,tables,actors,ranks,recovery} = Combat.data;
   const names = {
     atkp:"Attacks",ptya:"Combo routes",enmp:"Enemies",plrp:"Players",magc:"Magic",limt:"Limits",
     lvup:"Level ups",fmlv:"Form levels",przt:"Drops",bons:"Bonuses",btlv:"Battle levels",vtbl:"Voice weights"
   };
-  let recipe = NMC.blank(), local = new Map(), original, base, edited, selected, page;
+  let recipe = Combat.blank(), local = new Map(), scenes = new Map(), original, base, edited, selected, page;
   const paths = Object.keys(files);
   function node(tag,text,cls) {
     const n=document.createElement(tag);
@@ -37,10 +37,18 @@
       return new Uint8Array(await file.arrayBuffer());
     };
   }
-  function grid(p,view=original) {
-    NMC.validate(p);
-    if (p.edits.length && !view) throw Error("Open the matching 00battle.bin before loading battle edits.");
-    return view && NMC.tune(new DataView(view.buffer.slice(0)),p);
+  function grid(p,view=original,records=scenes) {
+    Combat.validate(p);
+    for (const [name,id,key,value] of p.edits) {
+      if (Object.hasOwn(tables,name)) {
+        if (!view) throw Error("Open the matching 00battle.bin before loading battle edits.");
+      } else {
+        const row=records.get(name)?.get(id);
+        if (!row) throw Error("Missing encounter row "+id+" in "+name+". Choose the matching folder.");
+        row.field(key,value,true);
+      }
+    }
+    return view && Combat.tune(new DataView(view.buffer.slice(0)),p);
   }
   function input(button,id,fn) {
     $(button).onclick=()=>$(id).click();
@@ -58,24 +66,38 @@
       if (Object.hasOwn(files,key)) map.set(key,f);
     }
     if (!map.size) throw Error("Choose 00battle.bin or the folder containing it.");
-    const view=map.has(NMC.battle) ? await NMC.source(reader(map),NMC.battle) : null;
-    edited=grid(recipe,view);
+    const view=map.has(Combat.battle) ? await Combat.source(reader(map),Combat.battle) : null;
+    status("Verifying rooms and missions…");
+    const records=new Map(), skipped=[];
+    for (const path of Combat.archivePaths) {
+      if (!map.has(path)) continue;
+      try {
+        records.set(path,Combat.encounter(path,await Combat.source(reader(map),path)));
+      } catch(e) {skipped.push(path);}
+    }
+    edited=grid(recipe,view,records);
+    scenes=records;
+    $("archive").replaceChildren();
+    for (const [path,rows] of scenes) $("archive").add(new Option(path+" · "+rows.size,path));
+    $("findRow").value="";
     original=view;
-    base=view && NMC.rows(view);
+    base=view && Combat.rows(view);
     $("diff").disabled=!view;
     local=map;
-    $("source").textContent=map.size.toLocaleString("en-US")+" of 4,861 NMC files found";
-    status(view ? "Battle archive verified. Choose a row to edit." : "No battle archive. Only matching script files can be built.");
+    $("source").textContent=map.size.toLocaleString("en-US")+" of 4,861 files found";
+    status((view ? "Battle archive verified. " : "")+scenes.size+" encounter files verified."+
+      (skipped.length ? " Skipped "+skipped.length+" incompatible files including "+skipped[0] : ""),skipped.length>0);
     refresh();
   }
   input("folderBtn","folder",load);
   input("battleBtn","binary",load);
   input("diff","modified",async ([file])=>{
     if (!original || file.size!==original.byteLength) throw Error("Choose a matching edited copy of 00battle.bin.");
-    const edits=NMC.compare(original,new Uint8Array(await file.arrayBuffer()));
+    const edits=Combat.compare(original,new Uint8Array(await file.arrayBuffer()));
     if (!edits.length) return status("The two battle archives match.");
-    if ((recipe.edits.length || recipe.exp!==1) && !confirm("Replace battle edits and EXP settings with the file differences?")) return;
-    if (change({...recipe,edits,exp:1})) {
+    const encounters=recipe.edits.filter(([n])=>!Object.hasOwn(tables,n));
+    if ((recipe.edits.length!==encounters.length || recipe.exp!==1) && !confirm("Replace battle edits and EXP settings with the file differences?")) return;
+    if (change({...recipe,edits:[...encounters,...edits],exp:1})) {
       styleInputs();
       show("reviewPage");
       status("Imported "+edits.length+" changes. The rebuilt battle file matches the edited copy exactly.");
@@ -84,9 +106,10 @@
   async function importRecipe(file,merge) {
     if (file.size>524288) throw Error("Recipe exceeds 512 KiB.");
     const incoming=JSON.parse(await file.text());
-    const p=merge ? NMC.merge(recipe,incoming) : incoming;
+    const p=merge ? Combat.merge(recipe,incoming) : incoming;
     const next=grid(p);
-    if (!merge && NMC.targets(recipe).length && !confirm("Replace your current edits with this recipe?")) return;
+    p.format=Combat.blank().format;
+    if (!merge && Combat.targets(recipe).length && !confirm("Replace your current edits with this recipe?")) return;
     recipe=p;
     edited=next;
     styleInputs();
@@ -95,15 +118,15 @@
   }
   input("open","recipe",([file])=>importRecipe(file,false));
   input("merge","other",([file])=>importRecipe(file,true));
-  $("save").onclick=()=>json("NMC-recipe.json",recipe);
+  $("save").onclick=()=>json("KHDMC-recipe.json",recipe);
   $("build").onclick=async ()=>{
     const p=structuredClone(recipe), map=local;
     try {
       $("build").disabled=true;
       status("Checking source files…");
-      const entries=await NMC.build(reader(map),p);
+      const entries=await Combat.build(reader(map),p);
       if (map!==local || JSON.stringify(p)!==JSON.stringify(recipe)) throw Error("Settings changed during the build. Build again.");
-      download("NMC-local.zip",NMC.zip(entries));
+      download("KHDMC-local.zip",Combat.zip(entries));
       status("Built "+(entries.size-1)+" replacement files. Keep this ZIP private.");
     } catch(e) {status(e.message,true);}
     finally {$("build").disabled=false;}
@@ -119,12 +142,13 @@
   }
   for (const b of document.querySelectorAll("[data-page]")) b.onclick=()=>show(b.dataset.page);
   function updateCount() {
-    const count=NMC.targets(recipe).length;
+    const count=Combat.targets(recipe).length;
     $("count").textContent=recipe.edits.length+" field edit"+(recipe.edits.length===1?"":"s")+" · "+count+" file"+(count===1?"":"s")+" to build";
   }
   function refresh() {
     updateCount();
     if (page==="battlePage") listRows();
+    if (page==="encounterPage") listRecords();
     if (page==="enemyPage") listEnemies();
     if (page==="stylePage") preview();
     if (page==="indexPage") inventory();
@@ -191,6 +215,50 @@
     if (value!==undefined && old!==value) edits.push([n,selected,k,value]);
     change({...recipe,edits});
   }
+  function listRecords() {
+    const rows=scenes.get($("archive").value), filter=$("findRow").value.trim().toLowerCase();
+    const select=$("record"), current=select.value;
+    select.replaceChildren();
+    for (const [id,row] of rows || []) {
+      const label=id+" · "+row.label;
+      if (label.toLowerCase().includes(filter)) select.add(new Option(label,id,false,id===current));
+    }
+    $("matches").textContent=rows ? select.length+" matching rows" : "Choose a folder to load encounters.";
+    recordFields();
+  }
+  function recordFields() {
+    const path=$("archive").value, id=$("record").value, row=scenes.get(path)?.get(id);
+    const body=$("recordFields");
+    body.replaceChildren();
+    $("recordTitle").textContent=row ? row.label+" · "+id : "Encounter fields";
+    $("recordForm").hidden=!row;
+    if (!row) return;
+    const edits=recipe.edits.filter(([n,r])=>n!==path || r!==id);
+    $("undoRow").disabled=edits.length===recipe.edits.length;
+    $("undoRow").onclick=()=>change({...recipe,edits});
+    $("recordForm").onsubmit=e=>{
+      e.preventDefault();
+      const next=[...edits];
+      for (const box of body.querySelectorAll("input")) {
+        if (box.valueAsNumber!==row.field(box.name)) next.push([path,id,box.name,box.valueAsNumber]);
+      }
+      change({...recipe,edits:next});
+    };
+    for (const k of row.fields) {
+      const tr=body.insertRow(), old=row.field(k);
+      const current=recipe.edits.find(([n,r,f])=>n===path && r===id && f===k);
+      tr.insertCell().textContent=k;
+      tr.insertCell().textContent=old;
+      const box=node("input");
+      Object.assign(box,{name:k,type:"number",step:"any",value:current ? row.field(k,current[3],true) : old,required:true});
+      box.setAttribute("aria-label",k);
+      if (current) box.className="accent";
+      tr.insertCell().append(box);
+    }
+  }
+  $("archive").onchange=()=>{$("findRow").value="";listRecords();};
+  $("findRow").oninput=listRecords;
+  $("record").onchange=recordFields;
   $("table").onchange=fields;
   $("search").oninput=$("field").onchange=listRows;
   $("change").onsubmit=e=>{e.preventDefault();edit($("value").valueAsNumber);};
@@ -206,7 +274,7 @@
     if (slot===1) p.length=3;
     if (slot===3) p.finishers=2;
     const scripts=Object.fromEntries(fighters.map(k=>[k,example(profiles[k],"ground")]));
-    scripts[fighter]="# NMC atkp row "+selected+" · "+labels[slot]+" hit 1\n"+scripts[fighter];
+    scripts[fighter]="# atkp row "+selected+" · "+labels[slot]+" hit 1\n"+scripts[fighter];
     json("Attack-"+selected+".json",validate({version:1,distance:100,fighter,profiles,scripts}));
     status("Open the project in Battle Lab. Only the chosen contact power is transferred.");
   };
@@ -278,7 +346,7 @@
   for (const a of new Set(paths.map(k=>files[k][2]))) $("area").add(new Option(a,a));
   function inventory() {
     const q=$("fileSearch").value.trim().toLowerCase(), area=$("area").value, state=$("state").value;
-    const targets=new Set(NMC.targets(recipe));
+    const targets=new Set(Combat.targets(recipe));
     $("inventory").replaceChildren();
     let count=0;
     for (const k of paths) {
@@ -309,12 +377,16 @@
     recipe.ranks.forEach((v,i)=>{
       if (v!==ranks[i]) item("Rank "+(i+1)+" → "+(i+2),v,()=>update({ranks:recipe.ranks.map((x,j)=>i===j?ranks[i]:x)}));
     });
-    recipe.edits.forEach(([n,r,k],i)=>item(n+" / "+r+" · "+k,base[n].field(r,k)+" → "+edited[n].field(r,k),
-      ()=>update({edits:recipe.edits.filter((_,j)=>i!==j)})));
+    recipe.edits.forEach(([n,r,k,v],i)=>{
+      const row=scenes.get(n)?.get(r);
+      const before=row ? row.field(k) : base[n].field(r,k);
+      const after=row ? row.field(k,v,true) : edited[n].field(r,k);
+      item(n+" / "+r+" · "+k,before+" → "+after,()=>update({edits:recipe.edits.filter((_,j)=>i!==j)}));
+    });
     for (const k of recipe.enemies) item(k,"Standard + LTN",()=>update({enemies:recipe.enemies.filter(x=>x!==k)}));
   }
   $("reset").onclick=()=>{
-    if (confirm("Discard all recipe changes?")) {change(NMC.blank());styleInputs();}
+    if (confirm("Discard all recipe changes?")) {change(Combat.blank());styleInputs();}
   };
   fields();
   styleInputs();

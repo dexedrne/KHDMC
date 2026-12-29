@@ -2,10 +2,6 @@ MIT License (the original reconstruction tools and documentation of this reposit
 
 Copyright (c) 2026 dexedrne
 
-tools/egs_extract.py is a port of OpenKH code and stays under OpenKH's Apache License 2.0
-(docs/LICENSE-OpenKH). Nobody May Cry and Kingdom Hearts are the work of their respective
-authors and owners; this repository contains none of their files.
-
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
@@ -24,9 +20,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-KHDMC Tools uses layout definitions, script locations and file metadata from
-https://github.com/dexedrne/nmc-decomposed at revision
-57958d69958b0c374ad3bae23b57581db7d814fc. Its EGS extractor is not included.
-Credit to Project Nobody May Cry and its contributors for the original mod
-and to the OpenKH Team and contributors for format documentation and tooling.
+KHDMC Combat Tools uses layout definitions, script locations and file metadata
+from the PC reconstruction tools at revision
+57958d69958b0c374ad3bae23b57581db7d814fc. The EGS extractor is not included.
+Credit to the original mod team and its contributors, and to the OpenKH
+Team and contributors for format documentation and tooling.
 Kingdom Hearts belongs to Disney and Square Enix.

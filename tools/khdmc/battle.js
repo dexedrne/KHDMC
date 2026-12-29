@@ -15,7 +15,7 @@ const integer = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
 function validate(project) {
   if (project?.version !== 1 || !fighters.includes(project.fighter) || !integer(project.distance,0,150))
-    throw Error("Select a KHDMC Tools v1 project.");
+    throw Error("Select a KHDMC Combat Tools v1 project.");
   for (const key of fighters) {
     const p = project.profiles?.[key], text = project.scripts?.[key];
     if (!p || typeof p.jump !== "boolean" || (p.guard !== undefined && typeof p.guard !== "boolean") || !Object.entries(bounds).every(([k,r]) => integer(p[k],...r)) ||

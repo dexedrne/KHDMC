@@ -1,11 +1,11 @@
 "use strict";
-// NMC recipes and physical layouts adapted from dexedrne/nmc-decomposed. See NOTICE.txt.
-function createWorkshop(data) {
+// Physical layouts adapted from the PC reconstruction tools. See NOTICE.txt.
+function createCombatTools(data) {
   const {files,tables,actors,style,ranks,recovery} = data;
   const battle = "00battle.bin";
   const types = {B:"Uint8",b:"Int8",H:"Uint16",h:"Int16",I:"Uint32",i:"Int32",f:"Float32"};
   const check = (ok,message) => { if (!ok) throw Error(message); };
-  const format = "khdmc-nmc/1";
+  const format = "khdmc-combat/1";
   function blank() {
     return {format,exp:1,ranks:[...ranks],glow:5500,enemies:[],edits:[]};
   }
@@ -17,7 +17,7 @@ function createWorkshop(data) {
   // Read into a private buffer. Only catalogued, unmodified inputs can be patched.
   async function source(read,path) {
     const bytes = await read(path);
-    check(bytes && await matches(bytes,path),"Missing or incompatible NMC file — " + path);
+    check(bytes && await matches(bytes,path),"Missing or incompatible source file — " + path);
     return new DataView(Uint8Array.from(bytes).buffer);
   }
   function member(view,i) {
@@ -60,9 +60,92 @@ function createWorkshop(data) {
     }
     return result;
   }
+  const archivePaths=Object.keys(files).filter(k=>files[k][2]==="rooms" || k.startsWith("msn/") && k.endsWith(".bar"));
+  const archives=new Set(archivePaths);
+  const entityFields={
+    Object:[0,"I"], X:[4,"f"], Y:[8,"f"], Z:[12,"f"], RotationX:[16,"f"], RotationY:[20,"f"], RotationZ:[24,"f"],
+    SpawnType:[28,"B"], Argument:[29,"B"], Serial:[30,"h"], Arg1:[32,"i"], Arg2:[36,"i"], Talk:[40,"h"],
+    Delay:[42,"h"], Reaction:[44,"h"], Range:[46,"h"], Level:[48,"B"], Medal:[49,"B"]
+  };
+  const missionFields={
+    Flags:[4,"H"], Information:[6,"H"], PauseController:[8,"B"], PauseInformation:[10,"H"],
+    HelpSequence:[12,"B"], BonusReward:[13,"B"], AntiformMultiplier:[14,"B"]
+  };
+  const commandNames={4:"Timer",5:"Counter",6:"Gauge",11:"Drive refill ratio"};
+  function encounter(path,view) {
+    check(archives.has(path),"Unsupported encounter archive");
+    const rows=new Map();
+    function add(id,label,part,at,fields) {
+      function field(key,value,preview=false) {
+        check(Object.hasOwn(fields,key),"Unknown encounter field "+key);
+        const [delta,fmt]=fields[key], type=types[fmt];
+        if (value!==undefined) {
+          check(Number.isFinite(value),"Invalid "+key);
+          const test=new DataView(new ArrayBuffer(4));
+          test["set"+type](0,value,true);
+          const stored=test["get"+type](0,true);
+          check(Number.isFinite(stored) && (fmt==="f" || stored===value),key+" is outside "+type+" range");
+          if (preview) return stored;
+          part["set"+type](at+delta,stored,true);
+        }
+        return part["get"+type](at+delta,true);
+      }
+      rows.set(id,{label,fields:Object.keys(fields),field});
+    }
+    if (path.startsWith("msn/")) {
+      const part=member(view,0);
+      check(view.getUint16(16,true)===2 && part.byteLength>=28,"Missing mission header");
+      add("header","Mission "+part.getUint16(2,true),part,0,missionFields);
+      let at=28, i=0;
+      while (at+4<=part.byteLength) {
+        const op=part.getUint16(at,true);
+        if (!op) break;
+        // One gauge declares four parameters but stores three. Never extend the member.
+        const n=Math.min(part.getUint16(at+2,true),Math.floor((part.byteLength-at-4)/4));
+        at+=4;
+        if (commandNames[op] && n) {
+          const fields={};
+          for (let j=0;j<n;j++) fields["Parameter "+(j+1)]=[4*j,op===11?"f":"I"];
+          add("command/"+i,commandNames[op],part,at,fields);
+        }
+        i++;
+        at+=n*4;
+      }
+    } else {
+      for (let i=0; i<view.getUint32(4,true); i++) {
+        const dir=16+i*16;
+        if (view.getUint16(dir,true)!==12 || !view.getUint32(dir+12,true)) continue;
+        const part=member(view,i);
+        check(part.getUint32(0,true)===2,"Unsupported spawn format");
+        let at=8;
+        for (let group=0;group<part.getUint32(4,true);group++) {
+          const counts=Array.from({length:5},(_,j)=>part.getInt16(at+4+2*j,true));
+          check(counts.every(n=>n>=0),"Invalid spawn counts");
+          const [entities,activators,walks,returns,signals]=counts;
+          at+=44;
+          for (let j=0;j<entities;j++,at+=64)
+            add(i+"/"+group+"/"+j,"Object "+part.getUint32(at,true),part,at,entityFields);
+          at+=64*activators;
+          for (let w=0;w<walks;w++) at+=8+12*part.getUint16(at+2,true);
+          at+=16*returns+8*signals;
+        }
+        check(at===part.byteLength,"Incomplete room data");
+      }
+    }
+    return rows;
+  }
+  function applyEncounter(path,view,p) {
+    const rows=encounter(path,view);
+    for (const [file,id,key,value] of p.edits) {
+      if (file!==path) continue;
+      check(rows.has(id),"Unknown encounter row "+id+" in "+file);
+      rows.get(id).field(key,value);
+    }
+    return rows;
+  }
   function validate(p) {
     const schema = Object.keys(blank());
-    check(p?.format === format && Object.keys(p).every(k=>schema.includes(k)),"Choose a KHDMC NMC recipe.");
+    check((p?.format === format || p?.format === "khdmc-nmc/1") && Object.keys(p).every(k=>schema.includes(k)),"Choose a KHDMC combat recipe.");
     check(Number.isInteger(p.exp) && p.exp>=0 && p.exp<=65,"EXP must be an integer from 0 through 65.");
     const exact = n => Number.isFinite(n) && Math.fround(n) === n;
     check(Array.isArray(p.ranks) && p.ranks.length===6,"Six rank thresholds required.");
@@ -74,10 +157,10 @@ function createWorkshop(data) {
     check(Array.isArray(p.edits) && p.edits.length<=2048,"Use up to 2,048 field edits.");
     const seen = new Set();
     for (const edit of p.edits) {
-      check(Array.isArray(edit) && edit.length===4 && typeof edit[0]==="string" && Object.hasOwn(tables,edit[0]) &&
-        typeof edit[1]==="string" && typeof edit[2]==="string" && Number.isFinite(edit[3]),"Invalid battle edit.");
+      check(Array.isArray(edit) && edit.length===4 && typeof edit[0]==="string" && (Object.hasOwn(tables,edit[0]) || archives.has(edit[0])) &&
+        typeof edit[1]==="string" && typeof edit[2]==="string" && Number.isFinite(edit[3]),"Invalid field edit.");
       const key = JSON.stringify(edit.slice(0,3));
-      check(!seen.has(key),"Duplicate battle field.");
+      check(!seen.has(key),"Duplicate field edit.");
       seen.add(key);
     }
     return p;
@@ -107,9 +190,9 @@ function createWorkshop(data) {
   function targets(p) {
     validate(p);
     const paths = [];
-    if (p.edits.length || p.exp!==1) paths.push(battle);
+    if (p.edits.some(([name])=>!archives.has(name)) || p.exp!==1) paths.push(battle);
     if (p.glow!==5500 || p.ranks.some((n,i)=>n!==ranks[i])) paths.push(style);
-    return paths.concat(p.enemies);
+    return paths.concat(p.enemies,[...new Set(p.edits.map(e=>e[0]).filter(name=>archives.has(name)))]);
   }
   function tune(view,p) {
     const grid = rows(view);
@@ -117,7 +200,7 @@ function createWorkshop(data) {
       const {ids,field} = grid.enmp;
       for (const id of ids) field(id,"Experience",field(id,"Experience")*p.exp);
     }
-    for (const [name,id,key,value] of p.edits) grid[name].field(id,key,value);
+    for (const [name,id,key,value] of p.edits) if (!archives.has(name)) grid[name].field(id,key,value);
     return grid;
   }
   function compare(original,bytes) {
@@ -144,12 +227,13 @@ function createWorkshop(data) {
     const paths = targets(p);
     check(paths.length,"Change a battle field, rank, reward or enemy first.");
     const output = new Map();
-    let manifest = "title: KHDMC NMC Workshop\nassets:\n";
+    let manifest = "title: KHDMC Combat Tools\nassets:\n";
     for (const path of paths) {
       const view = await source(read,path);
       if (path===battle) tune(view,p);
+      else if (archives.has(path)) applyEncounter(path,view,p);
       else {
-        // NMC script addresses count 16-bit words after the 16-byte header.
+        // Script addresses count 16-bit words after the 16-byte header.
         const at = pc => 16 + pc*2;
         if (path===style) {
           const script = member(view,2);
@@ -202,45 +286,49 @@ function createWorkshop(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,blank,matches,source,rows,validate,merge,targets,tune,compare,build,zip};
+  return {data,battle,archivePaths,encounter,applyEncounter,blank,matches,source,rows,validate,merge,targets,tune,compare,build,zip};
 }
 
-const NMC = typeof NMC_DATA !== "undefined" ? createWorkshop(NMC_DATA) : null;
-if (typeof module !== "undefined") module.exports=createWorkshop;
+const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
+if (typeof module !== "undefined") module.exports=createCombatTools;
 
 if (typeof require === "function" && require.main===module) {
-  const NMC = createWorkshop(require("./catalog.js"));
+  const Combat = createCombatTools(require("./catalog.js"));
   const fs = require("node:fs"), path = require("node:path");
   async function main([root,recipe,out,...extra]) {
-    if (!root || extra.length || (out && (recipe==="--audit" || !out.endsWith(".zip"))))
-      throw Error("Usage: node nmc.js <NMC folder> [--audit | recipe.json [new.zip]]");
+    if (!root || extra.length || (out && recipe!=="--inspect" && (recipe==="--audit" || !out.endsWith(".zip"))))
+      throw Error("Usage: node combat.js <mod folder> [--audit | --inspect path | recipe.json [new.zip]]");
     if (fs.existsSync(path.join(root,"installed","00battle.bin"))) root=path.join(root,"installed");
     function read(key) {
       const file=path.join(root,key);
-      if (!fs.existsSync(file) || fs.statSync(file).size!==NMC.data.files[key][0]) return null;
+      if (!fs.existsSync(file) || fs.statSync(file).size!==Combat.data.files[key][0]) return null;
       return fs.readFileSync(file);
     }
     if (recipe==="--audit") {
       let bad=0;
-      for (const key of Object.keys(NMC.data.files)) {
+      for (const key of Object.keys(Combat.data.files)) {
         const bytes=read(key);
-        if (!bytes || !await NMC.matches(bytes,key)) {
+        if (!bytes || !await Combat.matches(bytes,key)) {
           bad++;
           console.error("Missing or different",key);
         }
       }
-      console.log(Object.keys(NMC.data.files).length,"paths checked,",bad,"mismatches");
+      console.log(Object.keys(Combat.data.files).length,"paths checked,",bad,"mismatches");
       if (bad) process.exitCode=1;
+    } else if (recipe==="--inspect") {
+      if (!Combat.archivePaths.includes(out)) throw Error("Choose a supported room or mission path.");
+      const rows=Combat.encounter(out,await Combat.source(read,out));
+      for (const [id,row] of rows) console.log(id,row.label,JSON.stringify(Object.fromEntries(row.fields.map(k=>[k,row.field(k)]))));
     } else if (!recipe) {
-      const grid=NMC.rows(await NMC.source(read,NMC.battle));
+      const grid=Combat.rows(await Combat.source(read,Combat.battle));
       for (const [key,t] of Object.entries(grid)) console.log(key,t.ids.length,"rows",t.fields.join(" "));
     } else {
       if (fs.statSync(recipe).size>524288) throw Error("Recipe exceeds 512 KiB.");
       const p=JSON.parse(fs.readFileSync(recipe,"utf8"));
-      const entries=await NMC.build(read,p);
+      const entries=await Combat.build(read,p);
       console.log(entries.size-1,"files checked and built in memory");
       if (out) {
-        fs.writeFileSync(out,NMC.zip(entries),{flag:"wx"});
+        fs.writeFileSync(out,Combat.zip(entries),{flag:"wx"});
         console.log("Local OpenKH overlay written to",out);
       }
     }
