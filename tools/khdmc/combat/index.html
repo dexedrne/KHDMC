@@ -50,6 +50,11 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #mergePreview label{display:block;padding:6px 0;cursor:pointer}
 #mergePreview input{width:auto;accent-color:var(--green);margin:0 6px 0 0}
 #mergePreview label:has(:checked){color:var(--green)}
+#impactPreview .list{max-height:36vh}
+#impactPreview.review tr>:nth-child(3){display:none}
+#impactPreview th:first-child{width:36%}
+#impactPreview details{overflow-wrap:anywhere;margin:8px 0}
+#impactStats{display:block;margin:8px 0;font-weight:600}
 dialog::backdrop{background:#000a}
 dialog .list{max-height:50vh;margin-bottom:16px}
 summary{cursor:pointer;color:var(--blue)}
@@ -160,7 +165,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </div>
 <p id="roomInfo">Choose a folder containing ard to match scripts to spawn rows.</p>
 <p class="warn">The room filter only narrows this list. Script edits apply everywhere that file is used. An object ID can match several script files.</p>
-<div class="actions" style="margin-top:12px"><button id="select">Select filtered</button><button id="clear">Clear filtered</button></div>
+<div class="actions" style="margin-top:12px"><button id="previewFiltered" disabled>Preview filtered</button><button id="select">Select filtered</button><button id="clear">Clear filtered</button><button id="selectedImpact" disabled>Review selected</button></div>
 <div class="list" id="enemies"></div>
 </section>
 <section id="indexPage" hidden>
@@ -170,12 +175,22 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="fields"><label>Area<select id="area"><option value="">Every area</option></select></label><label>File status<select id="state"><option value="">Any status</option><option>Missing</option><option>Different size</option><option>Size matches</option><option>In build</option></select></label></div>
 <div class="list" id="inventory"></div></section>
 <section id="reviewPage" hidden>
-<div class="row"><h2>Changes from the original files</h2><button id="reset">Clear all edits</button></div>
+<div class="row"><h2>Changes from the original files</h2><div class="actions"><button id="reviewImpact" hidden>Review enemy scripts</button><button id="reset">Clear all edits</button></div></div>
 <p>Share the JSON recipe with other modders. It contains settings and field edits. Each modder builds with their own matching files. Merge recipe combines separate edits and lets you choose between conflicting values.</p>
 <p class="warn">Keep the ZIP private. It contains game data. Install it as a separate OpenKH mod with priority over the base mod. Other mods changing these same files can conflict.</p>
 <div class="list" id="changes"></div>
 </section>
 <input type="file" id="sheet" accept=".csv" hidden>
+<dialog id="impactPreview" class="panel" aria-labelledby="impactTitle">
+<h2 id="impactTitle"></h2>
+<output id="impactStats"></output>
+<p id="impactDelta"></p>
+<p id="impactCoverage"></p>
+<details id="impactWarnings"><summary id="impactWarningCount"></summary><p id="sharedIds"></p><p id="unmatched"></p></details>
+<div class="list"><table><thead><tr><th>Room</th><th>Rows</th><th>New rows</th><th>Object IDs</th></tr></thead><tbody id="impactRows"></tbody></table></div>
+<p>Counts use stored spawn rows. Events control which encounters run. Keep the JSON report private.</p>
+<div class="actions"><button id="applyImpact" class="primary">Apply selection</button><button id="saveImpact">Save report</button><button id="closeImpact" autofocus>Close</button></div>
+</dialog>
 <dialog id="mergePreview" class="panel" aria-labelledby="mergeTitle">
 <h2 id="mergeTitle">Resolve recipe conflicts</h2>
 <p>Choose the value to keep for each field. Separate edits and enemy selections from both recipes will be included.</p>
@@ -189,7 +204,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.23 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.24 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

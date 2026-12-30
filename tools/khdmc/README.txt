@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.23
+KHDMC Combat Tools 1.24
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -66,6 +66,17 @@ A spawn record can depend on a game event. Counts describe stored rows,
 not how often a fight occurs. One ID can match multiple script files.
 Review each file separately. The room filter narrows Select filtered and
 Clear filtered. Changing a script affects every use of that file.
+
+Preview filtered shows your current selection plus the visible scripts.
+Check the new rows in each room, including matches outside the filter.
+Choose Apply selection to add the scripts in one undo step or Close to
+leave your recipe unchanged.
+
+Use Review selected or Review enemy scripts under Review changes to
+check the current recipe. The report counts each spawn row once even
+when two scripts share an object ID. Check how many rooms were verified
+before treating a script as unused. Save report exports the displayed
+selection and the full local index to JSON. Keep this report private.
 
 Undo and redo recipe changes
 ----------------------------
@@ -203,8 +214,10 @@ Command line with Node.js 22 or newer, from the scripts directory
 
 Use --enemy-spawns to print a local JSON report of verified rooms,
 object IDs, candidate script files and matching row indices. An optional
-recipe includes applied Object changes and lists selected scripts. Keep
-this report private. It contains local spawn data.
+recipe includes applied Object changes and lists selected scripts.
+The impact section summarizes matching rows per room, shared IDs and
+unmatched scripts for that selection. Without a recipe the selection
+is empty. Keep this report private. It contains local spawn data.
 
 By default, --merge lists conflicts and writes nothing if any exist.
 Append --prefer-current or --prefer-incoming to choose the same side
@@ -243,7 +256,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.22.
+Open project reads projects saved by Tools 1.0 through 1.23.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -739,7 +752,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.23.0-GMod.zip
+extract KHDMC-Combat-Tools-1.24.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

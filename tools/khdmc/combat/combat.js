@@ -190,6 +190,28 @@ function createCombatTools(data) {
     }
     return {roomsScanned,objects};
   }
+  function enemyReport(matches,selected) {
+    validate({...blank(),enemies:selected});
+    const chosen=new Set(selected), rooms=new Map(), unmatched=[], sharedIds=[];
+    let spawnRows=0;
+    // Each row has one object ID even when several selected files share it.
+    for (const [id,entry] of Object.entries(matches.objects)) {
+      const files=entry.scripts.filter(k=>chosen.has(k));
+      if (!files.length) continue;
+      if (entry.scripts.length>1) sharedIds.push(Number(id));
+      if (!Object.keys(entry.rooms).length) unmatched.push(...files);
+      for (const [path,rows] of Object.entries(entry.rooms)) {
+        if (!rooms.has(path)) rooms.set(path,{path,rows:0,objects:[]});
+        const room=rooms.get(path);
+        room.rows+=rows.length;
+        room.objects.push(Number(id));
+        spawnRows+=rows.length;
+      }
+    }
+    const totalRooms=archivePaths.filter(k=>k.startsWith("ard/")).length;
+    const sorted=[...rooms.values()].sort((a,b)=>b.rows-a.rows || a.path.localeCompare(b.path));
+    return {...matches,selected,impact:{totalRooms,spawnRows,rooms:sorted,unmatched,sharedIds}};
+  }
   function applyEncounter(path,view,p) {
     const rows=encounter(path,view);
     for (const [file,id,key,value] of p.edits) {
@@ -491,7 +513,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,archivePaths,encounter,applyEncounter,spawnOverrides,enemySpawns,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,archivePaths,encounter,applyEncounter,spawnOverrides,enemySpawns,enemyReport,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -532,7 +554,7 @@ if (typeof require === "function" && require.main===module) {
       const p=out ? readRecipe(out) : Combat.blank();
       const matches=Combat.enemySpawns(await loadScenes(true),p);
       if (!matches.roomsScanned) throw Error("Choose the source folder containing ard.");
-      console.log(JSON.stringify({...matches,selected:p.enemies},null,2));
+      console.log(JSON.stringify(Combat.enemyReport(matches,p.enemies),null,2));
     } else if (recipe==="--merge") {
       const [incoming,output,preference]=extra;
       const conflicts=[];

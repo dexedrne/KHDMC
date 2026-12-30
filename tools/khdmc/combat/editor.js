@@ -246,6 +246,9 @@
     $("redoRecipe").disabled=!history.redoLabel;
     $("undoRecipe").title=history.undoLabel ? "Undo "+history.undoLabel : "Nothing to undo";
     $("redoRecipe").title=history.redoLabel ? "Redo "+history.redoLabel : "Nothing to redo";
+    const canReview=recipe.enemies.length>0 && !$("enemyRoom").disabled;
+    $("selectedImpact").disabled=!canReview;
+    $("reviewImpact").hidden=!canReview;
     const count=Combat.targets(recipe).length;
     $("count").textContent=recipe.edits.length+" field edit"+(recipe.edits.length===1?"":"s")+" · "+count+" file"+(count===1?"":"s")+" to build";
   }
@@ -498,8 +501,66 @@
     };
     return detail;
   }
+  function withFiltered() {
+    return [...new Set([...recipe.enemies,...filtered()])];
+  }
+  function showImpact(preview) {
+    const dialog=$("impactPreview"), source=local, snapshot=recipe;
+    const selected=preview ? withFiltered() : recipe.enemies;
+    const index=page==="reviewPage" ? Combat.enemySpawns(scenes,recipe) : matches;
+    const report=Combat.enemyReport(index,selected);
+    const {totalRooms,rooms,spawnRows,sharedIds,unmatched}=report.impact;
+    const before=preview ? Combat.enemyReport(index,recipe.enemies).impact : report.impact;
+    const previous=new Map(before.rooms.map(room=>[room.path,room.rows]));
+    const added=selected.length-recipe.enemies.length;
+    $("impactTitle").textContent=preview ? "Preview filtered scripts" : "Selected enemy scripts";
+    const count=(n,unit)=>n+" "+unit+(n===1?"":"s");
+    dialog.classList.toggle("review",!preview);
+    $("impactStats").textContent=[count(selected.length,"script"),count(rooms.length,"matching room"),count(spawnRows,"spawn row")].join(" · ");
+    $("impactDelta").hidden=!preview;
+    $("impactDelta").textContent="+"+[count(added,"script"),count(rooms.length-before.rooms.length,"room"),
+      count(spawnRows-before.spawnRows,"spawn row")].join(" · +");
+    const coverage=$("impactCoverage");
+    coverage.className=report.roomsScanned<totalRooms ? "warn" : "";
+    coverage.textContent=report.roomsScanned+" of "+totalRooms+" rooms verified. Rows count once per object placement.";
+    const filter=preview && $("enemyRoom").value;
+    if (filter) {
+      const outside=rooms.filter(r=>r.path!==filter && r.rows>(previous.get(r.path)||0));
+      coverage.textContent+=" Additional matches outside "+filter+" in "+count(outside.length,"room")+".";
+    }
+    $("impactWarnings").hidden=!sharedIds.length && !unmatched.length;
+    $("impactWarnings").open=false;
+    $("impactWarningCount").textContent=count(sharedIds.length,"shared ID")+" · "+count(unmatched.length,"unmatched script");
+    $("sharedIds").textContent=sharedIds.length ? "IDs with multiple possible files — "+sharedIds.join(", ") : "";
+    $("unmatched").textContent=unmatched.length ? "No matching rows in verified rooms — "+unmatched.join(", ") : "";
+    const body=$("impactRows");
+    body.replaceChildren();
+    for (const room of rooms) {
+      const tr=body.insertRow(), delta=room.rows-(previous.get(room.path)||0);
+      if (room.path===filter) tr.className="active";
+      tr.insertCell().textContent=room.path;
+      tr.insertCell().textContent=room.rows;
+      const increase=tr.insertCell();
+      increase.textContent=delta ? "+"+delta : "—";
+      if (delta) increase.className="accent";
+      tr.insertCell().textContent=room.objects.join(", ");
+    }
+    $("applyImpact").hidden=!added;
+    $("applyImpact").onclick=()=>{
+      dialog.close();
+      if (source!==local || snapshot!==recipe) return status("Settings changed. Preview the scripts again.",true);
+      change({...recipe,enemies:selected},"enemy selection");
+    };
+    $("saveImpact").onclick=()=>json("KHDMC-enemy-report.json",report);
+    dialog.showModal();
+    body.closest(".list").scrollTop=0;
+  }
+  $("previewFiltered").onclick=()=>showImpact(true);
+  $("reviewImpact").onclick=$("selectedImpact").onclick=()=>showImpact(false);
+  $("closeImpact").onclick=()=>$("impactPreview").close();
   function listEnemies() {
     const items=filtered();
+    $("previewFiltered").disabled=!matches.roomsScanned || !items.length;
     $("picked").textContent=recipe.enemies.length+" selected · "+items.length+" shown";
     $("roomInfo").textContent=matches.roomsScanned ?
       "Object IDs checked in "+matches.roomsScanned+" verified rooms, including applied edits. Expand the spawn counts to open matching rows." :
@@ -528,7 +589,7 @@
     }
   }
   $("enemySearch").oninput=$("enemyRoom").onchange=listEnemies;
-  $("select").onclick=()=>change({...recipe,enemies:[...new Set([...recipe.enemies,...filtered()])]},"enemy selection");
+  $("select").onclick=()=>change({...recipe,enemies:withFiltered()},"enemy selection");
   $("clear").onclick=()=>{
     const visible=new Set(filtered());
     change({...recipe,enemies:recipe.enemies.filter(k=>!visible.has(k))},"enemy selection");
