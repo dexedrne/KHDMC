@@ -875,6 +875,26 @@ for _,opts in ipairs({{touching=1},{hit="yes"},{distance=0/0},{cos=2},{target="t
 end
 assert(not pcall(b.step,b,7,"typo") and b:step(7,"attack").motion==2)
 `);
+    {
+      const test={presses:[{frame:0,expect:2},{frame:4,expect:2},{frame:11}]};
+      const edit=catalog.openLink(dataView,chainScenes,p,test,2);
+      assert.deepEqual(edit.changes,[["8/range/0","Start",5,4]]);
+      assert.equal(edit.before.gate,"Window closed");
+      assert.equal(edit.after.gate,"Combo");
+      assert.deepEqual(edit.after.failed,[]);
+      assert.deepEqual(catalog.pressBounds(test,2),{first:1,last:10});
+      const scan=(press,a,b)=>catalog.pressScan(dataView,chainScenes,edit.recipe,test,press,a,b);
+      const trials=scan(2,3,6);
+      assert.deepEqual(trials.map(t=>[t.frame,t.before.motion,t.after.motion]),[[3,0,0],[4,0,2],[5,2,2],[6,2,2]]);
+      assert.deepEqual(trials[0].after.failed,[3]);
+      assert.equal(test.presses[1].frame,4);
+      assert.equal(catalog.pressCsv(trials).trim().split("\r\n").length,5);
+      for (const bad of [[0,0,2],[4,1,2],[2,0,2],[2,5,11],[2,5,4],[2,3.5,4],[3,6,246],[3,999999,1000000]])
+        assert.throws(()=>scan(...bad));
+      assert.throws(()=>catalog.openLink(dataView,chainScenes,p,{presses},2),/Miss/);
+      assert.throws(()=>catalog.openLink(dataView,chainScenes,edit.recipe,test,2),/rejected/);
+      assert.equal(run(test).steps[1].gate,"Window closed");
+    }
     const earlier=run({},[[catalog.chainMotion,"8/range/0","Start",4]]);
     assert.equal(earlier.steps[1].gate,"Miss");
     assert.deepEqual(run({},[[catalog.chainMotion,"8/range/0","Start",6]]).failed,[5,10,19]);
@@ -969,6 +989,13 @@ assert(not pcall(b.step,b,7,"typo") and b:step(7,"attack").motion==2)
       const trace=(contact=c,presses=[{frame:0}],recipe=p)=>catalog.bladeTrace(view,chainScenes,recipe,{contact,presses});
       const path=trace();
       assert.deepEqual(path.result.contact,r);
+      const moving={contact:c,presses:[{frame:0},{frame:5},{frame:12}]};
+      for (const {frame,after} of catalog.pressScan(view,chainScenes,p,moving,2,2,10)) {
+        const replay=simulate(c,[],[0,frame,12]);
+        assert.deepEqual(after.route,replay.steps.map(s=>s.selected?.motion ?? 0));
+        assert.equal(after.hits,replay.contact.hits.length);
+        assert.equal(after.power,replay.contact.power);
+      }
       assert.equal(path.inspect(4).fit.radius,22);
       assert.equal(path.inspect(5).status,"Hit");
       assert.equal(path.inspect(6).fit.radius,11);
@@ -1000,6 +1027,8 @@ assert(not pcall(b.step,b,7,"typo") and b:step(7,"attack").motion==2)
       luaCheck(catalog.controllerLua(view,chainScenes,p,{contact:c,presses:[{frame:0}]}),`
 local _,failed,actor,hits=M.replay()
 assert(#failed==0 and #hits==4 and hits[1].frame==5 and hits[1].blade and hits[1].shape=="shape/0")
+local rows=M.scan(1,0,4)
+assert(#rows==5 and rows[1].hits==4 and #rows[5].failed==0)
 local a=M.new()
 for _,pos in ipairs({{y=0/0},{x=100001},{xx=1},true}) do
     assert(not pcall(function() a:step(0,"attack",{position=pos}) end))
@@ -1029,6 +1058,12 @@ local steps,failed,actor,hits=M.replay()
 assert(#failed==0 and #hits==5 and hits[4].frame==9 and hits[5].copy==2)
 assert(actor.hitCount==5 and actor.power==40 and actor.drive==5 and actor.revenge==10)
 assert(actor.damage==14 and actor.ko==9 and actor.hp==0)
+local rows=M.scan(1,0,3)
+assert(rows[1].damage==14 and rows[2].ko==10 and rows[4].hits==5 and #rows[4].failed==0)
+for _,v in ipairs({{0,1,3},{1,-1,3},{1,0,240},{1,3,1},{1,0,1.5},{2,1,3}}) do
+    assert(not pcall(M.scan,v[1],v[2],v[3]))
+end
+assert(select(3,M.replay()).ko==9)
 local a=M.new()
 a:step(0,"attack",{touching=false})
 local press=a:step(5,"attack",{touching=true})

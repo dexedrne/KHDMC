@@ -1288,7 +1288,7 @@ function createCombatTools(data) {
     checkMotionEdits(chainWeapon,weapon,p);
     const weaponSlots=new Set();
     for (const t of weapon.values()) for (const slot of t.motion.slots) weaponSlots.add(slot);
-    const variants=new Map(), slots=[], cache=new Map(), windows=[], hits=[], tracks=[];
+    const variants=new Map(), cache=new Map();
     for (const row of atkp.ids) {
       const id=atkp.field(row,"Id"), sub=atkp.field(row,"SubId");
       if (!variants.has(id)) variants.set(id,new Map());
@@ -1321,6 +1321,11 @@ function createCombatTools(data) {
       cache.set(slot,out);
       return out;
     }
+    return contactRun(sources,config,atkp);
+  }
+  // Motion and pose samples can be shared. Each timing trial needs fresh hits and repeat timers.
+  function contactRun(sources,config,atkp) {
+    const slots=[],windows=[],hits=[],tracks=[];
     let active=[], cursor=0, stop=0, touching=true, connected=false, power=0, drive=0, revenge=0;
     function start(frame,slot,body,swing) {
       for (const w of active) windows[w.index].stop=Math.min(w.end,frame);
@@ -1332,7 +1337,7 @@ function createCombatTools(data) {
         const index=windows.length;
         if (shapes?.length) tracks.push({index,shapes});
         const reason=!order.length ? "Missing SubId 0" : !atkp.field(order[0],"Power") ? "Zero power" : shapes && !shapes.length ? "No active shape" : "";
-        windows.push({...w,...(geometry && {spans:[]}),slot,swing:frame,...(config.enemy?.boosts && {count:swing}),start:frame+w.start,end:frame+w.end,stop:Math.min(stop,frame+w.end),reason});
+        windows.push({...w,...(config.blade && {spans:[]}),slot,swing:frame,...(config.enemy?.boosts && {count:swing}),start:frame+w.start,end:frame+w.end,stop:Math.min(stop,frame+w.end),reason});
         const copies=reason ? [] : Array.from({length:w.twin ? 2 : 1},(_,i)=>({next:frame+w.start+i,n:0}));
         return {index,order,copies,shapes,start:frame+w.start,end:Math.min(stop,frame+w.end)};
       });
@@ -1345,7 +1350,7 @@ function createCombatTools(data) {
       for (;cursor<end;cursor++) for (const w of active) {
         if (cursor<w.start || cursor>=w.end || !w.copies.length) continue;
         let shape;
-        if (geometry) {
+        if (config.blade) {
           shape=touchingShape(w,targetPoint(config.keys,cursor),cursor);
           if (!shape) continue;
           const spans=windows[w.index].spans;
@@ -3555,6 +3560,62 @@ return MP
       ...(contact && {contact}),
       failed:steps.filter(s=>s.matches===false).map(s=>s.frame)};
   }
+  function pressBounds(c,press) {
+    check(between(press,1,c.presses.length),"Choose a press from 1 to "+c.presses.length+".");
+    return {first:(c.presses[press-2]?.frame ?? -1)+1,last:(c.presses[press]?.frame ?? 1000000)-1};
+  }
+  function pressOutcome({steps,contact,failed},press) {
+    const step=steps[press-1];
+    return {gate:step.gate,motion:step.selected?.motion ?? 0,connected:step.connected,
+      route:steps.map(s=>s.selected?.motion ?? 0),hits:contact?.hits.length,power:contact?.power,
+      damage:contact?.damage?.total,ko:contact?.damage?.ko,failed:[...failed,...(contact?.failed ?? [])]};
+  }
+  function pressScan(original,scenes,p,input,press,from,to) {
+    const c=chainCase(input),{first,last}=pressBounds(c,press);
+    check(between(from,first,last) && between(to,from,last) && to-from<240,
+      "Scan 1–240 consecutive frames within "+first+"–"+last+".");
+    const plans=[blank(),p].map(recipe=>chainPlan(original,scenes,recipe,c));
+    const rows=[];
+    for (let frame=from;frame<=to;frame++) {
+      const [before,after]=plans.map(plan=>{
+        plan.c.presses[press-1].frame=frame;
+        const preview=plan.preview && contactRun(plan.preview.sources,plan.c.contact,plan.grid.atkp);
+        try {
+          return pressOutcome(simulateChain({...plan,preview}),press);
+        } catch(e) {throw Error("Frame "+frame+" · "+e.message);}
+      });
+      rows.push({frame,before,after});
+    }
+    return rows;
+  }
+  function pressCsv(rows) {
+    const fields=["Gate","Motion","Connected","Route","Hits","Power","Damage","KO","Failed"];
+    const values=s=>[s.gate,s.motion,s.connected,s.route.join(" "),s.hits,s.power,s.damage,s.ko,s.failed.join(" ")];
+    const lines=[["Frame",...fields.map(k=>"Original"+k),...fields.map(k=>"Edited"+k)].join(",")];
+    for (const {frame,before,after} of rows) lines.push([frame,...values(before),...values(after)].join(","));
+    return lines.join("\r\n")+"\r\n";
+  }
+  function nextLink(run,press) {
+    const step=run.steps[press-1];
+    if (step?.gate!=="Window closed" || step.previous===null) return;
+    const clip=run.clips.find(m=>m.slot===step.previous);
+    return clip.windows.filter(w=>[11,50].includes(w.type) && w.start>step.local)
+      .sort((a,b)=>a.start-b.start)[0];
+  }
+  function openLink(original,scenes,p,input,press) {
+    const c=chainCase(input);
+    pressBounds(c,press);
+    const run=runChain(original,scenes,p,c),step=run.steps[press-1],window=nextLink(run,press);
+    check(window,"Choose a rejected press before a combo or finisher window.");
+    const id=window.id,trigger=scenes.get(chainMotion).get(id);
+    const edits=new Map(p.edits.map(e=>[editKey(...e),e])),changes=[];
+    setCell(edits,changes,id,{name:chainMotion,id,base:trigger.field},"Start",window.start,step.local);
+    const next=finishEdits(p,scenes,edits,changes);
+    const trial=runChain(original,scenes,next.recipe,c),accepted=trial.steps[press-1];
+    check(accepted.selected,"Earlier window still rejects the press · "+accepted.gate+".");
+    return {...next,path:chainMotion,slots:trigger.motion.slots,press,frame:step.frame,
+      before:pressOutcome(run,press),after:pressOutcome(trial,press)};
+  }
   function bladeLua(keys,missing) {
     return `-- Local pose samples. Unbaked slots cannot produce automatic contacts.
 Combo.unposed = ${literal(missing)}
@@ -3638,7 +3699,7 @@ end
         .map(w=>[w.start,w.end,w.twin,w.order.map(attack),...(keys ? [shapeData(w.shapes),w.path===chainWeapon] : [])]);
       moves.push(`    [${motion}]={length=${m.length}, gates=${literal(gates)}, hits=${literal(strikes)}${unposed ? ", unposed=true" : ""}},`);
     }
-    const presses=c.presses.map((s,i)=>[s.frame,s.square ? "square" : "attack",s.distance,s.dy,s.hit,s.expect ?? steps[i].selected?.motion ?? 0,s.touching!==false]);
+    const presses=c.presses.map((s,i)=>[s.frame,s.square ? "square" : "attack",s.distance,s.dy,s.hit,s.expect ?? steps[i].selected?.motion ?? 0,s.touching!==false,s.expect!==null]);
     return `-- KHDMC Combat Tools | local Combo = dofile("controller.lua")
 -- local actor = Combo.new()
 -- local first = actor:step(0, "attack", {distance=80, dy=-60})
@@ -3845,24 +3906,47 @@ function Combo.new()
     end
     return actor
 end
-function Combo.replay()
+local function play(index, frame)
     local actor, steps, failed, hits = Combo.new(), {}, {}, {}
     local function collect(step)
         for _, h in ipairs(step.hits) do hits[#hits+1] = h end
     end
-    for _, p in ipairs(presses) do
+    for i, p in ipairs(presses) do
         local opts = {distance=p[3], dy=p[4], touching=p[7]}
         if not linked then opts.hit = p[5] end
-        local step = actor:step(p[1], p[2], opts)
-        if (step.motion or 0) ~= p[6] then failed[#failed+1] = p[1] end
+        local step = actor:step(i == index and frame or p[1], p[2], opts)
+        if index and step.unposed then error("Missing pose for slot "..step.unposed) end
+        if (not index or p[8]) and (step.motion or 0) ~= p[6] then failed[#failed+1] = step.frame end
         steps[#steps+1] = step
         collect(step)
     end
     collect(actor:step(steps[#steps].frame + ${Math.max(...[...plan.clips.values()].map(m=>m.length),1)}, "wait"))
-    if actor.hitCount ~= ${c.contact?.expectHits ?? contact?.hits.length ?? 0} then failed[#failed+1] = "hits" end
-    if actor.power ~= ${c.contact?.expectPower ?? contact?.power ?? 0} then failed[#failed+1] = "power" end
-    if actor.damage ~= ${enemy?.expectDamage ?? contact?.damage?.total ?? 0} then failed[#failed+1] = "damage" end
+    if (not index or ${c.contact?.expectHits!=null}) and actor.hitCount ~= ${c.contact?.expectHits ?? contact?.hits.length ?? 0} then failed[#failed+1] = "hits" end
+    if (not index or ${c.contact?.expectPower!=null}) and actor.power ~= ${c.contact?.expectPower ?? contact?.power ?? 0} then failed[#failed+1] = "power" end
+    if (not index or ${enemy?.expectDamage!=null}) and actor.damage ~= ${enemy?.expectDamage ?? contact?.damage?.total ?? 0} then failed[#failed+1] = "damage" end
     return steps, failed, actor, hits
+end
+function Combo.replay()
+    return play()
+end
+-- Each trial uses the saved target, holds other presses fixed and checks explicit expectations.
+function Combo.scan(index, first, last)
+    local function whole(n)
+        return type(n) == "number" and n >= 0 and n <= 999999 and n % 1 == 0
+    end
+    assert(whole(index) and presses[index], "Choose a press starting at 1")
+    assert(whole(first) and whole(last) and first <= last and last-first < 240
+        and (index == 1 or first > presses[index-1][1])
+        and (index == #presses or last < presses[index+1][1]), "Scan 1 to 240 frames between adjacent presses")
+    local rows = {}
+    for frame = first, last do
+        local steps, failed, actor = play(index, frame)
+        local step, route = steps[index], {}
+        for i, s in ipairs(steps) do route[i] = s.motion or 0 end
+        rows[#rows+1] = {frame=frame, gate=step.gate, motion=route[index], route=route, failed=failed,
+            connected=step.connected, hits=actor.hitCount, power=actor.power, damage=actor.damage, ko=actor.ko}
+    end
+    return rows
 end
 return Combo
 `;
@@ -4715,7 +4799,7 @@ return Chain
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainPose,chainModel,isBladeModel,chainCase,runChain,bladeTrace,chainLua,controllerLua,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,recoveryMotion,recoverySettings,windowPoint,travelPoint,pathCsv,pathEnd,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainPose,chainModel,isBladeModel,chainCase,runChain,pressBounds,pressScan,pressCsv,nextLink,openLink,bladeTrace,chainLua,controllerLua,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,recoveryMotion,recoverySettings,windowPoint,travelPoint,pathCsv,pathEnd,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -4730,7 +4814,10 @@ if (typeof require === "function" && require.main===module) {
     const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
     const attackAction=recipe==="--remap-attack" ? "remap" : recipe==="--scale-attack" ? "scale" : null;
     const attackOutput=attackAction==="remap" ? 2 : 1;
-    const valid=recipe==="--fit-blade" ? out?.endsWith(".json") && /^\d+$/.test(extra[0]) &&
+    const valid=recipe==="--press-scan" ? out?.endsWith(".json") &&
+        (extra.length===4 || extra.length===5 && extra[4].endsWith(".json")) &&
+        extra.slice(0,3).every(k=>/^\d+$/.test(k)) && extra[3].endsWith(".csv") :
+      recipe==="--open-link" || recipe==="--fit-blade" ? out?.endsWith(".json") && /^\d+$/.test(extra[0]) &&
         (extra[1]==="preview" || extra[1]?.endsWith(".json")) && (extra.length===2 || extra.length===3 && extra[2].endsWith(".json")) :
       recipe==="--blade-path" || recipe==="--mp-path" ? out?.endsWith(".json") && extra[0]?.endsWith(".csv") &&
         (extra.length===1 || extra.length===2 && extra[1].endsWith(".json")) :
@@ -4773,7 +4860,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --mp-lua case.json new.lua [recipe.json] | --mp-path case.json new.csv [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --blade-path case.json new.csv [recipe.json] | --fit-blade case.json frame preview|new.json [recipe.json] | --chain case.json [recipe.json] | --chain-lua case.json new.lua [recipe.json] | --controller-lua case.json new.lua [recipe.json] | --style case.json [recipe.json] | --style-lua new.lua [recipe.json] | --drive case.json [recipe.json] | --drive-lua case.json new.lua [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --mp-lua case.json new.lua [recipe.json] | --mp-path case.json new.csv [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --blade-path case.json new.csv [recipe.json] | --fit-blade case.json frame preview|new.json [recipe.json] | --chain case.json [recipe.json] | --press-scan case.json press first last new.csv [recipe.json] | --open-link case.json press preview|new.json [recipe.json] | --chain-lua case.json new.lua [recipe.json] | --controller-lua case.json new.lua [recipe.json] | --style case.json [recipe.json] | --style-lua new.lua [recipe.json] | --drive case.json [recipe.json] | --drive-lua case.json new.lua [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -4861,7 +4948,7 @@ if (typeof require === "function" && require.main===module) {
         console.log(JSON.stringify(result,null,2));
         if (result.failed.length) process.exitCode=2;
       }
-    } else if (recipe==="--blade-path" || recipe==="--fit-blade" || recipe==="--chain" || recipe==="--chain-lua" || recipe==="--controller-lua" || recipe==="--drive" || recipe==="--drive-lua") {
+    } else if (recipe==="--press-scan" || recipe==="--open-link" || recipe==="--blade-path" || recipe==="--fit-blade" || recipe==="--chain" || recipe==="--chain-lua" || recipe==="--controller-lua" || recipe==="--drive" || recipe==="--drive-lua") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
       const drive=recipe.startsWith("--drive"),test=(drive ? Combat.driveCase : Combat.chainCase)(readRecipe(out));
       if (drive && test.mission) scenes.set(test.mission,Combat.encounter(test.mission,await Combat.source(read,test.mission)));
@@ -4872,19 +4959,24 @@ if (typeof require === "function" && require.main===module) {
         loadPose(scenes,Combat.chainPose);
       }
       for (const path of required) scenes.set(path,Combat.encounter(path,await Combat.source(read,path)));
-      if (recipe==="--blade-path" || recipe==="--fit-blade") {
-        const csv=recipe==="--blade-path",file=extra[csv ? 1 : 2];
-        const trace=Combat.bladeTrace(original,scenes,file ? readRecipe(file) : Combat.blank(),test);
-        if (csv) {
-          fs.writeFileSync(extra[0],trace.csv(),{flag:"wx"});
+      if (recipe==="--press-scan" || recipe==="--open-link" || recipe==="--blade-path" || recipe==="--fit-blade") {
+        const output=recipe==="--press-scan" ? 3 : recipe==="--blade-path" ? 0 : 1;
+        const file=extra[output+1],p=file ? readRecipe(file) : Combat.blank();
+        if (recipe==="--press-scan") {
+          const rows=Combat.pressScan(original,scenes,p,test,...extra.slice(0,3).map(Number));
+          fs.writeFileSync(extra[3],Combat.pressCsv(rows),{flag:"wx"});
+          console.log(rows.length,"timing trials exported to",extra[3]);
+        } else if (recipe==="--blade-path") {
+          fs.writeFileSync(extra[0],Combat.bladeTrace(original,scenes,p,test).csv(),{flag:"wx"});
           console.log("Blade samples exported. Keep this CSV private.");
         } else {
-          const {recipe:next,...report}=trace.resize(Number(extra[0]));
+          const {recipe:next,...report}=recipe==="--open-link" ? Combat.openLink(original,scenes,p,test,Number(extra[0])) :
+            Combat.bladeTrace(original,scenes,p,test).resize(Number(extra[0]));
           if (extra[1]==="preview") console.log(JSON.stringify(report,null,2));
           else {
-            await Combat.build(read,next);
+            if (Combat.targets(next).length) await Combat.build(read,next);
             fs.writeFileSync(extra[1],JSON.stringify(next,null,2)+"\n",{flag:"wx"});
-            console.log("Updated",report.model,"in",extra[1]);
+            console.log("Updated",report.model ?? report.path,"in",extra[1]);
           }
         }
         return;

@@ -189,6 +189,20 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #chainPanel .list td:nth-child(2){text-align:center}
 }
 #chainResults button{min-width:45px}
+#pressPanel{margin-top:16px}
+#pressPanel .actions label{width:90px}
+#pressPanel .actions{align-items:end}
+#pressPanel .lane{display:flex;height:21px;overflow:hidden;background:#10151e;border-radius:4px;margin:4px 0 8px}
+#pressPanel .lane i{cursor:pointer;flex:1;background:#485469;min-width:0}
+#pressPanel .lane .pass{background:var(--green)}
+#pressPanel .lane .allowed{background:#629cd8}
+#pressPanel .lane .cursor{box-shadow:inset 0 0 0 2px white;outline:1px solid #10151e;z-index:1}
+#pressPanel .readout{margin-top:12px}
+#pressPanel .grid>div{min-width:0;overflow-wrap:anywhere}
+#pressPanel .route{font-weight:bold;font-size:18px;letter-spacing:.5px}
+#pressPanel #pressAt{width:88px}
+#pressPanel #pressTrial{margin:5px 0}
+#linkError{color:var(--warn)}
 #chainStep .actions,#chainInputs+.actions{margin:10px 0}
 #chainResults .pass{color:var(--green)}
 #chainWindows button{font-weight:500}
@@ -516,10 +530,31 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div id="chainStep" hidden>
 <hr><h3 id="chainTitle"></h3>
 <p id="chainWhy"></p><div id="chainWindows" class="actions"></div>
+<div class="actions"><button id="scanPress">Scan timing</button><button id="openLink">Preview earlier link</button></div>
+<small id="linkError" role="status"></small>
 <div class="actions"><button id="chainRoute">Inspect route</button><button id="chainAttacks">Attack links</button></div>
 </div>
 </section>
 </div>
+<section id="pressPanel" hidden>
+<div class="row"><h2 id="pressTitle"></h2><div class="actions">
+<label>First frame<input id="pressFrom" type="number"></label>
+<label>Last frame<input id="pressTo" type="number"></label>
+<button id="pressRun">Run scan</button><button id="pressSave">Save timing CSV</button></div></div>
+<p id="pressHelp"></p><p id="pressError" class="warn" role="status"></p>
+<div id="pressReport">
+<div class="row"><b id="pressOriginal"></b><small id="pressOriginalCount"></small></div>
+<div class="lane" id="beforeLane" aria-hidden="true"></div>
+<div class="row"><b id="pressEdited"></b><small id="pressEditedCount"></small></div>
+<div class="lane" id="afterLane" aria-hidden="true"></div>
+<input id="pressTrial" type="range" aria-label="Trial press frame">
+<div class="row"><small id="firstLabel"></small><small id="lastLabel"></small></div>
+<small id="pressLegend"></small>
+<div class="grid readout" role="status"><div id="beforeTrial"></div><div id="afterTrial"></div></div>
+<div class="actions"><label>Trial frame<input id="pressAt" type="number"></label><button class="primary" id="useTrial">Use this frame</button>
+<small>Changes the test input only. Other presses and checks stay fixed.</small></div>
+</div>
+</section>
 <section id="matchups" hidden>
 <div class="row"><h2>Matchup comparison</h2><button id="saveMatchups">Export comparison CSV</button></div>
 <p id="matchSummary" role="status"></p>

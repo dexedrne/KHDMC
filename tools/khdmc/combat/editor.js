@@ -1278,6 +1278,7 @@
       hit.hidden=auto;
       hit.nextElementSibling?.remove();
     }
+    $("pressPanel").hidden=true;
     chainRun=bladeRuns=null;
     try {
       const c=chainInput(),records=chainScenes();
@@ -1330,6 +1331,9 @@
   }
   function inspectPress(i) {
     chainStep=i;
+    $("pressPanel").hidden=true;
+    $("linkError").textContent="";
+    $("openLink").hidden=!Combat.nextLink(chainRun.edited,i+1);
     const {original:before,edited:after}=chainRun, step=after.steps[i], old=before.steps[i];
     const {frame,selected}=step;
     for (const tr of $("chainResults").rows) {
@@ -1365,6 +1369,100 @@
     };
     $("chainAttacks").onclick=()=>goToAttack("route "+selected.row);
   }
+  const routeText=t=>t.route.map(n=>n || "×").join(" → ");
+  const totalsText=t=>t.hits===undefined ? "" : " · "+units(t.hits,"hit")+" · "+t.power+" power"+
+    (t.damage===undefined ? "" : " · "+t.damage+" damage")+(t.ko==null ? "" : " · KO at F"+t.ko);
+  $("openLink").onclick=()=>{
+    try {
+      const edit=Combat.openLink(original,chainScenes(),recipe,chainRun.input,chainStep+1);
+      const {before,after}=edit;
+      previewChanges(edit,"Open link at F"+edit.frame,"Affects every use of slot "+edit.slots.join(", ")+
+        ". Closing frame unchanged. Current · "+routeText(before)+totalsText(before)+
+        ". Preview · "+routeText(after)+totalsText(after)+". Failed checks · "+after.failed.length+".",false);
+    } catch(e) {$("linkError").textContent=e.message;}
+  };
+  function scanPress() {
+    const from=$("pressFrom").valueAsNumber,to=$("pressTo").valueAsNumber,input=chainRun.input;
+    $("pressError").textContent="";
+    $("pressReport").hidden=$("pressSave").disabled=true;
+    try {
+      const rows=Combat.pressScan(original,chainScenes(),recipe,input,chainStep+1,from,to);
+      const contact=input.contact;
+      const checks=input.presses.some(s=>s.expect!==null) || contact &&
+        [contact.expectHits,contact.expectPower,contact.enemy?.expectDamage,contact.enemy?.expectSweep].some(x=>x!=null);
+      const current=input.presses[chainStep].frame,slider=$("pressTrial"),at=$("pressAt");
+      for (const el of [slider,at]) {el.min=from;el.max=to;}
+      $("firstLabel").textContent="F"+from;
+      $("lastLabel").textContent="F"+to;
+      $("pressLegend").textContent="Gray = rejected. Blue = accepted."+(checks ? " Green = accepted with all checks passing." : "");
+      function lane(key,title) {
+        const bar=$(key+"Lane"),passes=[];
+        bar.replaceChildren();
+        let accepted=0;
+        for (const row of rows) {
+          const t=row[key],ok=t.motion && checks && !t.failed.length;
+          if (t.motion) accepted++;
+          if (ok) {
+            if (passes.at(-1)?.[1]===row.frame-1) passes.at(-1)[1]++;
+            else passes.push([row.frame,row.frame]);
+          }
+          const cell=node("i",undefined,ok ? "pass" : t.motion ? "allowed" : "");
+          cell.title="F"+row.frame+" · "+t.gate;
+          cell.onclick=()=>choose(row.frame);
+          bar.append(cell);
+        }
+        $("press"+title).textContent=title+" · "+accepted+" of "+rows.length+" accepted";
+        $("press"+title+"Count").textContent=checks ? (passes.length ? "Passing links · "+
+          passes.map(([a,b])=>a===b ? "F"+a : "F"+a+"–"+b).join(", ") : "No passing links") : "No saved checks";
+      }
+      lane("before","Original");
+      lane("after","Edited");
+      function choose(f) {
+        at.value=slider.value=f;
+        const row=rows[f-from];
+        for (const key of ["before","after"]) {
+          const bar=$(key+"Lane");
+          bar.querySelector(".cursor")?.classList.remove("cursor");
+          bar.children[f-from].classList.add("cursor");
+          const t=row[key],detail=$(key+"Trial");
+          detail.replaceChildren(node("b",(key==="before" ? "Original" : "Edited")+" · F"+f+" · "+t.gate),
+            node("div",routeText(t),"route"),node("p",(t.motion ? "Motion "+t.motion : "Rejected")+totalsText(t)+
+              (checks ? (t.failed.length ? " · Failed checks "+t.failed.map(v=>typeof v==="number" ? "F"+v : v).join(", ") : " · All checks passed") : "")));
+        }
+        $("useTrial").disabled=f===current;
+      }
+      at.onchange=()=>choose(at.value && at.validity.valid ? at.valueAsNumber : slider.valueAsNumber);
+      slider.oninput=()=>choose(slider.valueAsNumber);
+      $("useTrial").onclick=()=>{
+        const field=$("chainInputs").rows[chainStep].querySelector("[name=frame]");
+        field.value=slider.value;
+        runPresses();
+        field.focus();
+      };
+      $("pressSave").onclick=()=>download("press-timing.csv",Combat.pressCsv(rows));
+      $("pressReport").hidden=$("pressSave").disabled=false;
+      choose(Math.max(from,Math.min(to,current)));
+    } catch(e) {$("pressError").textContent=e.message;}
+  }
+  $("pressFrom").oninput=$("pressTo").oninput=()=>{
+    $("pressReport").hidden=$("pressSave").disabled=true;
+    $("pressError").textContent="";
+  };
+  $("pressRun").onclick=scanPress;
+  $("scanPress").onclick=()=>{
+    const input=chainRun.input,step=input.presses[chainStep],press=chainStep+1;
+    const {first,last}=Combat.pressBounds(input,press);
+    $("pressPanel").hidden=false;
+    $("pressTitle").textContent="Press "+press+" · "+(step.square ? "Square" : "Attack")+" at F"+step.frame;
+    $("pressHelp").textContent="Move this press between frames "+first+" and "+last+
+      ". Scan up to 240 frames including both ends. Each trial replays the whole chain. × marks a rejected press.";
+    for (const el of [$("pressFrom"),$("pressTo")]) {el.min=first;el.max=last;}
+    $("pressFrom").value=Math.max(first,step.frame-30);
+    $("pressTo").value=Math.min(last,step.frame+30);
+    scanPress();
+    $("pressPanel").scrollIntoView({block:"nearest"});
+    ($("pressReport").hidden ? $("pressFrom") : $("pressTrial")).focus();
+  };
   $("chainInputs").oninput=$("contactControls").oninput=$("contactOn").oninput=runPresses;
   for (const id of ["charging","chainCos","chainGear","chainExtras","chainTarget","chainPlayer","chainAir","chainLanding"]) $(id).oninput=runPresses;
   $("addPress").onclick=()=>{

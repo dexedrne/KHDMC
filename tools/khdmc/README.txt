@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.64
+KHDMC Combat Tools 1.65
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -184,6 +184,56 @@ landing, automatic movement, input buffering and form overrides.
 Choose a blade to test collisions. Use a separate case for a new
 starting stance. Gear
 and ability IDs let you test combinations without AP or slot limits.
+
+Find the timing for a combo link
+--------------------------------
+
+Load 00battle.bin, 03system.bin, obj/P_EX100.mset and obj/W_EX010.mset
+from a compatible mod. Start with a blank recipe in Combo chains.
+
+1. Open examples/link-chain.json. Select the second press at frame 18
+   in Results and choose Scan timing. Try frames 12 through 28. Each
+   trial moves just that press and replays the whole combo. Gray
+   means rejected, blue means accepted, and green means accepted
+   with every saved check passing. At 23 the second swing starts,
+   but the finisher at 48 fails. Only frame 22 passes every check.
+2. To change the test, select 22 and choose Use this frame. To change
+   the mod instead, leave the test at 18 and choose Preview earlier
+   link. Review the slots and totals before applying. The example
+   moves Start from 22 to 18 on 604/range/6. Every use of that
+   trigger shares the change. The closing frame stays the same.
+3. Scan again. The edited chain now passes from 18 through 22.
+   At 18 the three hits deal 65 damage in total, up from 31.
+   Save timing CSV exports both runs for each frame. A zero in
+   the route marks a rejected press.
+
+Preview earlier link requires a closed window. It tries the next
+combo or finisher opening (type 11 or 50) at the selected press's
+local motion frame. It checks that the press now works with the
+current abilities and hit rules. Review later presses separately.
+
+Run these commands from scripts. Press numbers start at 1. Scan
+1 to 240 consecutive whole frames between the neighboring presses,
+including both endpoints of your scan. Use a new output filename
+each time. Append an existing recipe to edit it or compare against it.
+
+    node combat.js "/path/to/mod" --open-link ../examples/link-chain.json 2 preview
+    node combat.js "/path/to/mod" --open-link ../examples/link-chain.json 2 early.json
+    node combat.js "/path/to/mod" --press-scan ../examples/link-chain.json 2 12 28 timing.csv early.json
+    node combat.js "/path/to/mod" --chain ../examples/link-chain.json early.json
+
+Use scan in any exported controller. Try this beside controller.lua
+in the Lua pack to see the fourth press start working at frame 67.
+
+    local Timing = dofile("controller.lua")
+    for _, trial in ipairs(Timing.scan(4, 65, 69)) do
+        print(trial.frame, trial.gate, trial.damage)
+    end
+
+Each trial starts fresh with the saved inputs and the selected enemy.
+Inspect motion, route, connected, hits, power, damage, ko and failed
+on each result. The scan checks explicit expectations only. Use the
+editor or CLI to check a sweep across multiple enemies.
 
 Build Square combos and counters
 --------------------------------
@@ -2937,7 +2987,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.64.0-GMod.zip
+extract KHDMC-Combat-Tools-1.65.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
