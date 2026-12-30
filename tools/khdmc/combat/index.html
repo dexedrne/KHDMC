@@ -460,6 +460,17 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Expected hits<input id="expectHits" type="number" min="0" placeholder="Optional"></label>
 <label>Expected raw power<input id="expectPower" type="number" min="0" placeholder="Optional"></label>
 </div>
+<div class="actions">
+<label>Hit detection<select id="chainBlade"><option value="">Assume overlap</option></select></label>
+<button id="chooseBladePose">Open combo pose</button><input id="bladePoseFile" type="file" accept=".skrp" hidden>
+</div>
+<small id="bladeHelp">Load P_EX100.mdlx, a W_EX010 model and P_EX100.skrp to test animated hitboxes.</small>
+<div id="bladePath" hidden>
+<h3>Enemy path</h3>
+<p>Enter foot positions in cm relative to the attacker. Positions interpolate between frames. The last point holds. Reach must also be on. Distance and Offset below still choose the move.</p>
+<div class="list"><table><thead><tr><th>Frame</th><th>Left</th><th>Up</th><th>Forward</th><th></th></tr></thead><tbody id="bladeKeys"></tbody></table></div>
+<div class="actions"><button id="addBladeKey">Add position</button><small>Keep controllers with local pose samples private.</small></div>
+</div>
 <label><input id="contactLink" type="checkbox" checked> Use projected hits for follow-ups</label>
 <p>Only hits before a press count toward that link. Combo Master can still allow a miss. Clear this option to set Hit manually.</p>
 <h3>Enemy damage</h3>
@@ -509,7 +520,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <section id="contactPanel" hidden>
 <div class="row"><h2>Hit timeline</h2><div class="actions"><button id="driveLink">Test Drive gain</button><button id="contactOriginal">Original</button><button id="contactEdited">Edited</button></div></div>
-<p>Each positive-power attack window assumes continuous overlap during contact. Power, DriveDrain and RevengeDamage are sums of battle fields. Actual damage and collision depend on gameplay.</p>
+<p>Assume overlap counts active frames in reach. With a blade selected, blue spans show frames when a shape touches the enemy. Power, DriveDrain and RevengeDamage are sums of battle fields. Actual damage and collision depend on gameplay.</p>
 <div id="contactTotals" role="status"></div>
 <div id="damageStats" class="actions" hidden></div>
 <details id="damageStages" hidden><summary>Damage per hit</summary><div class="list"><table>
@@ -524,7 +535,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div>
 <h3>Projected hits</h3>
 <small>Choose an ID to trace its window. Power and interval open the current battle row.</small>
-<div class="list"><table><thead><tr><th>Frame</th><th>ID</th><th>Sub</th><th>Power</th><th id="damageHead" hidden>Damage</th><th id="hpHead" hidden>HP left</th><th>Interval</th><th>Drive</th><th>Revenge</th></tr></thead><tbody id="contactHits"></tbody></table></div>
+<div class="list"><table><thead><tr><th>Frame</th><th>ID</th><th>Sub</th><th>Power</th><th id="damageHead" hidden>Damage</th><th id="hpHead" hidden>HP left</th><th>Interval</th><th>Drive</th><th>Revenge</th><th id="shapeHead" hidden>Hitbox</th></tr></thead><tbody id="contactHits"></tbody></table></div>
 </div>
 </div>
 </section>

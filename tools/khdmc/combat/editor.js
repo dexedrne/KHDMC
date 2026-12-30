@@ -113,7 +113,10 @@
     $("objectSource").value="";
     scenes=records;
     poseFiles=new Map(list.filter(f=>f.name.endsWith(".skrp")).map(f=>[relative(f),f]));
-    activePose=undefined;
+    activePose=bladePose=undefined;
+    $("chainBlade").replaceChildren(new Option("Assume overlap",""));
+    for (const path of scenes.keys()) if (Combat.isBladeModel(path))
+      $("chainBlade").add(new Option(path.slice(4,-5),path));
     $("archive").replaceChildren();
     $("scriptFile").replaceChildren();
     $("hitFile").replaceChildren();
@@ -883,10 +886,35 @@
   }
   $("editBoosts").onclick=()=>goToSystem("sstm/0");
   let contactSide="edited", sweepChecks={};
+  let bladePose;
+  const chainScenes=()=>bladePose ? new Map([...scenes,[Combat.chainPose,bladePose.data]]) : scenes;
+  async function loadBladePose(file=poseFiles.get(Combat.chainPose)) {
+    if (!file || bladePose?.file===file) return;
+    if (file.name!=="P_EX100.skrp") throw Error("Choose P_EX100.skrp with body and weapon bones.");
+    bladePose=await poseData(file);
+  }
+  input("chooseBladePose","bladePoseFile",async ([file])=>{
+    await loadBladePose(file);
+    poseFiles.set(Combat.chainPose,file);
+    runPresses();
+    status("Loaded "+file.name+". Choose a blade to test shape contacts.");
+  });
+  $("chainBlade").onchange=async ()=>{
+    if (!$("chainBlade").value) return;
+    try {await loadBladePose();runPresses();} catch(e) {status(e.message,true);}
+  };
+  $("addBladeKey").onclick=()=>{
+    const last=testInputs($("bladeKeys")).at(-1);
+    const tr=keyRow({...last,frame:last.frame+10},true);
+    runPresses();
+    tr.querySelector("input").focus();
+  };
   function contactInput() {
     const number=optional;
     return $("contactOn").checked ? {contact:{link:$("contactLink").checked,from:number("contactFrom"),
-      until:number("contactUntil"),expectHits:number("expectHits"),expectPower:number("expectPower"),
+      until:number("contactUntil"),
+      ...($("chainBlade").value && {blade:$("chainBlade").value,keys:testInputs($("bladeKeys"))}),
+      expectHits:number("expectHits"),expectPower:number("expectPower"),
       enemy:$("damageRow").value==="" ? undefined : {row:Number($("damageRow").value),
         level:number("enemyLevel"),playerLevel:number("playerLevel"),expectDamage:number("expectDamage"),
         sweep:$("sweep").value || undefined,expectSweep:sweepChecks[$("sweep").value],
@@ -973,6 +1001,7 @@
     const totals=$("contactTotals");
     totals.replaceChildren(node("div","Original · "+format(original.contact)),node("strong","Edited · "+format(edited.contact)));
     const {expectHits,expectPower,from}=input.contact;
+    $("shapeHead").hidden=!input.contact.blade;
     const d=report.damage, panel=$("damageStats");
     panel.hidden=$("damageHead").hidden=$("hpHead").hidden=!d;
     panel.replaceChildren();
@@ -1034,8 +1063,8 @@
     if (!report.windows.length) bars.append(node("small","No hit windows found for these slots."));
     for (const w of report.windows) {
       const a=Math.max(w.start,from), b=w.stop;
-      const spans=reach.map(([x,y])=>[Math.max(a,x),Math.min(b,y)]).filter(([x,y])=>x<y);
-      const info=w.reason || (!spans.length ? "Outside contact or cut short" :
+      const spans=w.spans ?? reach.map(([x,y])=>[Math.max(a,x),Math.min(b,y)]).filter(([x,y])=>x<y);
+      const info=w.reason || (!spans.length ? (w.spans ? "No overlap or cut short" : "Outside contact or cut short") :
         spans.map(span=>span.join("–")).join(", ")+(w.twin ? " · Two copies" : ""));
       const button=node("button",(w.path===Combat.chainWeapon ? "Weapon" : "Body")+" · "+w.attack+" · Group "+w.group+" · "+info);
       const track=node("span",undefined,"track");
@@ -1076,6 +1105,7 @@
       button(hit.interval,()=>goToBattle("atkp",hit.row,"Interval"));
       tr.insertCell().textContent=hit.drive;
       tr.insertCell().textContent=hit.revenge;
+      if (hit.shape) button(w.model.slice(4,-5)+" #"+hit.shape.slice(6),()=>goToHits(w.model,hit.shape.slice(6)));
     }
     if (report.hits.some(h=>h.full)) totals.append(node("div","All four timers were busy. Some windows could not repeat.","warn"));
   }
@@ -1104,6 +1134,9 @@
   }
   function setChain(c) {
     $("contactOn").checked=!!c.contact;
+    $("chainBlade").value=c.contact?.blade ?? "";
+    $("bladeKeys").replaceChildren();
+    for (const k of c.contact?.keys ?? [{frame:0,x:0,y:0,z:120}]) keyRow(k,true);
     $("contactLink").checked=c.contact?.link ?? true;
     $("contactFrom").value=c.contact?.from ?? 0;
     $("contactUntil").value=c.contact?.until ?? "";
@@ -1154,6 +1187,12 @@
     const body=$("chainResults"), list=$("chainInputs"), message=$("chainStatus");
     body.replaceChildren();
     $("contactPanel").hidden=true;
+    const keys=$("bladeKeys");
+    $("bladePath").hidden=!$("chainBlade").value;
+    $("bladeHelp").textContent=bladePose ? "P_EX100.skrp loaded · Choose a hitbox in Projected hits to edit its shape." :
+      "Load P_EX100.mdlx, a W_EX010 model and P_EX100.skrp to test animated hitboxes.";
+    $("addBladeKey").disabled=keys.rows.length>=64;
+    for (const tr of keys.rows) tr.querySelector("button").disabled=keys.rows.length===1;
     $("matchups").hidden=true;
     $("reachHead").hidden=$("contactControls").hidden=!$("contactOn").checked;
     for (const id of ["enemyLevel","playerLevel","expectDamage","damageDifficulty","applyBoosts","sweep"]) $(id).disabled=$("damageRow").value==="";
@@ -1173,8 +1212,8 @@
     }
     chainRun=null;
     try {
-      const c=chainInput(), before=Combat.runChain(original,scenes,Combat.blank(),c);
-      const after=Combat.runChain(original,scenes,recipe,c);
+      const c=chainInput(), before=Combat.runChain(original,chainScenes(),Combat.blank(),c);
+      const after=Combat.runChain(original,chainScenes(),recipe,c);
       chainRun={input:c,original:before,edited:after};
       const limits=({limits:l,after})=>(after===undefined ? "" : "Slash from F"+Math.ceil(after)+" · ")+"Ground "+l.ground+" · Air "+l.air+" · Finishers "+l.finishers+" · Combo Master "+(l.master ? "on" : "off")+
         (l.berserk ? " · Berserk +"+l.berserk+" Strength · No finishers" : "");
@@ -1280,7 +1319,7 @@
   $("saveChain").onclick=()=>json("chain.json",chainRun.input);
   $("saveRun").onclick=()=>json("chain-results.json",chainRun);
   $("controllerLua").onclick=()=>{
-    try {download("controller.lua",Combat.controllerLua(original,scenes,recipe,chainRun.input));}
+    try {download("controller.lua",Combat.controllerLua(original,chainScenes(),recipe,chainRun.input));}
     catch (e) {status(e.message,true);}
   };
   $("chainLua").onclick=()=>{
@@ -1290,8 +1329,9 @@
   input("openChain","chainFile",async ([file])=>{
     if (file.size>524288) throw Error("Chain exceeds 512 KiB.");
     const c=Combat.chainCase(JSON.parse(await file.text()));
-    Combat.runChain(original,scenes,recipe,c);
-    Combat.runChain(original,scenes,Combat.blank(),c);
+    if (c.contact?.blade) await loadBladePose();
+    Combat.runChain(original,chainScenes(),recipe,c);
+    Combat.runChain(original,chainScenes(),Combat.blank(),c);
     setChain(c);
     status("Chain loaded. Recipe unchanged.");
   });
@@ -1770,7 +1810,7 @@
       {frame:90,action:"big"},{frame:240,action:"wait"}]}));
   }
   function compareDrive(input) {
-    return {input,original:Combat.runDrive(original,scenes,Combat.blank(),input),edited:Combat.runDrive(original,scenes,recipe,input)};
+    return {input,original:Combat.runDrive(original,chainScenes(),Combat.blank(),input),edited:Combat.runDrive(original,chainScenes(),recipe,input)};
   }
   function runDrive() {
     const body=$("driveInputs"),message=$("driveStatus");
@@ -1864,7 +1904,7 @@
   };
   $("exportDrive").onclick=()=>{
     try {
-      download("drive.lua",Combat.driveLua(original,scenes,recipe,driveRun.input));
+      download("drive.lua",Combat.driveLua(original,chainScenes(),recipe,driveRun.input));
       status("Saved Drive rules and replay. Call Drive.replay() to check the exported sequence.");
     } catch(e) {status(e.message,true);}
   };
@@ -1893,6 +1933,7 @@
   input("openDrive","driveFile",async ([file])=>{
     if (file.size>524288) throw Error("Drive test exceeds 512 KiB.");
     const c=Combat.driveCase(JSON.parse(await file.text()));
+    if (c.chain?.contact?.blade) await loadBladePose();
     compareDrive(c);
     setDrive(c);
     status("Drive test loaded. Recipe unchanged.");
@@ -1956,12 +1997,15 @@
   let poseFiles=new Map(), activePose, expectedFrames;
   const poseName=path=>path.replace(/\.mset$/,".skrp");
   const mpScenes=()=>activePose ? new Map([...scenes,[activePose.path,activePose.data]]) : scenes;
-  async function readPose(path,file=poseFiles.get(path)) {
-    if (!file || activePose?.file===file) return;
+  async function poseData(file) {
     if (file.size>536870912) throw Error("Pose exceeds 512 MiB.");
     const source=scenes, data=new DataView(await file.arrayBuffer());
     if (source!==scenes) throw Error("Source changed. Load the pose again.");
-    activePose={path,file,data};
+    return {file,data};
+  }
+  async function readPose(path,file=poseFiles.get(path)) {
+    if (!file || activePose?.file===file) return;
+    activePose={path,...await poseData(file)};
   }
   input("choosePose","poseFile",async ([file])=>{
     const path="obj/"+file.name;
@@ -2008,8 +2052,10 @@
     for (const box of $("rangeChoices").querySelectorAll("input")) box.checked=id==="rangeAll";
     runMp();
   };
-  function keyRow(k) {
-    const tr=testRow($("mpKeys"),k,{frame:"Target frame",x:"Left in cm",y:"Up in cm",z:"Forward in cm",guard:"Guard",dodge:"Dodge"},"position",runMp);
+  function keyRow(k,blade=false) {
+    const labels={frame:"Target frame",x:"Left in cm",y:"Up in cm",z:"Forward in cm"};
+    if (!blade) Object.assign(labels,{guard:"Guard",dodge:"Dodge"});
+    const tr=testRow($(blade ? "bladeKeys" : "mpKeys"),k,labels,"position",blade ? runPresses : runMp);
     for (const el of tr.querySelectorAll("input")) if (["x","y","z"].includes(el.name)) {
       el.min=-100000;el.max=100000;el.step="any";
     }
@@ -2056,7 +2102,7 @@
       const c=Combat.chainCase({player:input.player,gear:input.gear,extraItems,block,
         landing:block ? undefined : hit.land-hit.frame,presses:[{frame,square:!block}],
         contact:scenes.has(Combat.chainWeapon) ? {} : undefined});
-      Combat.runChain(original,scenes,recipe,c);
+      Combat.runChain(original,chainScenes(),recipe,c);
       if (!confirm("Replace the current combo test? Frame 0 is this "+(block ? "block" : "launch")+". The test includes item "+item+".")) return;
       show("chainPage");
       setChain(c);

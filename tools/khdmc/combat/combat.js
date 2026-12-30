@@ -384,6 +384,8 @@ function createCombatTools(data) {
     check(view.getUint32(0,true)===0x01524142 && 16+16*count<=view.byteLength,"Invalid model directory.");
     for (let i=0;i<count;i++) {
       const dir=16+16*i;
+      if (view.getUint16(dir,true)===4 && view.getUint32(dir+12,true)>=162)
+        rows.bones=member(view,i).getUint16(160,true);
       if (view.getUint16(dir,true)!==23 || !view.getUint32(dir+12,true)) continue;
       const part=member(view,i), n=part.getUint32(0,true);
       check(!rows.size && part.byteLength===64+20*n && part.byteOffset>=view.byteOffset+16+16*count,"Invalid collision table.");
@@ -1254,9 +1256,33 @@ function createCombatTools(data) {
   }
   const chainMotion="obj/P_EX100.mset";
   const chainWeapon="obj/W_EX010.mset";
-  // One target stays in reach over [from, until). Follow core/rehit.lua's timers,
-  // per-window copies and first row per SubId. No collision or damage calculation.
+  const chainModel="obj/P_EX100.mdlx",chainPose="obj/P_EX100.skrp";
+  const isBladeModel=path=>archives.has(path) && /^obj\/W_EX010(?:_[A-Z0-9_]+)?\.mdlx$/.test(path);
+  function chainGeometry(scenes,p,blade) {
+    const body=scenes.get(chainModel),weapon=scenes.get(blade);
+    check(body?.bones && weapon?.bones,"Load "+chainModel+" and "+blade+" for posed hits.");
+    check(scenes.has(chainPose),"Open a combined body and weapon pose named "+chainPose+".");
+    const directory=poseDirectory(scenes.get(chainPose));
+    check(directory.bones===body.bones+weapon.bones,"Pose needs "+body.bones+" body bones followed by "+weapon.bones+" blade bones.");
+    const boxes=new Map([chainModel,blade].map(path=>[path,hitboxes(path,scenes.get(path),p)]));
+    let samples=0;
+    return (slot,w)=>{
+      const armed=w.path===chainWeapon,model=armed ? blade : chainModel;
+      const parts=boxes.get(model).filter(s=>s.type===6 && s.group===w.group).map(s=>{
+        if (s.bone===16384) return s;
+        check(between(s.bone,0,(armed ? weapon : body).bones-1),"Invalid attack bone on "+model+" "+s.id+".");
+        return {...s,bone:s.bone+(armed ? body.bones : 0)};
+      });
+      if (!parts.length) return {model,shapes:[]};
+      if (!directory.slots.has(String(slot)) && parts.some(s=>s.bone!==16384)) return {model,missing:true};
+      samples+=parts.length*(w.end-w.start);
+      check(parts.length<=64 && samples<=65536,"Use up to 64 shapes per window and 65536 pose samples.");
+      return {model,shapes:rangeShapes(scenes,chainMotion,String(slot),parts,w.start,w.end,directory)};
+    };
+  }
+  // Follow core/rehit.lua's timers and per-window copies. A pose narrows the contact span.
   function contactPreview(scenes,p,atkp,config) {
+    const geometry=config.blade && chainGeometry(scenes,p,config.blade);
     const weapon=scenes.get(chainWeapon);
     check(weapon,"Hit preview needs "+chainWeapon+".");
     checkMotionEdits(chainWeapon,weapon,p);
@@ -1283,8 +1309,13 @@ function createCombatTools(data) {
           const order=rows?.has(0) ? [...rows.keys()].sort((a,b)=>a-b).map(n=>rows.get(n)) : [];
           const twin=(f.End<0 || f.End-f.Start>1) && triggers.some(({fields:g})=>
             g.End===f.Start && g.Param2===f.Param2 && g.Param1!==f.Param1);
-          out.push({path:m.path,row:id,attack:f.Param1,group:f.Param2,twin,order,
-            start:Math.max(0,f.Start),end:f.End===-1 ? m.length : Math.min(m.length,f.End)});
+          const w={path:m.path,row:id,attack:f.Param1,group:f.Param2,twin,order,
+            start:Math.max(0,f.Start),end:f.End===-1 ? m.length : Math.min(m.length,f.End)};
+          if (geometry && order.length && atkp.field(order[0],"Power")) {
+            w.end=Math.min(w.end,body.length);
+            Object.assign(w,w.end>w.start ? geometry(slot,w) : {shapes:[]});
+          }
+          out.push(w);
         }
       }
       cache.set(slot,out);
@@ -1296,12 +1327,13 @@ function createCombatTools(data) {
       connected=false;
       cursor=Math.max(frame,config.from);
       stop=Math.min(frame+body.length,config.until ?? Infinity);
-      active=sources(slot,body).map(({order,...w})=>{
+      active=sources(slot,body).map(({order,shapes,missing,...w})=>{
+        check(!missing,chainPose+" needs slot "+slot+" for "+w.row+".");
         const index=windows.length;
-        const reason=!order.length ? "Missing SubId 0" : !atkp.field(order[0],"Power") ? "Zero power" : "";
-        windows.push({...w,slot,swing:frame,...(config.enemy?.boosts && {count:swing}),start:frame+w.start,end:frame+w.end,stop:Math.min(stop,frame+w.end),reason});
+        const reason=!order.length ? "Missing SubId 0" : !atkp.field(order[0],"Power") ? "Zero power" : shapes && !shapes.length ? "No active shape" : "";
+        windows.push({...w,...(geometry && {spans:[]}),slot,swing:frame,...(config.enemy?.boosts && {count:swing}),start:frame+w.start,end:frame+w.end,stop:Math.min(stop,frame+w.end),reason});
         const copies=reason ? [] : Array.from({length:w.twin ? 2 : 1},(_,i)=>({next:frame+w.start+i,n:0}));
-        return {index,order,copies,end:Math.min(stop,frame+w.end)};
+        return {index,order,copies,shapes,start:frame+w.start,end:Math.min(stop,frame+w.end)};
       });
     }
     function advance(before,nextReach=true) {
@@ -1310,7 +1342,15 @@ function createCombatTools(data) {
       if (!touching) cursor=Math.max(cursor,end);
       touching=nextReach;
       for (;cursor<end;cursor++) for (const w of active) {
-        if (cursor>=w.end) continue;
+        if (cursor<w.start || cursor>=w.end || !w.copies.length) continue;
+        let shape;
+        if (geometry) {
+          shape=touchingShape(w,targetPoint(config.keys,cursor),cursor);
+          if (!shape) continue;
+          const spans=windows[w.index].spans;
+          if (spans.at(-1)?.[1]===cursor) spans.at(-1)[1]++;
+          else spans.push([cursor,cursor+1]);
+        }
         for (const [i,copy] of w.copies.entries()) {
           if (cursor<copy.next) continue;
           const row=w.order[Math.min(copy.n++,w.order.length-1)];
@@ -1323,7 +1363,7 @@ function createCombatTools(data) {
               slots[free===-1 ? slots.length : free]=copy.next;
             }
           }
-          const hit={frame:cursor,window:w.index,copy:i+1,row,sub:field("SubId"),power:field("Power"),
+          const hit={frame:cursor,window:w.index,...(shape && {shape}),copy:i+1,row,sub:field("SubId"),power:field("Power"),
             drive:field("DriveDrain"),revenge:field("RevengeDamage"),interval,full:interval>0 && copy.next===Infinity};
           hits.push(hit);
           power+=hit.power;
@@ -1464,13 +1504,17 @@ function createCombatTools(data) {
     check(typeof c.charging==="boolean","Choose whether MP Charge is active.");
     if (!c.charging) delete c.charging;
     if (c.contact!==undefined) {
-      const v=options(c.contact,{from:0,until:null,link:true,expectHits:null,expectPower:null,enemy:undefined});
+      const v=options(c.contact,{from:0,until:null,link:true,expectHits:null,expectPower:null,enemy:undefined,blade:undefined,keys:undefined});
       check(Number.isSafeInteger(v.from) && v.from>=0 && (v.until===null || Number.isSafeInteger(v.until) && v.until>v.from),
         "Use a nonnegative first contact frame and a later end frame or leave the end blank.");
       check(typeof v.link==="boolean" && [v.expectHits,v.expectPower].every(x=>x===null || Number.isSafeInteger(x) && x>=0),
         "Check hit mode and use nonnegative whole hit and power totals or leave them blank.");
       if (v.enemy!==undefined) v.enemy=enemyCase(v.enemy);
       else delete v.enemy;
+      if (v.blade!==undefined || v.keys!==undefined) {
+        check(isBladeModel(v.blade),"Choose a W_EX010 blade model for target positions.");
+        v.keys=targetKeys(v.keys);
+      } else {delete v.blade;delete v.keys;}
       c.contact=v;
     } else delete c.contact;
     check(Number.isSafeInteger(c.player) && c.player>=0 && typeof c.air==="boolean","Choose a player row and starting stance.");
@@ -2027,33 +2071,41 @@ return Drive
     check(new Set([w.row,...w.also]).size===1+w.also.length && w.also.every(r=>
       typeof r==="string" && r.startsWith(prefix) && /^\d+$/.test(r.slice(prefix.length))),
       "Choose distinct ranges from one motion slot.");
-    check(Array.isArray(w.keys) && between(w.keys.length,1,64),"Use 1 to 64 target positions.");
+    w.keys=targetKeys(w.keys,true);
+    return w;
+  }
+  function targetKeys(keys,defense=false) {
+    check(Array.isArray(keys) && between(keys.length,1,64),"Use 1 to 64 target positions.");
     let last=-1;
-    w.keys=w.keys.map((key,i)=>{
-      const k=options(key,{frame:null,x:0,y:0,z:0,guard:false,dodge:false});
+    return keys.map((key,i)=>{
+      const k=options(key,{frame:null,x:0,y:0,z:0,...(defense && {guard:false,dodge:false})});
       check(between(k.frame,last+1,999999) && (i || !k.frame),"Target frames must increase from frame 0.");
       check([k.x,k.y,k.z].every(n=>Number.isFinite(n) && Math.abs(n)<=100000),"Use target coordinates within 100000 cm.");
-      check(typeof k.guard==="boolean" && typeof k.dodge==="boolean","Check Guard and Dodge on the target path.");
+      if (defense) check(typeof k.guard==="boolean" && typeof k.dodge==="boolean","Check Guard and Dodge on the target path.");
       last=k.frame;
       return k;
     });
-    return w;
   }
   // SKRP v1, as written by sorabake. Row-vector matrices with root movement removed.
-  function poseReader(view,slot,end) {
+  function poseDirectory(view) {
     check(view instanceof DataView && view.byteLength>=16 && view.getUint32(0,true)===0x50524b53 &&
       view.getUint32(4,true)===1,"Load a local SKRP v1 pose for this model.");
     const n=view.getUint32(8,true),bones=view.getUint32(12,true),header=16+8*n;
     check(between(n,1,65536) && between(bones,1,16384) && header<=view.byteLength,"Invalid SKRP directory.");
-    let start;
+    const slots=new Map();
     for (let i=16;i<header;i+=8) {
-      if (String(view.getUint16(i,true))!==slot) continue;
-      const frames=view.getUint16(i+2,true),off=view.getUint32(i+4,true);
-      check(start===undefined && off>=header && frames>=end && off+frames*bones*48<=view.byteLength,
+      const slot=String(view.getUint16(i,true)),frames=view.getUint16(i+2,true),start=view.getUint32(i+4,true);
+      check(!slots.has(slot) && start>=header && start+frames*bones*48<=view.byteLength,
         "Invalid or incomplete SKRP pose for slot "+slot+".");
-      start=off;
+      slots.set(slot,{frames,start});
     }
-    check(start!==undefined,"SKRP pose needs slot "+slot+".");
+    return {view,bones,slots};
+  }
+  function poseReader({view,bones,slots},slot,end) {
+    const entry=slots.get(slot);
+    check(entry,"SKRP pose needs slot "+slot+".");
+    check(entry.frames>=end,"Invalid or incomplete SKRP pose for slot "+slot+".");
+    const {start}=entry;
     // Match combatdata.bone_point (3 decimals) then bossdata._hits (1).
     // Python rounds exact halfway values to even. toFixed rounds away from zero.
     function rounded(n,digits) {
@@ -2114,7 +2166,7 @@ return Drive
     if (physics) Object.assign(window,{physics,travel:[],free:0});
     return window;
   }
-  function rangeShapes(scenes,path,slot,parts,start,end) {
+  function rangeShapes(scenes,path,slot,parts,start,end,directory) {
     let pose;
     const shapes=parts.map(({id,shape,bone,fields:f})=>{
       check([0,3].includes(shape) && f.Radius>=0 && (shape===3 || f.Height>=0),"Use nonnegative sphere or ellipsoid dimensions on "+id+".");
@@ -2123,7 +2175,7 @@ return Drive
       else {
         const file=path.replace(/\.mset$/,".skrp");
         check(scenes.has(file),"Bone "+bone+" needs "+file+" for slot "+slot+".");
-        pose ??= poseReader(scenes.get(file),slot,end);
+        pose ??= poseReader(directory ?? poseDirectory(scenes.get(file)),slot,end);
         body.track=Array.from({length:end-start},(_,j)=>pose(start+j,bone,f));
       }
       return body;
@@ -2755,9 +2807,10 @@ ${r ? `local function recoverJump(state, frame, dx, dz)
 end` : ""}
 `;
   }
+  const shapeData=shapes=>shapes.map(s=>[s.id,s.r,s.h,s.at,s.track]);
   function windowLua(w,literal,expected) {
     const ranges=(w.ranges || [w]).map(r=>{
-      const shapes=r.shapes.map(s=>[s.id,s.r,s.h,s.at,s.track]);
+      const shapes=shapeData(r.shapes);
       const strikes=r.pattern.map(h=>[h.sub,h.type,h.scaled,h.interval,...(w.physics ? [h.impulse] : [])]);
       return `    {first=${r.start}, stop=${r.end}, row=${literal(r.row)}, id=${r.id}, group=${r.hitGroup},
      shapes=${literal(shapes)}, strikes=${literal(strikes)}},`;
@@ -3426,6 +3479,40 @@ return MP
       ...(contact && {contact}),
       failed:steps.filter(s=>s.matches===false).map(s=>s.frame)};
   }
+  function bladeLua(keys,missing) {
+    return `-- Local pose samples. Unbaked slots cannot produce automatic contacts.
+Combo.unposed = ${literal(missing)}
+local path = ${literal(keys.map(k=>[k.frame,k.x,k.y,k.z]))}
+local function targetAt(frame)
+    local i = 1
+    while path[i+1] and path[i+1][1] <= frame do i = i + 1 end
+    local a, b = path[i], path[i+1]
+    if not b then return a[2], a[3], a[4] end
+    local function axis(j)
+        return a[j] + (b[j]-a[j]) * (frame-a[1]) / (b[1]-a[1])
+    end
+    return axis(2), axis(3), axis(4)
+end
+local function overlap(w, frame, point)
+    local x, y, z = targetAt(frame)
+    if point then x, y, z = point[1], point[2], point[3] end
+    for _, s in ipairs(w.shapes) do
+        local p = s[4] or s[5][frame-w.first+1]
+        local dx, dz = p[1]-x, p[3]-z
+        local dy = math.max(0, y-p[2], p[2]-y-170)
+        if (dx*dx+dz*dz)/(s[2]+30)^2 + dy*dy/(s[3]+30)^2 <= 1 then return s[1] end
+    end
+end
+local function position(p)
+    if p == nil or p == false then return p end
+    assert(type(p) == "table", "Expected a target position or false")
+    for k in pairs(p) do assert(k=="x" or k=="y" or k=="z", "Unknown coordinate") end
+    local out = {number(p.x,0), number(p.y,0), number(p.z,0)}
+    for _, n in ipairs(out) do assert(math.abs(n)<=100000, "Target coordinate out of range") end
+    return out
+end
+`;
+  }
   // Compile the equipped base routes and the selected matchup, without exporting file contents.
   function controllerLua(original,scenes,p,input) {
     const plan=chainPlan(original,scenes,p,input);
@@ -3437,6 +3524,7 @@ return MP
     const ids=new Set([5,9,37,12,38,39,40]);
     for (const {fields:f} of rows) if (enabled(f) && f.Sub>=0) ids.add(f.Sub);
     const routes=[], motions=new Set(), moves=[], attacks=new Map();
+    const keys=c.contact?.keys,missing=[];
     for (const {row,fields:f} of rows) {
       // Preserve the first row for direct and fallback IDs, even when its ability is off.
       const direct=ids.delete(f.Id);
@@ -3467,10 +3555,12 @@ return MP
     for (const motion of motions) {
       const slot=motion*4,m=clip(slot);
       const gates=m.windows.map(w=>[w.type,w.start,w.end]);
-      const strikes=preview ? preview.sources(slot,bodies.get(slot))
-        .filter(w=>w.order.length && field(w.order[0],"Power"))
-        .map(w=>[w.start,w.end,w.twin,w.order.map(attack)]) : [];
-      moves.push(`    [${motion}]={length=${m.length}, gates=${literal(gates)}, hits=${literal(strikes)}},`);
+      const windows=preview?.sources(slot,bodies.get(slot)) ?? [];
+      const unposed=windows.some(w=>w.missing);
+      if (unposed) missing.push(slot);
+      const strikes=unposed ? [] : windows.filter(w=>w.order.length && field(w.order[0],"Power"))
+        .map(w=>[w.start,w.end,w.twin,w.order.map(attack),...(keys ? [shapeData(w.shapes),w.path===chainWeapon] : [])]);
+      moves.push(`    [${motion}]={length=${m.length}, gates=${literal(gates)}, hits=${literal(strikes)}${unposed ? ", unposed=true" : ""}},`);
     }
     const presses=c.presses.map((s,i)=>[s.frame,s.square ? "square" : "attack",s.distance,s.dy,s.hit,s.expect ?? steps[i].selected?.motion ?? 0,s.touching!==false]);
     return `-- KHDMC Combat Tools | local Combo = dofile("controller.lua")
@@ -3535,24 +3625,24 @@ local function number(v, default)
     assert(type(v) == "number" and math.abs(v) < math.huge, "Expected a finite number")
     return v
 end
-local options = {hit=true, touching=true, distance=true, dy=true, target=true, cos=true}
+${keys ? bladeLua(keys,missing) : ""}local options = {hit=true, touching=true, distance=true, dy=true, target=true, cos=true${keys ? ", position=true" : ""}}
 function Combo.new()
     local actor = {hitCount=0, power=0, drive=0, revenge=0, damage=0, hp=${contact?.damage?.hp ?? "nil"}}
     local air, swing, finisher = ${c.air}, 0, 0
     local blocking, motion, started = ${!!c.block}, ${c.block ? 42 : "nil"}, 0
     local connected, touching, cursor, last = false, true, 0, -1
-    local active, slots = {}, {}
+    local active, slots = {}, {}${keys ? "\n    local point" : ""}
     local function start(frame, r)
         blocking, motion, started = false, r.motion, frame
         if not air and r.jump then air, swing, finisher = true, 1, 1 end
         connected, cursor, active = false, math.max(frame, from), {}
         for _, w in ipairs(moves[motion].hits) do
             for j = 1, w[3] and 2 or 1 do
-                active[#active+1] = {next=frame+w[1]+j-1, stop=frame+w[2], rows=w[4], n=1, copy=j}
+                active[#active+1] = {next=frame+w[1]+j-1, stop=frame+w[2], rows=w[4], n=1, copy=j${keys ? ", shapes=w[5], blade=w[6], first=frame+w[1]" : ""}}
             end
         end
     end
-    local function strike(w, frame, hits)
+    local function strike(w, frame, hits${keys ? ", shape" : ""})
         local row = w.rows[w.n]
         local a = attacks[row]
         w.n = math.min(w.n+1, #w.rows)
@@ -3566,7 +3656,7 @@ function Combo.new()
                 end
             end
         end
-        local h = {frame=frame, attack=a.attack, row=row, sub=a.sub, copy=w.copy, power=a.power,
+        local h = {frame=frame, attack=a.attack, row=row, sub=a.sub, copy=w.copy, power=a.power,${keys ? " shape=shape, blade=w.blade," : ""}
             drive=a.drive, revenge=a.revenge, interval=a.interval, full=a.interval>0 and w.next==math.huge}
         if a.damage then
             h.damage = a.damage[math.min(swing, #a.damage)]
@@ -3586,7 +3676,10 @@ function Combo.new()
         if touching then
             for f = cursor, limit-1 do
                 for _, w in ipairs(active) do
-                    if f >= w.next and f < w.stop then strike(w, f, hits) end
+                    if f >= w.next and f < w.stop then${keys ? `
+                        local shape = overlap(w, f, point)
+                        if shape then strike(w, f, hits, shape) end
+                    ` : " strike(w, f, hits) "}end
                 end
             end
         end
@@ -3606,10 +3699,10 @@ function Combo.new()
         if target == nil then target = ${literal(c.target)} end
         assert(target == "locked" or target == "free" or target == "none", "Invalid target")
         assert(math.abs(cos) <= 1, "Invalid facing cosine")
-        local result = {frame=frame, action=action, hits={}}
+        local result = {frame=frame, action=action, hits={}}${keys ? "\n        local nextPoint = position(opts.position)" : ""}
         -- A press cuts the previous motion before its hits on this frame.
         advance(frame, result.hits)
-        if opts.touching ~= nil then touching = opts.touching end
+        if opts.touching ~= nil then touching = opts.touching end${keys ? "\n        if nextPoint ~= nil then point = nextPoint end" : ""}
         result.connected = connected
         local hit = opts.hit
         if hit == nil then hit = not linked or connected end
@@ -3670,7 +3763,7 @@ function Combo.new()
             result.swing, result.finisher = swing, finisher
             start(frame, row)
         end
-        result.gate, last = gate, frame
+        result.gate, last = gate, frame${keys ? "\n        if motion and moves[motion].unposed and frame-started < moves[motion].length then result.unposed = motion*4 end" : ""}
         advance(frame+1, result.hits)
         return result
     end
@@ -4546,7 +4639,7 @@ return Chain
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,chainLua,controllerLua,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,recoveryMotion,recoverySettings,windowPoint,travelPoint,pathCsv,pathEnd,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainPose,chainModel,isBladeModel,chainCase,runChain,chainLua,controllerLua,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,recoveryMotion,recoverySettings,windowPoint,travelPoint,pathCsv,pathEnd,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -4613,6 +4706,14 @@ if (typeof require === "function" && require.main===module) {
       if (fs.statSync(file).size>524288) throw Error("Recipe exceeds 512 KiB.");
       return JSON.parse(fs.readFileSync(file,"utf8"));
     }
+    function loadPose(scenes,pose) {
+      const file=path.join(root,pose);
+      if (fs.existsSync(file)) {
+        if (fs.statSync(file).size>536870912) throw Error("Pose exceeds 512 MiB.");
+        const buf=fs.readFileSync(file);
+        scenes.set(pose,new DataView(buf.buffer,buf.byteOffset,buf.length));
+      }
+    }
     async function loadScenes(sheet) {
       const scenes=new Map();
       for (const key of Combat.archivePaths) {
@@ -4648,12 +4749,7 @@ if (typeof require === "function" && require.main===module) {
       if (mp && mp.window) {
         const key=mp.window.path,model=key.replace(/\.mset$/,".mdlx"),pose=key.replace(/\.mset$/,".skrp");
         for (const file of [key,model]) scenes.set(file,Combat.encounter(file,await Combat.source(read,file)));
-        const file=path.join(root,pose);
-        if (fs.existsSync(file)) {
-          if (fs.statSync(file).size>536870912) throw Error("Pose exceeds 512 MiB.");
-          const buf=fs.readFileSync(file);
-          scenes.set(pose,new DataView(buf.buffer,buf.byteOffset,buf.length));
-        }
+        loadPose(scenes,pose);
       }
       if (mp) {
         const motions=new Set();
@@ -4693,6 +4789,10 @@ if (typeof require === "function" && require.main===module) {
       if (drive && test.mission) scenes.set(test.mission,Combat.encounter(test.mission,await Combat.source(read,test.mission)));
       const chain=drive ? test.chain : test;
       const required=!chain ? [] : chain.contact ? [Combat.chainMotion,Combat.chainWeapon] : [Combat.chainMotion];
+      if (chain?.contact?.blade) {
+        required.push(Combat.chainModel,chain.contact.blade);
+        loadPose(scenes,Combat.chainPose);
+      }
       for (const path of required) scenes.set(path,Combat.encounter(path,await Combat.source(read,path)));
       if (recipe.endsWith("-lua")) {
         const p=extra[1] ? readRecipe(extra[1]) : Combat.blank();

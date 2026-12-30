@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.62
+KHDMC Combat Tools 1.63
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -180,7 +180,9 @@ check fails, 1 on invalid input and 0 on success.
 
 The tester uses base group 1 against one target. A jumping route
 switches to air for the rest of the test. The tester skips automatic
-landing, movement, collisions, input buffering and form overrides. Use a separate case for a new starting stance. Gear
+landing, automatic movement, input buffering and form overrides.
+Choose a blade to test collisions. Use a separate case for a new
+starting stance. Gear
 and ability IDs let you test combinations without AP or slot limits.
 
 Build Square combos and counters
@@ -258,6 +260,77 @@ press has no motion. Hit events include the attack ID, battle row,
 SubId (sub), power, drive and revenge. Enable enemy damage to include
 damage and remaining HP. The failed list contains press frames and
 failed contact check names. Re-export after editing the test or recipe.
+
+Test animated blade hitboxes
+-----------------------------
+
+1. Start with a compatible folder containing 00battle.bin, 03system.bin
+   and these files under obj. Use your own copy of the mod.
+
+       P_EX100.mdlx   P_EX100.mset   W_EX010_30.mdlx   W_EX010.mset
+
+2. From scripts in the editor ZIP, run the command below with Node,
+   the .NET 8 SDK and a trusted local OpenKH Apps directory containing
+   OpenKh.Kh2.dll and OpenKh.Kh2AnimEmu.dll. The builder compiles the
+   included sorabake source in a temporary folder and creates a local
+   pose. It refuses to overwrite an existing file.
+
+    node bake-combo.js "/path/to/mod" "/path/to/OpenKH/Apps" "/path/to/mod/obj/P_EX100.skrp"
+
+   For a different 12-bone weapon, append its relative model path,
+   for example obj/W_EX010_40.mdlx. Choose the same model in the editor.
+   The pose format stores bone counts but no model name. To keep
+   multiple poses, put each P_EX100.skrp in a separate folder and
+   choose Open combo pose in the editor after selecting a blade.
+
+3. Open the folder in KHDMC Combat Tools and choose Combo chains.
+   Open examples/blade-chain.json. The target closes from 300 to
+   135 cm. The opening swing misses. Combo Master keeps the chain
+   going and two hits deal 48 damage. Open examples/blade-tuning.json
+   as a recipe. Group 2 radii increase from 60 to 87 cm. The first
+   swing connects on frame 23 and three hits deal 65 damage.
+4. Compare Original and Edited. Choose a Hitbox in Projected hits
+   to edit its shape. Change Enemy path to move the target. Blue
+   marks overlap while in reach, including cooldown frames. Green
+   marks actual projected hits. Test Drive gain uses these hits.
+   Export controller includes local shape tracks, so keep it and
+   the SKRP file local. The Lua pack contains the manual example.
+
+    node combat.js "/path/to/mod" --chain ../examples/blade-chain.json ../examples/blade-tuning.json
+    node combat.js "/path/to/mod" --controller-lua ../examples/blade-chain.json blade.lua ../examples/blade-tuning.json
+
+Run this beside the resulting blade.lua.
+
+    local Blade = dofile("blade.lua")
+    local _, failed, actor, hits = Blade.replay()
+    assert(#failed == 0 and hits[1].frame == 23 and actor.damage == 65)
+    local player = Blade.new()
+    player:step(0, "attack", {position={z=500}})
+    assert(#player:step(23, "wait").hits == 0)
+    assert(player:step(24, "wait", {position=false}).hits[1].blade)
+
+In a chain, contact.blade is the model path and contact.keys is a
+list of 1 to 64 positions. Start at frame 0 and increase frame on
+each row. x is left, y is up, z is forward in cm from the attacker.
+Axes default to zero. The target's feet move linearly between keys
+and hold after the last key. Lua position={x=0,y=0,z=120} overrides
+the path starting on that frame until position=false resumes it.
+Distance and Offset still control route selection separately.
+
+The test follows type 6 spheres and ellipsoids in the matching group
+against a 170 cm vertical segment with 30 cm radius. The first
+overlapping shape in file order wins. Each Lua hit names its shape
+and sets blade to true for weapon hits and false for body hits.
+The pose strips root motion. Include relative travel in your path.
+The test samples whole frames and skips walls and enemy animation.
+
+The builder covers slots 604, 608, 612, 616, 620, 676, 692, 724, 728,
+732, 736 and 784 on the 229-bone rig with the blade on joint 172.
+Other moves may use a different skeleton. The editor reports a missing slot if your
+test needs it. A controller can receive different inputs at runtime.
+Blade.unposed lists unavailable slots for this loadout. When such a
+move runs, step.unposed gives its slot and it produces no projected
+hits. Switch to Assume overlap to test routes without a pose.
 
 Run a combo controller in Lua
 -----------------------------
@@ -348,7 +421,7 @@ out of reach. An earlier connection still counts for follow-ups.
 A swing stops at its body motion end or the next accepted press.
 A hit on the press frame cannot enable that press. Clear Use projected
 hits for follow-ups to drive the chain with manual Hit choices while
-still seeing the projection. No collision geometry is tested.
+still seeing the projection. Assume overlap skips geometry checks.
 
 The first row for each SubId is used in ascending SubId order. The
 last row repeats. Windows without SubId 0 or with zero initial power
@@ -2823,7 +2896,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.62.0-GMod.zip
+extract KHDMC-Combat-Tools-1.63.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

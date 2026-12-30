@@ -942,6 +942,53 @@ assert(not pcall(b.step,b,7,"typo") and b:step(7,"attack").motion==2)
     assert.deepEqual([baseDamage.damage.hp,baseDamage.damage.ko,baseDamage.failed],[10,9,[]]);
     const controller={gear:[480],contact:{expectHits:5,expectPower:40,enemy},presses:[{frame:0}]};
     const strength={...p,edits:[["lvup","0/0","Strength",30],[system,"stat/123","Attack",10]]};
+    {
+      const blade="obj/W_EX010_30.mdlx",keys=[{frame:0,z:200},{frame:5,z:140}];
+      const c={blade,keys};
+      assert.throws(()=>simulate(c),/P_EX100.mdlx/);
+      for (const bad of [{blade},{keys},{blade:"../W_EX010.mdlx",keys},{blade,keys:[{frame:1}]},
+        {blade,keys:[{frame:0,x:NaN}]},{blade,keys:[{frame:0,guard:true}]}]) assert.throws(()=>simulate(bad));
+      const skeleton=Buffer.alloc(162),shape=Buffer.alloc(84);
+      skeleton.writeUInt16LE(1,160);
+      shape.writeUInt32LE(1,0);
+      shape[64]=1;shape[68]=6;shape[69]=3;
+      shape.writeUInt16LE(10,80);
+      const mdlx=bar([["modl",skeleton,4],["coll",shape,23]]);
+      for (const path of [catalog.chainModel,blade])
+        chainScenes.set(path,catalog.encounter(path,new DataView(Uint8Array.from(mdlx).buffer)));
+      assert.throws(()=>simulate(c),/P_EX100.skrp/);
+      const pose=new DataView(new ArrayBuffer(24+15*96));
+      chainScenes.set(catalog.chainPose,pose);
+      [0x50524b53,1,1,2,8+15*65536,24].forEach((n,i)=>pose.setUint32(i*4,n,true));
+      for (let f=0;f<15;f++) pose.setFloat32(24+96*f+48+44,f===6 ? 99 : 100,true);
+      const r=simulate(c).contact;
+      assert.deepEqual(r.windows[0].spans,[[5,6],[7,9]]);
+      assert.deepEqual(r.hits.map(h=>h.frame),[5,8,9,10]);
+      assert.equal(r.hits[0].shape,"shape/0");
+      assert.equal(simulate(c,[[blade,"shape/0","Radius",22]]).contact.hits[0].frame,4);
+      assert.equal(simulate(c,[],[0,5,6]).steps[1].gate,"Miss");
+      assert.equal(simulate(c,[],[0,5,6]).steps[2].gate,"Combo");
+      luaCheck(catalog.controllerLua(view,chainScenes,p,{contact:c,presses:[{frame:0}]}),`
+local _,failed,actor,hits=M.replay()
+assert(#failed==0 and #hits==4 and hits[1].frame==5 and hits[1].blade and hits[1].shape=="shape/0")
+local a=M.new()
+for _,pos in ipairs({{y=0/0},{x=100001},{xx=1},true}) do
+    assert(not pcall(function() a:step(0,"attack",{position=pos}) end))
+end
+local pt={z=500}
+a:step(0,"attack",{position=pt})
+pt.z=140
+assert(#a:step(5,"wait").hits==0)
+assert(#a:step(6,"wait",{position=false}).hits==0)
+assert(a:step(7,"wait").hits[1].frame==7)
+`);
+      pose.setUint32(12,1,true);
+      assert.throws(()=>simulate(c),/body bones/);
+      pose.setUint32(12,2,true);
+      pose.setUint16(16,9,true);
+      assert.throws(()=>simulate(c),/slot 8/);
+      for (const key of [blade,catalog.chainModel,catalog.chainPose]) chainScenes.delete(key);
+    }
     const away={...controller,presses:[{frame:0,touching:false},{frame:5},{frame:6}]};
     const back=catalog.runChain(view,chainScenes,strength,away);
     assert.deepEqual(back.steps.map(s=>s.gate),["Start","Miss","Combo"]);

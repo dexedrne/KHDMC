@@ -1,0 +1,13 @@
+{
+  "presses": [
+    {"frame": 0, "expect": 151},
+    {"frame": 25, "expect": 153},
+    {"frame": 60, "expect": 155}
+  ],
+  "contact": {
+    "blade": "obj/W_EX010_30.mdlx",
+    "keys": [{"frame": 0, "z": 300}, {"frame": 20, "z": 230}, {"frame": 45, "z": 135}],
+    "expectHits": 3, "expectPower": 380,
+    "enemy": {"row": 48, "level": 20, "playerLevel": 50, "expectDamage": 65}
+  }
+}

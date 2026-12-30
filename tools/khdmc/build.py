@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.62.0"
+RELEASE = "KHDMC-Combat-Tools-1.63.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -63,6 +63,9 @@ def packages():
         "KHDMC Combat Tools.html": inline(tool("combat/index.html"), editor).replace(
             b"../index.html", b"Battle Lab.html"),
         "Combat-NOTICE.txt": tool("combat/NOTICE.txt"),
+        "scripts/bake-combo.js": tool("combat/bake-combo.js"),
+        "examples/blade-chain.json": tool("combat/blade-chain.json"),
+        "examples/blade-tuning.json": tool("combat/blade-tuning.json"),
         "scripts/catalog.js": editor["catalog.js"],
         "scripts/combat.js": editor["combat.js"],
         "examples/combat-recipe.json": tool("combat/example.json"),
@@ -146,6 +149,8 @@ def packages():
         path = "examples/" + name + ".battle"
         files[path] = tool(path)
     tool("build.py")
+    for name in ("sorabake.csproj", "Program.cs"):
+        files["scripts/sorabake/" + name] = read("builder/sorabuild/cs/sorabake/" + name)
     tool("controller-demo.lua")
     tool("combat/catalog.py")
     tool("combat/Keyblade-credits.txt")
