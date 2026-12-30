@@ -614,6 +614,9 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <button id="choosePose">Open pose</button><input id="poseFile" type="file" accept=".skrp" hidden></div>
 <small>Load a matching .mset and .mdlx to test attacks from the same slot. Moving bones also need a local SKRP pose.</small>
 <div id="targetPath" hidden>
+<div class="row"><label><input type="checkbox" id="mpReactions"> Simulate hit reactions</label>
+<button id="reactionSettings">Knockback settings</button><button id="pathCsv">Save path CSV</button></div>
+<small>Reactions move the target on a flat floor. Flinches and launches delay Guard, Dodge, spells and items. Other groups stay blocked during recovery.</small>
 <div id="moreRanges" hidden>
 <div class="row"><strong>Other attacks in this slot</strong><button id="rangeAll">Include all</button><button id="rangeSolo">Solo</button></div>
 <div id="rangeChoices"></div>
@@ -633,7 +636,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <h3 id="targetNote"></h3>
 <canvas width="960" height="480" id="targetView" role="img" aria-label="Target path and collision shapes from above and from the side"></canvas>
 <input id="targetFrame" type="range" min="0" value="0" aria-label="Preview frame">
-<small>Orange dashes show original reach. Green shows edited reach. Choose a contact to inspect its frame.</small>
+<small>Orange dashes show the original reach and path. Green shows the edits. Choose a contact to inspect its frame.</small>
 <div id="targetResults"></div>
 </div>
 </div>

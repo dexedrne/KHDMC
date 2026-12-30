@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.58
+KHDMC Combat Tools 1.59
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -1000,7 +1000,8 @@ tests spheres and ellipsoids against a 170 cm vertical segment with
 a 30 cm radius. The first overlapping shape per range counts once
 per eligible frame. Automatic contacts follow the action on that
 frame. The preview uses your path and flags for movement and defense.
-It skips enemy AI, terrain, hurt animations and unselected ranges.
+It skips enemy AI, terrain and unselected ranges. Set reactions to
+true to simulate knockback and time spent recovering.
 
 Compare overlapping attacks
 ----------------------------
@@ -1058,6 +1059,76 @@ hit count, starting at 0 and capped at 255. Each range keeps its
 own repeat timer based on that row's Interval. Suppressed contacts
 still consume a repeat. An Interval of zero or no free timer among
 the four slots means no more repeats for that range.
+
+Simulate hit reactions
+----------------------
+
+1. In Magic & MP open examples/launch.json with the same local
+   files as Late Hit. Simulate hit reactions is checked. A strike
+   on frame 19 launches the target about 446 cm. It lands on frame
+   79 and can use a Potion on frame 119. Both attempts are early.
+2. Open examples/launch-tuning.json as a recipe. Attack 481 now
+   launches at 15 cm per frame up and 60 out. The target travels
+   about 596 cm, lands on frame 67 and can act on frame 107. The
+   first attempt on frame 106 still fails. The second uses the
+   Potion and restores full HP on frame 155.
+3. Choose Land or Ready to inspect that frame on both paths. The
+   orange dashes show the original and green shows the edit. Select
+   a reaction or Strength button to edit that attack row. Save path
+   CSV exports the edited target's feet in cm at each frame from
+   the first range through the end of the attack and its recovery.
+   Guard, Dodge and Recovering are flags. Contacts and Suppressed
+   count attacks on that frame.
+4. Try examples/flinch.json with the local B_AL100_FIRE model and
+   motion, then examples/flinch-tuning.json. Knockback settings
+   opens the system table. Changing HitBackSmall from 200 to 50
+   reduces the push from 191 to 41 cm. A second hit now connects
+   on frame 20, so the frame 50 Potion has to wait until 70.
+   Unlike an attack row edit, this changes the default for every
+   attack that uses it.
+
+Run from scripts with fresh filenames for the outputs.
+
+    node combat.js "/path/to/mod" --mp ../examples/launch.json ../examples/launch-tuning.json
+    node combat.js "/path/to/mod" --mp-path ../examples/launch.json flight.csv ../examples/launch-tuning.json
+    node combat.js "/path/to/mod" --mp-lua ../examples/launch.json launch.lua ../examples/launch-tuning.json
+
+In Lua, run this next to launch.lua.
+
+    local MP = dofile("launch.lua")
+    local rows, failed, hits, refused, actor = MP.replay()
+    assert(#failed == 0 and #refused == 0)
+    assert(hits[1].land == 67 and hits[1].free == 107)
+    local x, y, z, guard, dodge, locked = actor:position(67)
+    assert(y == 0 and math.floor(z) == 706 and locked)
+    assert(rows[4].hp[1] == 100)
+
+Set window.reactions to true to enable this in a test. It defaults
+to false. With reactions on, MP.trace(keys) also returns a third
+value with a position method. This checks the path without applying
+HP, spells or items. Use MP.new and step through the desired frame
+for interactions with damage, Guard, Leaf Bracer and recovery. Read
+actor:position(frame) after advancing. A later hit can change the
+predicted landing and ready frames. A missed contact or blocked hit
+does not start a reaction.
+
+The simulation uses the base fighter's flat-floor rules. Knockback
+adds horizontal movement away from the attacker to the target path.
+A launch or air flinch supplies height until touchdown. The flight
+uses two-frame physics steps with an interpolated midpoint. A single
+reaction must finish its movement within 2048 frames. The final
+unblocked reaction on a frame sets the movement. Only automatic
+enemy contacts drive reactions. The preview skips walls, aerial
+recovery inputs, special forms and scripted grabs.
+
+EnemyReaction sets the response. Push uses KnockbackStrength1.
+Flinch can push and locks actions for 50 frames on the ground or
+36 in the air. Launch uses Strength 1 for up and Strength 2 for
+out, with 40 recovery frames after landing. A value of 32767 uses
+the system default. Two zero launch speeds also use the defaults.
+Negative outward speeds pull the target in. During recovery the
+target cannot Guard, Dodge, cast or start an item. The 30 frames
+of protection against other groups start counting down on recovery.
 
 Combine attacks, spells and recovery
 ------------------------------------
@@ -2554,7 +2625,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.58.0-GMod.zip
+extract KHDMC-Combat-Tools-1.59.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

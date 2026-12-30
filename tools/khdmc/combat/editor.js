@@ -594,7 +594,7 @@
       note.textContent=Combat.remedies[id]+" · Flag1 is the recovery percentage. 255 restores a full bar without Item Boost. Flag0 bit 1 extends the effect to the party.";
       if (edited?.magc) links.append(objectButton("Add to MP test",()=>addMpAction(id)));
     } else if (id==="sstm/0") {
-      note.textContent="These settings affect every user of each ability. DriveBerserkAttack adds Strength. ComboDamageUp is a percentage per swing for ground and air. ReactionDamageUp and ElementUp are percentages per copy. Damage Control uses DefenseMaster as the HP fraction per copy and DefenseMasterRatio as the percent of damage taken. MpHaste, MpHastera and MpHastega add to the charge rate. DamageAspir gives MP per full HP bar lost, per copy. ItemUp adds a percentage per Item Boost. MpToMpDrive removes charge units per MP restored by items. DriveEnemy scales gauge gain from ordinary enemies. MpDriveRate scales gains during MP Charge. DriveTime sets frames per bar. DriveTimeRelax scales time outside combat. ChangeTimeAddRate and ChangeTimeSubRate adjust form time from orbs and hits. ChangeTimeEnemy scales the cost of hits on ordinary enemies.";
+      note.textContent="Knockback settings apply globally. HitBackSmall is default push power. BlowUp and BlowSpeed set launch speeds. BlowBrakeXZ and BlowBrakeUp retain speed each step. BlowMinXZ sets the horizontal floor ratio. FallMax caps descent. HitBackToJump scales air flinches. DriveBerserkAttack adds Strength. ComboDamageUp is a percentage per swing for ground and air. ReactionDamageUp and ElementUp are percentages per copy. Damage Control uses DefenseMaster as the HP fraction per copy and DefenseMasterRatio as the percent of damage taken. MpHaste, MpHastera and MpHastega add to the charge rate. DamageAspir gives MP per full HP bar lost, per copy. ItemUp adds a percentage per Item Boost. MpToMpDrive removes charge units per MP restored by items. DriveEnemy scales gauge gain from ordinary enemies. MpDriveRate scales gains during MP Charge. DriveTime sets frames per bar. DriveTimeRelax scales time outside combat. ChangeTimeAddRate and ChangeTimeSubRate adjust form time from orbs and hits. ChangeTimeEnemy scales the cost of hits on ordinary enemies.";
     } else if (id.startsWith("cmd/")) {
       note.textContent="Command edits apply to every use. Linked items only show references from the item table.";
     } else {
@@ -1987,6 +1987,7 @@
     $("mpWindow").value=w ? w.path+"#"+w.row : "";
     $("mpKeys").replaceChildren();
     expectedFrames=w?.expectFrames;
+    $("mpReactions").checked=!!w?.reactions;
     rangeChoices(w?.also || []);
     for (const key of w?.keys || []) keyRow(key);
     $("targetFrame").value=0;
@@ -1998,6 +1999,9 @@
     tr.querySelector("input").focus();
   };
   $("mpKeys").oninput=runMp;
+  $("mpReactions").onchange=runMp;
+  $("reactionSettings").onclick=()=>goToSystem("sstm/0");
+  $("pathCsv").onclick=()=>download("target-path.csv",Combat.pathCsv(mpRun.edited.window));
   $("mpWindow").onchange=async ()=>{
     expectedFrames=undefined;
     rangeChoices([]);
@@ -2006,10 +2010,11 @@
     runMp();
     try {await readPose(poseName(path));runMp();} catch(e) {status(e.message,true);}
   };
+  const trails=new WeakMap();
   function paintWindow({input,original,edited}) {
     const {path,row}=input.window, model=path.replace(/\.mset$/,".mdlx");
     const w=edited.window, slider=$("targetFrame");
-    slider.max=Math.max(original.window.end,w.end,w.keys.at(-1).frame,input.events.at(-1).frame);
+    slider.max=Math.max(Combat.pathEnd(original.window),Combat.pathEnd(w),w.keys.at(-1).frame,input.events.at(-1).frame);
     const buttons=$("targetLinks");
     buttons.replaceChildren();
     for (const r of w.ranges || [w]) {
@@ -2041,6 +2046,14 @@
           if (h.untilFrame) button.className="refused";
           button.title=h.shape+(h.hit ? " · SubId "+h.hit.sub : "");
           results.append(button);
+          if (h.reaction) {
+            const jump=(name,f)=>objectButton(name+" F"+f,()=>{slider.value=f;drawWindow();});
+            results.append(objectButton(h.reaction+" · "+Math.round(h.distance)+" cm",()=>goToBattle("atkp",h.hit.row,"EnemyReaction")));
+            if (h.land) results.append(jump("Land",h.land));
+            if (h.free>h.frame) results.append(jump("Ready",h.free));
+            for (const n of h.reaction==="Launch" ? [1,2] : [1])
+              results.append(objectButton("Strength "+n,()=>goToBattle("atkp",h.hit.row,"KnockbackStrength"+n)));
+          }
         }
         if (stop<events.length) {
           const more=objectButton("More contacts",()=>{more.remove();page(stop);});
@@ -2048,6 +2061,10 @@
         }
       }
       page(0);
+    }
+    for (const run of [original,edited]) {
+      const win=run.window;
+      if (win.travel) trails.set(run,Array.from({length:Combat.pathEnd(win)-win.start+1},(_,i)=>Combat.travelPoint(win,i+win.start)));
     }
     drawWindow();
   }
@@ -2058,11 +2075,14 @@
     const canvas=$("targetView"),ctx=canvas.getContext("2d");
     const outcomes=w.contacts.filter(h=>h.frame===frame).map(h=>h.result);
     if (w.refused.some(h=>h.frame===frame)) outcomes.push("Suppressed");
+    if (point.locked) outcomes.push("Recovering");
     const color=point.dodge ? "#c6adff" : point.guard ? "#78daff" : "#ddf6ff";
     const value=outcomes.length ? outcomes.join(" + ") : !point.active ? "Outside window" : point.dodge ? "Dodge" : point.shape ? "In reach" : "Clear";
     $("targetNote").textContent="F"+frame+" · "+value+" · "+[point.x,point.y,point.z].map(n=>Math.round(n)).join(", ")+" cm";
     let extent=200;
     const base=mpRun.original.window,windows=[...(base.ranges || [base]),...(w.ranges || [w])];
+    for (const run of [mpRun.original,mpRun.edited]) for (const k of trails.get(run) || [])
+      extent=Math.max(extent,Math.abs(k.x)+30,Math.abs(k.z)+30,Math.abs(k.y)+200);
     for (const k of w.keys) extent=Math.max(extent,Math.abs(k.x)+30,Math.abs(k.z)+30,Math.abs(k.y)+200);
     for (const win of windows) for (const s of win.shapes) for (const [x,y,z] of s.track || [s.at])
       extent=Math.max(extent,Math.abs(x)+s.r,Math.abs(y)+s.h,Math.abs(z)+s.r);
@@ -2090,6 +2110,19 @@
       ctx.setLineDash([]);ctx.beginPath();ctx.strokeStyle="#91b6d3";ctx.lineWidth=3;
       for (const k of w.keys) ctx.lineTo(u(k.x,k.z),v(k.y,k.z));
       ctx.stroke();
+      for (const run of [mpRun.original,mpRun.edited]) if (trails.get(run)) {
+        const before=run===mpRun.original;
+        ctx.setLineDash(before ? [10,8] : []);
+        ctx.strokeStyle=before ? "#ffb575" : "#bcf662";ctx.lineWidth=4;
+        ctx.beginPath();
+        for (const k of trails.get(run)) ctx.lineTo(u(k.x,k.z),v(k.y,k.z));
+        ctx.stroke();
+        if (before) {
+          const k=Combat.travelPoint(run.window,frame);
+          ctx.beginPath();ctx.arc(u(k.x,k.z),v(k.y,k.z),Math.max(5,30*scale),0,2*Math.PI);ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
       const px=u(point.x,point.z),py=v(point.y,point.z);
       const radius=Math.max(4.5,30*scale);
       ctx.beginPath();
@@ -2200,7 +2233,7 @@
         allies:testInputs($("hpAllies")).map(a=>({...a,mp:a.mp ?? undefined,maxMp:a.maxMp ?? undefined}))} : undefined;
       const defense=defend ? {enemyLevel:optional("mpEnemy"),difficulty:$("mpDiff").value,armor:ids("mpArmor")} : undefined;
       const [path,row]=$("mpWindow").value.split("#");
-      const window=linked ? {path,row,also:otherRanges(),keys:testInputs(keys),expectFrames:expectedFrames} : undefined;
+      const window=linked ? {path,row,also:otherRanges(),reactions:$("mpReactions").checked,keys:testInputs(keys),expectFrames:expectedFrames} : undefined;
       mpRun=compareMp(Combat.mpCase({events,health,defense,window,stock:$("mpStock").disabled ? undefined : ids("mpStock"),player:Number($("mpPlayer").value),party:Number($("mpParty").value),
         mp:optional("mpStart"),maxMp:optional("mpMax"),maxHp:optional("mpHp"),gear:ids("mpGear"),extraItems:ids("mpExtras")}));
       const {failed,steps}=mpRun.edited, count=steps.filter(s=>s.matches!==null).length+Number(!!expectedFrames);
@@ -2211,7 +2244,7 @@
       status.textContent=e.message;
     }
     if (linked && !mpRun) $("targetError").textContent=status.textContent;
-    for (const id of ["saveMp","saveMpRun","mpPin","exportMp"]) $(id).disabled=!mpRun;
+    for (const id of ["saveMp","saveMpRun","mpPin","exportMp","pathCsv"]) $(id).disabled=!mpRun;
     if (mpRun) {
       if (linked) {
         $("targetPreview").hidden=false;

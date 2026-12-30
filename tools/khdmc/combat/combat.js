@@ -272,7 +272,9 @@ function createCombatTools(data) {
   const systemFields={
     magi:spellFields,
     // 03system pref/sstm, 32-bit settings in builder/kh2params/tables.py order.
-    sstm:{DriveBerserkAttack:[292,"i"],MpHaste:[296,"f"],MpHastera:[300,"f"],MpHastega:[304,"f"],
+    sstm:{FallMax:[28,"f"],BlowBrakeXZ:[32,"f"],BlowMinXZ:[36,"f"],BlowBrakeUp:[40,"f"],
+      BlowUp:[44,"f"],BlowSpeed:[48,"f"],HitBackSmall:[60,"f"],HitBackToJump:[64,"f"],
+      DriveBerserkAttack:[292,"i"],MpHaste:[296,"f"],MpHastera:[300,"f"],MpHastega:[304,"f"],
       DamageAspir:[344,"f"],ComboDamageUp:[312,"i"],ReactionDamageUp:[316,"i"],ElementUp:[340,"i"],
       DefenseMaster:[380,"f"],DefenseMasterRatio:[384,"i"],ItemUp:[364,"i"],MpToMpDrive:[132,"f"],
       DriveEnemy:[104,"f"],ChangeTimeEnemy:[108,"f"],DriveTime:[112,"f"],DriveTimeRelax:[116,"f"],
@@ -442,6 +444,8 @@ function createCombatTools(data) {
           }
           if (path===system) {
             if (fields===spellFields || fields===systemFields.sstm) check(stored>=0,key+" must be nonnegative.");
+            if (key==="FallMax") check(stored>0,"FallMax must be positive.");
+            if (["BlowBrakeXZ","BlowMinXZ","BlowBrakeUp"].includes(key)) check(stored<=1,key+" must be at most 1.");
             if (key==="Ability" && stored) check(rows.get("item/"+stored)?.itemType===19,"Choose an ability item ID or zero.");
             if (key==="Command" && stored) check(rows.has("cmd/"+stored),"Unknown command ID.");
             if (key==="Stat" && itemType>=2 && itemType<=13) check(rows.has("stat/"+stored),"Unknown equipment stat ID.");
@@ -1974,7 +1978,8 @@ return Drive
     return {path,slot,use,free,end,length:m.length,source:"motion",trigger:spend.id,range:range?.id};
   }
   function windowCase(input) {
-    const w=options(input,{path:null,row:null,also:[],keys:[],expectFrames:undefined});
+    const w=options(input,{path:null,row:null,also:[],keys:[],reactions:false,expectFrames:undefined});
+    check(typeof w.reactions==="boolean","Enable or disable hit reactions.");
     check(Array.isArray(w.also) && w.also.length<=31,"Choose at most 32 attack ranges.");
     if (w.expectFrames!==undefined) check(Array.isArray(w.expectFrames) && w.expectFrames.length<=65536 &&
       w.expectFrames.every((n,i,a)=>between(n,i ? a[i-1] : 0,999999)),"List expected contact frames in order.");
@@ -2029,7 +2034,7 @@ return Drive
       return point.map((n,i)=>rounded(rounded(n,3)+(i===1 ? PositionHeight : 0),1));
     };
   }
-  function windowPlan(scenes,p,atkp,defense,{path,row,also,keys}) {
+  function windowPlan(scenes,p,atkp,defense,{path,row,also,keys,reactions},settings) {
     const records=scenes.get(path),slot=row.split("/")[0],model=path.replace(/\.mset$/,".mdlx");
     check(records && scenes.has(model),"Include "+path+" and "+model+" for the enemy window.");
     const selected=new Set([row,...also]);
@@ -2039,6 +2044,10 @@ return Drive
     check(triggers.length===selected.size,"Missing attack range in slot "+slot+".");
     const start=Math.max(0,triggers[0].fields.Start);
     const resets=motion.triggers.filter(t=>t.kind==="frame" && t.type===25).map(t=>t.fields.Frame).sort((a,b)=>a-b);
+    const physics=reactions && Object.fromEntries(["FallMax","BlowBrakeXZ","BlowMinXZ","BlowBrakeUp",
+      "BlowUp","BlowSpeed","HitBackSmall","HitBackToJump"].map(k=>[k,settings.field(k)]));
+    if (physics) check(physics.FallMax>0 && Object.values(physics).every(n=>Number.isFinite(n) && n>=0) &&
+      Math.max(physics.BlowMinXZ,physics.BlowBrakeXZ,physics.BlowBrakeUp)<=1,"Check the reaction settings in sstm.");
     let samples=0,end=start,serial=256,lastGroup,reset=0;
     const ranges=triggers.map(t=>{
       const {Start,End,Param1:id,Param2:group,Param3}=t.fields;
@@ -2051,7 +2060,10 @@ return Drive
       const shapes=rangeShapes(scenes,path,slot,parts,first,stop);
       const pattern=defense.pattern({id,count:also.length ? 256 : Math.min(256,stop-first)});
       while (pattern.length>1 && pattern.at(-1).row===pattern.at(-2).row) pattern.pop();
-      for (const hit of pattern) hit.interval=atkp.field(hit.row,"Interval");
+      for (const hit of pattern) {
+        hit.interval=atkp.field(hit.row,"Interval");
+        if (physics) hit.impulse=impulse(atkp,hit.row,physics);
+      }
       check(pattern[0].power>0,"Choose a damaging attack with positive opening power for "+t.id+".");
       // BossRun.motion_attacks assigns groups on opening, in motion table order for ties.
       while (reset<resets.length && resets[reset]<=first) {lastGroup=++serial;reset++;}
@@ -2062,7 +2074,7 @@ return Drive
     const window={start,end,keys,contacts:[],refused:[]};
     if (also.length) window.ranges=ranges;
     else Object.assign(window,ranges[0]);
-    traceWindow(window,ranges);
+    if (physics) Object.assign(window,{physics,travel:[],free:0});
     return window;
   }
   function rangeShapes(scenes,path,slot,parts,start,end) {
@@ -2081,13 +2093,77 @@ return Drive
     });
     return shapes;
   }
-  function traceWindow(window,ranges) {
-    const next=[],slots=[];
-    let group,count=0,safe=0;
-    for (let frame=window.start;frame<window.end;frame++) {
-      const point=targetPoint(window.keys,frame);
-      if (point.dodge) continue;
-      const landed=[];
+  // Hurt.class and Loco.hit. Catch strengths describe hold radii, not push power.
+  function impulse(atkp,row,p) {
+    const get=k=>atkp.field(row,k),r=get("EnemyReaction"),a=get("KnockbackStrength1"),b=get("KnockbackStrength2");
+    if ([4,7,9,11,15,17].includes(r)) {
+      const defaults=a===0 && b===0;
+      return ["Launch",defaults || a===32767 ? p.BlowUp : a,defaults || b===32767 ? p.BlowSpeed : b];
+    }
+    if (r<1 || r>18) return;
+    const power=r===2 || r===5 ? 0 : (a===32767 ? p.HitBackSmall : a);
+    return [r===1 || r===12 ? "Push" : "Flinch",r===12 || r===13 ? power/2 : power];
+  }
+  // Horizontal offsets follow the authored path. Airborne motion owns Y until touchdown.
+  function react(w,c,point,[kind,power,out]) {
+    const p=w.physics,frame=c.frame,at=frame-w.start,track=w.travel;
+    const dist=Math.sqrt(point.x**2+point.z**2),dx=dist<0.001 ? 0 : point.x/dist,dz=dist<0.001 ? 1 : point.z/dist;
+    const gravity=0.40816328,apex=Math.sqrt(100/gravity);
+    const launch=kind==="Launch",air=kind==="Flinch" && point.y>0;
+    const speed=launch ? out : power*(air ? p.HitBackToJump : 0.1);
+    let v=speed,up=power,y=Math.max(0,point.y),d=0;
+    const first=track[at],push=kind==="Push";
+    if (!push) track.length=at+1;
+    const mode=air ? "Air flinch" : kind;
+    const free=push ? w.free : air ? frame+36 : frame+50;
+    const prior=push ? track.length : at+1,tail=track[prior-1];
+    // Match the two-frame Hurt steps, with the midpoint visible on odd frames.
+    for (let t=2;t<=2048;t+=2) {
+      const old=d,high=y;
+      if (launch) {
+        const min=Math.abs(speed)*p.BlowMinXZ;
+        v=v>=0 ? Math.max(v*p.BlowBrakeXZ,min) : Math.min(v*p.BlowBrakeXZ,-min);
+        up=Math.max(-p.FallMax,(up>0 ? up*p.BlowBrakeUp : up)-gravity);
+        d+=2*v;
+        y=Math.max(0,y+2*up);
+      } else if (air) {
+        v*=0.95;
+        d+=2*v;
+        const h=t>=apex ? 50-gravity*(t-apex)**2/2 : 50*Math.sin(Math.sin(t/apex*Math.PI/2)*Math.PI/2);
+        y=Math.max(0,y-2*p.FallMax,point.y+h);
+      } else {
+        for (let j=0;j<2;j++) if (Math.abs(v)>=1) {d+=v;v*=0.9;}
+      }
+      for (let j=t-1;j<=t;j++) {
+        const delta=j===t ? d : (d+old)/2;
+        const height=launch || air ? (j===t ? y : (high+y)/2) : null;
+        const base=push ? (at+j<prior ? track[at+j] : tail) : first;
+        track[at+j]=[base[0]+delta*dx,push ? base[1] : height,base[2]+delta*dz];
+      }
+      if (launch || air ? y===0 : Math.abs(v)<1 && at+t>=prior-1) {
+        w.free=launch ? frame+t+40 : free;
+        Object.assign(c,{reaction:mode,free:w.free,distance:d});
+        if (launch || air) c.land=frame+t;
+        return;
+      }
+    }
+    throw Error("Reaction exceeds 2048 frames. Check height, launch speeds and FallMax.");
+  }
+  function traceWindow(window,accept) {
+    const ranges=window.ranges || [window],next=[],slots=[];
+    let group,count=0,safe=0,frame=window.start;
+    return (limit,paused)=>{
+      for (;frame<Math.min(limit,window.end);frame++) tick(paused);
+    };
+    function tick(paused) {
+      if (window.travel && frame-window.start>=window.travel.length) {
+        const last=window.travel.at(-1);
+        window.travel.push(last ? [last[0],null,last[2]] : [0,null,0]);
+      }
+      if (window.travel) window.travel[frame-window.start][3]=window.free;
+      const point=travelPoint(window,frame);
+      if (point.dodge) return;
+      const landed=[],before=window.refused.length;
       for (const [i,w] of ranges.entries()) {
         if (frame<next[i]) continue;
         const shape=touchingShape(w,point,frame);
@@ -2103,13 +2179,24 @@ return Drive
         // BossRun marks refused attacks during collision detection and accepted ones after it.
         if (allowed) {
           window.contacts.push(contact);
-          landed.push([i,hit.interval]);
+          landed.push(contact);
         } else {
           window.refused.push({...contact,untilFrame:safe});
           mark(i,hit.interval);
         }
       }
-      for (const [i,delay] of landed) mark(i,delay);
+      let reaction;
+      for (const c of landed) {
+        const hit=ranges[c.range].pattern[c.index];
+        mark(c.range,hit.interval);
+        accept(c,hit,paused);
+        if (hit.impulse && c.hit && !c.hit.blocked && c.hp>0) reaction={c,impulse:hit.impulse};
+      }
+      if (reaction) react(window,reaction.c,point,reaction.impulse);
+      if (landed.length && window.free>frame) {
+        safe=window.free+30;
+        for (let j=before;j<window.refused.length;j++) window.refused[j].untilFrame=safe;
+      }
       function mark(i,delay) {
         next[i]=Infinity;
         if (!delay) return;
@@ -2126,6 +2213,17 @@ return Drive
     const pos=k=>b ? a[k]+(b[k]-a[k])*(frame-a.frame)/(b.frame-a.frame) : a[k];
     return {x:pos("x"),y:pos("y"),z:pos("z"),guard:a.guard,dodge:a.dodge};
   }
+  function travelPoint(w,frame) {
+    const point=targetPoint(w.keys,frame);
+    if (w.travel && frame>=w.start) {
+      const t=frame-w.start,offset=w.travel[t] ?? w.travel.at(-1) ?? [0,null,0];
+      point.x+=offset[0];point.z+=offset[2];
+      if (offset[1]!=null && t<w.travel.length) point.y=offset[1];
+      point.locked=frame<(w.travel[t]?.[3] ?? w.free);
+      if (point.locked) point.guard=point.dodge=false;
+    }
+    return point;
+  }
   function touchingShape({shapes,start,end},{x,y,z},frame) {
     if (frame<start || frame>=end) return;
     // BossRun.touch uses a 170 cm vertical segment with 30 cm radius. Y is up here.
@@ -2136,8 +2234,25 @@ return Drive
     });
     return shape?.id;
   }
+  const pathEnd=w=>Math.max(w.end,w.free || 0,w.start+(w.travel?.length || 0)-1);
+  function pathCsv(w) {
+    check(w,"Select an enemy hit window before exporting a path.");
+    const rows=["Frame,X,Y,Z,Guard,Dodge,Recovering,Contacts,Suppressed"];
+    const counts=hits=>{
+      const result=new Map();
+      for (const h of hits) result.set(h.frame,(result.get(h.frame) || 0)+1);
+      return result;
+    };
+    const landed=counts(w.contacts),refused=counts(w.refused);
+    for (let f=w.start;f<=pathEnd(w);f++) {
+      const p=travelPoint(w,f);
+      rows.push([f,...[p.x,p.y,p.z].map(n=>n.toFixed(3)),+p.guard,+p.dodge,Number(!!p.locked),
+        landed.get(f) || 0,refused.get(f) || 0].join(","));
+    }
+    return rows.join("\r\n")+"\r\n";
+  }
   function windowPoint(w,frame) {
-    const point=targetPoint(w.keys,frame),ranges=w.ranges || [w];
+    const point=travelPoint(w,frame),ranges=w.ranges || [w];
     const active=ranges.some(r=>frame>=r.start && frame<r.end);
     for (const r of ranges) {
       const shape=touchingShape(r,point,frame);
@@ -2253,7 +2368,7 @@ return Drive
       health={levelRow,magic:lvup.field(levelRow,"Magic")+bonuses.magic,party};
     }
     const defense=c.defense && incomingPlan(grid,settings,loadout,health.levelRow,maxHp,c.defense);
-    const window=c.window && windowPlan(scenes,p,atkp,defense,c.window);
+    const window=c.window && windowPlan(scenes,p,atkp,defense,c.window,settings);
     const boost=Math.min(3,copies(411)),leaf=!!copies(402);
     const hasItems=c.events.some(e=>Object.hasOwn(remedies,e.action));
     const timing=hasItems && itemTiming(scenes,p,c.health?.form);
@@ -2300,6 +2415,7 @@ return Drive
     const pending=[],stock=c.stock?.slice(),allyMp=c.health?.allies.map(a=>a.mp ?? null);
     let started,unspent;
     function busy(frame) {
+      if (frame<window?.free) return true;
       if (started===undefined) return false;
       const f=frame-started;
       return f<timing.length && (f<timing.free || f>=timing.end);
@@ -2381,7 +2497,7 @@ return Drive
       }
       advance(frame,paused);
     }
-    let connected=false,cursor=0;
+    let connected=false;
     function strike(attack,frame,pattern) {
       const group=receive(defense,attack,frame<leafUntil ? 0 : hp[0],connected,pattern);
       connected=group.connected;
@@ -2389,15 +2505,12 @@ return Drive
       for (const hit of group.hits) lose(hit.lost);
       return {hits:group.hits,result};
     }
-    function contactsBefore(limit,paused) {
-      while (window && cursor<window.contacts.length && window.contacts[cursor].frame<limit) {
-        const contact=window.contacts[cursor++],{frame,guard,index}=contact;
-        if (frame>last) settle(frame,paused);
-        const range=window.ranges?.[contact.range] ?? window;
-        const {hits,result}=strike({guard,linked:contact.linked},frame,[range.pattern[index]]);
-        Object.assign(contact,{result,hit:hits[0],hp:hp[0],mp});
-      }
-    }
+    const contactsBefore=window ? traceWindow(window,(contact,hit,paused)=>{
+      const {frame,guard,linked}=contact;
+      if (frame>last) settle(frame,paused);
+      const {hits,result}=strike({guard,linked},frame,[hit]);
+      Object.assign(contact,{result,hit:hits[0],hp:hp[0],mp});
+    }) : ()=>{};
     for (const {frame,action,attack,paused,lost,expect,expectHp} of c.events) {
       contactsBefore(frame,paused);
       settle(frame,paused);
@@ -2466,10 +2579,62 @@ return Drive
     return {items,maxHp,maxMp,start,duration,rate,rage,steps,failed,...(health ? {health} : {}),
       ...(window ? {window} : {}),...(defense ? {defense:defense.info} : {}),...(timing ? {timing,boost,stock} : {})};
   }
+  function reactionLua(p) {
+    return `
+local function react(state, hit, x, y, z, impulse)
+    local frame, kind, power, outward = hit.frame, impulse[1], impulse[2], impulse[3]
+    local at, track = frame - first + 1, state.travel
+    local distance, dx, dz = math.sqrt(x*x + z*z), 0, 1
+    if distance >= 0.001 then dx, dz = x / distance, z / distance end
+    local gravity = 0.40816328
+    local apex = math.sqrt(100 / gravity)
+    local launch, air, push = kind == "Launch", kind == "Flinch" and y > 0, kind == "Push"
+    local speed = launch and outward or power * (air and ${p.HitBackToJump} or 0.1)
+    local v, up, d, initial = speed, power, 0, math.max(0, y)
+    y = initial
+    if not push then for j = #track, at + 1, -1 do track[j] = nil end end
+    local free = push and state.free or frame + (air and 36 or 50)
+    local prior, tail = #track, track[#track]
+    for t = 2, 2048, 2 do
+        local old, high = d, y
+        if launch then
+            local min = math.abs(speed) * ${p.BlowMinXZ}
+            v = v >= 0 and math.max(v * ${p.BlowBrakeXZ}, min) or math.min(v * ${p.BlowBrakeXZ}, -min)
+            up = math.max(-${p.FallMax}, (up > 0 and up * ${p.BlowBrakeUp} or up) - gravity)
+            d, y = d + 2*v, math.max(0, y + 2*up)
+        elseif air then
+            v = v * 0.95
+            d = d + 2*v
+            local h = t >= apex and 50 - gravity * (t - apex)^2 / 2 or
+                50 * math.sin(math.sin(t / apex * math.pi / 2) * math.pi / 2)
+            y = math.max(0, y - 2 * ${p.FallMax}, initial + h)
+        else
+            for j = 1, 2 do
+                if math.abs(v) >= 1 then d, v = d + v, v * 0.9 end
+            end
+        end
+        for j = t - 1, t do
+            local delta = j == t and d or (old + d) / 2
+            local base = push and (at + j <= prior and track[at+j] or tail) or track[at]
+            local height = push and base[2] or nil
+            if launch or air then height = j == t and y or (high + y) / 2 end
+            track[at+j] = {base[1] + delta * dx, height, base[3] + delta * dz}
+        end
+        if (launch or air) and y == 0 or not (launch or air) and math.abs(v) < 1 and at + t >= prior then
+            state.free = launch and frame + t + 40 or free
+            hit.reaction, hit.free, hit.distance = air and "Air flinch" or kind, state.free, d
+            if launch or air then hit.land = frame + t end
+            return
+        end
+    end
+    error("Reaction exceeds 2048 frames. Check height, launch speeds and FallMax.")
+end
+`;
+  }
   function windowLua(w,literal,expected) {
     const ranges=(w.ranges || [w]).map(r=>{
       const shapes=r.shapes.map(s=>[s.id,s.r,s.h,s.at,s.track]);
-      const strikes=r.pattern.map(h=>[h.sub,h.type,h.scaled,h.interval]);
+      const strikes=r.pattern.map(h=>[h.sub,h.type,h.scaled,h.interval,...(w.physics ? [h.impulse] : [])]);
       return `    {first=${r.start}, stop=${r.end}, row=${literal(r.row)}, id=${r.id}, group=${r.hitGroup},
      shapes=${literal(shapes)}, strikes=${literal(strikes)}},`;
     });
@@ -2484,8 +2649,8 @@ local path = {
 ${keys.join("\n")}
 }
 
--- Positions are the target's feet in the attacker's local frame (left, up, forward).
-function MP.trace(keys)
+${w.physics ? reactionLua(w.physics) : ""}-- The target's feet in the attacker's local frame (left, up, forward).
+local function tracer(keys, state, apply)
     if keys == nil then keys = path end
     assert(type(keys) == "table" and #keys > 0 and #keys <= 64, "Expected 1 to 64 positions")
     local prev = -1
@@ -2502,7 +2667,8 @@ function MP.trace(keys)
         end
     end
     local out, refused, nextHit, slots = {}, {}, {}, {}
-    local i, group, count, safe = 1, nil, 0, 0
+    state.contacts, state.refused = out, refused
+${w.physics ? "    state.travel, state.free = {}, 0\n" : ""}    local group, count, safe = nil, 0, 0
     local function mark(k, delay, frame)
         nextHit[k] = windowEnd
         if delay == 0 then return end
@@ -2514,7 +2680,9 @@ function MP.trace(keys)
             end
         end
     end
-    for frame = first, windowEnd - 1 do
+    function state:position(frame)
+        assert(whole(frame, 9007199254740991), "Expected a nonnegative whole frame")
+        local i = 1
         while keys[i + 1] and keys[i + 1].frame <= frame do i = i + 1 end
         local a, b = keys[i], keys[i + 1]
         local function position(axis)
@@ -2523,8 +2691,29 @@ function MP.trace(keys)
             return v + ((b[axis] or 0) - v) * (frame - a.frame) / (b.frame - a.frame)
         end
         local x, y, z = position("x"), position("y"), position("z")
-        if not a.dodge then
-            local landed = {}
+${w.physics ? `        local j, track = frame - first + 1, self.travel
+        local offset = j > 0 and (track[j] or track[#track])
+        if offset then
+            x, z = x + offset[1], z + offset[3]
+            if track[j] and offset[2] then y = offset[2] end
+        end
+        local locked = j > 0 and frame < (track[j] and track[j][4] or self.free)
+        return x, y, z, not locked and a.guard == true, not locked and a.dodge == true, locked
+` : "        return x, y, z, a.guard == true, a.dodge == true\n"}    end
+    local cursor = first
+    return function(limit, paused)
+      while cursor < limit and cursor < windowEnd do
+        local frame = cursor
+        cursor = cursor + 1
+${w.physics ? `        local track, j = state.travel, frame - first + 1
+        if not track[j] then
+            local last = track[j-1]
+            track[j] = {last and last[1] or 0, nil, last and last[3] or 0}
+        end
+        track[j][4] = state.free
+` : ""}        local x, y, z, guard, dodge = state:position(frame)
+        if not dodge then
+            local landed, before = {}, #refused
             for k, r in ipairs(ranges) do
                 if frame >= (nextHit[k] or r.first) and frame < r.stop then
                     for _, s in ipairs(r.shapes) do
@@ -2538,7 +2727,7 @@ function MP.trace(keys)
                                 group, safe = r.group, frame + 30
                             end
                             local j = math.min(#r.strikes, count + 1)
-                            local hit = {frame = frame, shape = s[1], guard = a.guard == true,
+                            local hit = {frame = frame, shape = s[1], guard = guard,
                                 range = k, row = r.row, id = r.id, index = j, linked = count > 0}
                             if allowed then
                                 out[#out + 1] = hit
@@ -2553,10 +2742,29 @@ function MP.trace(keys)
                     end
                 end
             end
-            for _, h in ipairs(landed) do mark(h.range, ranges[h.range].strikes[h.index][4], frame) end
-        end
+            local reaction, impulse
+            for _, h in ipairs(landed) do
+                local strike = ranges[h.range].strikes[h.index]
+                mark(h.range, strike[4], frame)
+                if apply then apply(h, strike, paused) end
+${w.physics ? `                local moved = not apply and not (guard and strike[2] == 0) or h.hit and not h.hit.blocked and h.hp > 0
+                if strike[5] and moved then reaction, impulse = h, strike[5] end
+` : ""}            end
+${w.physics ? `            if reaction then react(state, reaction, x, y, z, impulse) end
+            if #landed > 0 and state.free > frame then
+                safe = state.free + 30
+                for j = before + 1, #refused do refused[j].untilFrame = safe end
+            end
+` : ""}        end
+      end
     end
-    return out, refused
+end
+
+function MP.trace(keys)
+    local state = {}
+    local advance = tracer(keys, state)
+    advance(windowEnd)
+    return state.contacts, state.refused${w.physics ? ", state" : ""}
 end
 `;
   }
@@ -2718,29 +2926,17 @@ ${window ? windowLua(window,literal,c.window.expectFrames) : ""}function MP.new(
         advance(frame, paused)
     end
 
-${window ? `    local trace, refused = MP.trace(keys)
-    local cursor, skipped = 1, 1
-    actor.contacts, actor.refused = {}, {}
-    local function contactsBefore(limit, paused)
-        while refused[skipped] and refused[skipped].frame < limit do
-            actor.refused[skipped] = refused[skipped]
-            skipped = skipped + 1
+${window ? `    local contactsBefore = tracer(keys, actor, function(c, strike, paused)
+        if c.frame > last then settle(c.frame, paused) end
+        if c.frame < shield or hp[1] == 0 then
+            c.result, connected = hp[1] == 0 and "KO" or "Leaf Bracer", false
+        else
+            local hits
+            hits, c.result = receive({strike}, 1, c.guard, c.linked)
+            c.hit = hits[1]
         end
-        while trace[cursor] and trace[cursor].frame < limit do
-            local c = trace[cursor]
-            if c.frame > last then settle(c.frame, paused) end
-            if c.frame < shield or hp[1] == 0 then
-                c.result, connected = hp[1] == 0 and "KO" or "Leaf Bracer", false
-            else
-                local hits
-                hits, c.result = receive({ranges[c.range].strikes[c.index]}, 1, c.guard, c.linked)
-                c.hit = hits[1]
-            end
-            c.hp, c.mp = hp[1], mp
-            actor.contacts[cursor] = c
-            cursor = cursor + 1
-        end
-    end
+        c.hp, c.mp = hp[1], mp
+    end)
 ` : ""}    function actor:step(frame, action, opts)
         assert(whole(frame, 9007199254740991 - use - 30) and frame > last, "Expected an increasing whole frame")
         local rule = actions[action]
@@ -2772,7 +2968,7 @@ ${window ? "        contactsBefore(frame, paused)\n" : ""}        settle(frame, 
         if not pattern and action ~= "wait" then connected = false end
         local dead = hp and hp[1] == 0
         local age = started and frame - started
-        local busy = age and age < length and (age < free or age >= stop)
+        local busy = ${window?.physics ? "frame < actor.free or " : ""}age and age < length and (age < free or age >= stop)
         if action == "fill" then
             charge, mp = 0, maxMp
         elseif pattern then
@@ -2847,7 +3043,7 @@ function MP.replay()
 ${window ? `    local ok = #actor.contacts == #expected
     for i, h in ipairs(actor.contacts) do if h.frame ~= expected[i] then ok = false end end
     if not ok then failed[#failed + 1] = "window" end
-    return rows, failed, actor.contacts, actor.refused` : "    return rows, failed"}
+    return rows, failed, actor.contacts, actor.refused${window.physics ? ", actor" : ""}` : "    return rows, failed"}
 end
 return MP
 `;
@@ -3857,7 +4053,7 @@ return MP
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,windowPoint,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,windowPoint,travelPoint,pathCsv,pathEnd,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -3872,7 +4068,9 @@ if (typeof require === "function" && require.main===module) {
     const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
     const attackAction=recipe==="--remap-attack" ? "remap" : recipe==="--scale-attack" ? "scale" : null;
     const attackOutput=attackAction==="remap" ? 2 : 1;
-    const valid=recipe==="--drive-lua" || recipe==="--mp-lua" ? out?.endsWith(".json") && extra[0]?.endsWith(".lua") &&
+    const valid=recipe==="--mp-path" ? out?.endsWith(".json") && extra[0]?.endsWith(".csv") &&
+        (extra.length===1 || extra.length===2 && extra[1].endsWith(".json")) :
+      recipe==="--drive-lua" || recipe==="--mp-lua" ? out?.endsWith(".json") && extra[0]?.endsWith(".lua") &&
         (extra.length===1 || extra.length===2 && extra[1].endsWith(".json")) :
       recipe==="--style-lua" ? out?.endsWith(".lua") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
       (recipe==="--style" || recipe==="--drive" || recipe==="--chain" || recipe==="--mp" || recipe==="--volley" || recipe==="--spread" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
@@ -3911,7 +4109,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --mp-lua case.json new.lua [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --style case.json [recipe.json] | --style-lua new.lua [recipe.json] | --drive case.json [recipe.json] | --drive-lua case.json new.lua [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --mp-lua case.json new.lua [recipe.json] | --mp-path case.json new.csv [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --style case.json [recipe.json] | --style-lua new.lua [recipe.json] | --drive case.json [recipe.json] | --drive-lua case.json new.lua [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -3948,12 +4146,12 @@ if (typeof require === "function" && require.main===module) {
         fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
         console.log(changes.length,spells ? "cost edits written to" : "level edits written to",output);
       }
-    } else if (recipe==="--incoming" || recipe==="--volley" || recipe==="--spread" || recipe==="--mp" || recipe==="--mp-lua") {
+    } else if (recipe==="--incoming" || recipe==="--volley" || recipe==="--spread" || recipe==="--mp" || recipe==="--mp-path" || recipe==="--mp-lua") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
       const simulate=recipe==="--mp" ? Combat.runMp : recipe==="--volley" ? Combat.runVolley :
         recipe==="--spread" ? Combat.spreadTest : Combat.runIncoming;
       const input=readRecipe(out);
-      const mp=(recipe==="--mp" || recipe==="--mp-lua") && Combat.mpCase(input);
+      const mp=(recipe==="--mp" || recipe==="--mp-path" || recipe==="--mp-lua") && Combat.mpCase(input);
       if (mp && mp.window) {
         const key=mp.window.path,model=key.replace(/\.mset$/,".mdlx"),pose=key.replace(/\.mset$/,".skrp");
         for (const file of [key,model]) scenes.set(file,Combat.encounter(file,await Combat.source(read,file)));
@@ -3968,6 +4166,12 @@ if (typeof require === "function" && require.main===module) {
         const key=Combat.itemMotion(input.health?.form);
         if (Combat.archivePaths.includes(key) && fs.existsSync(path.join(root,key)))
           scenes.set(key,Combat.encounter(key,await Combat.source(read,key)));
+      }
+      if (recipe==="--mp-path") {
+        const run=Combat.runMp(original,scenes,extra[1] ? readRecipe(extra[1]) : Combat.blank(),input);
+        fs.writeFileSync(extra[0],Combat.pathCsv(run.window),{flag:"wx"});
+        console.log("Target path written to",extra[0]);
+        return;
       }
       if (recipe==="--mp-lua") {
         const module=Combat.mpLua(original,scenes,extra[1] ? readRecipe(extra[1]) : Combat.blank(),input);

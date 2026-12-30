@@ -1,0 +1,21 @@
+{
+  "health": {"level": 50},
+  "maxHp": 100,
+  "mp": 0,
+  "stock": [1],
+  "defense": {"enemyLevel": 99},
+  "window": {
+    "path": "obj/B_MU100.mset",
+    "row": "207/range/3",
+    "also": ["207/range/0", "207/range/2"],
+    "keys": [{"frame": 0, "z": 110}],
+    "reactions": true,
+    "expectFrames": [19]
+  },
+  "events": [
+    {"frame": 19, "action": "wait", "expectHp": [70]},
+    {"frame": 106, "action": "item/1", "expectItem": ["busy", null, null]},
+    {"frame": 107, "action": "item/1", "expectItem": ["used", 125, 155]},
+    {"frame": 155, "action": "wait", "expectHp": [100]}
+  ]
+}

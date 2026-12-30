@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.58.0"
+RELEASE = "KHDMC-Combat-Tools-1.59.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -90,6 +90,10 @@ def packages():
         "examples/drive-tuning.json": tool("combat/drive-tuning.json"),
         "examples/last-stand.json": tool("combat/last-stand.json"),
         "examples/last-stand-tuning.json": tool("combat/last-stand-tuning.json"),
+        "examples/launch.json": tool("combat/launch.json"),
+        "examples/launch-tuning.json": tool("combat/launch-tuning.json"),
+        "examples/flinch.json": tool("combat/flinch.json"),
+        "examples/flinch-tuning.json": tool("combat/flinch-tuning.json"),
         "examples/crossfire.json": tool("combat/crossfire.json"),
         "examples/crossfire-tuning.json": tool("combat/crossfire-tuning.json"),
         "examples/late-hit.json": tool("combat/late-hit.json"),

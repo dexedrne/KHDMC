@@ -1169,6 +1169,37 @@ local _,bad,h=M.replay()
 assert(#bad==0 and #h==9 and h[9].row=="1/range/3")
 `);
         for (const key of crowded.also) data.get(path).delete(key);
+        // Resolve an unguarded launch, then the same path with no reaction or an early Guard.
+        const physics=[["FallMax",16],["BlowBrakeXZ",0.8],["BlowMinXZ",0.1],["BlowBrakeUp",0.8],
+          ["BlowUp",24],["BlowSpeed",40],["HitBackSmall",200],["HitBackToJump",0.048]];
+        const knock={...p,edits:[...physics.map(([k,v])=>[system,"sstm/0",k,v]),
+          ["atkp","1","EnemyReaction",4],["atkp","1","Interval",0]]};
+        const impact={...input,maxHp:100,health:{level:1,hp:100},defense:{enemyLevel:99},
+          window:{path,row,keys:[{frame:0,z:60}],reactions:true,expectFrames:[1]},
+          events:[{frame:100,action:"item/1"},{frame:101,action:"item/1"}]};
+        const motion=(test=impact,tuning=knock)=>api.runMp(view,data,tuning,test);
+        const launched=motion(),h=launched.window.contacts[0];
+        assert.deepEqual([h.reaction,h.land,h.free,Math.round(h.distance)],["Launch",61,101,446]);
+        assert.deepEqual(launched.steps.map(r=>r.item.outcome),["busy","used"]);
+        assert.ok(Math.abs(api.windowPoint(launched.window,3).z-124)<0.001);
+        assert.equal(api.travelPoint(launched.window,61).y,0);
+        assert.equal(api.pathCsv(launched.window).trim().split("\n").at(-1),"101,0.000,0.000,505.640,0,0,0,0,0");
+        assert.throws(()=>api.pathCsv());
+        const off=motion({...impact,window:{...impact.window,reactions:false}});
+        assert.equal(off.steps[0].item.outcome,"used");
+        assert.equal(off.window.travel,undefined);
+        assert.throws(()=>motion({...impact,window:{...impact.window,reactions:"yes"}}));
+        for (const [k,v] of [["FallMax",0],["BlowMinXZ",1.2],["BlowBrakeUp",-0.1]])
+          assert.throws(()=>motion(impact,{...knock,edits:knock.edits.map(e=>e[2]===k ? [...e.slice(0,3),v] : e)}));
+        luaCheck(api.mpLua(view,data,knock,impact),`
+local rows,bad,h,_,a=M.replay()
+assert(#bad==0 and h[1].land==61 and h[1].free==101)
+assert(rows[1].item.outcome=="busy" and rows[2].item.outcome=="used")
+local x,y,z=a:position(3)
+assert(y>36 and y<38 and math.abs(z-124)<0.001)
+local b=M.new(nil,{{frame=0,z=60,guard=true}})
+assert(b:step(1,"wait").hp[1]==100 and b.contacts[1].reaction==nil and b.free==0)
+`);
         volume.bone=0;
         assert.throws(()=>simulate(),/B_TEST.skrp/);
         const pose=new DataView(new ArrayBuffer(24+10*48));
