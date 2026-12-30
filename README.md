@@ -2,13 +2,15 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Combat Tools 1.40](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.40.0/KHDMC-Combat-Tools-1.40.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.40.0/KHDMC-Combat-Tools-1.40.0-GMod.zip)
+**[Download KHDMC Combat Tools 1.41](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.41.0/KHDMC-Combat-Tools-1.41.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.41.0/KHDMC-Combat-Tools-1.41.0-GMod.zip)
 
-[Modified Keyblades](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip) · [Standalone source and tests](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.40.0/KHDMC-Combat-Tools-1.40.0-Source.zip) · [Browse source](tools/khdmc)
+[Modified Keyblades](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip) · [Standalone source and tests](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.41.0/KHDMC-Combat-Tools-1.41.0-Source.zip) · [Browse source](tools/khdmc)
 
 Extract the tools ZIP and choose an offline editor. Both run without Garry’s Mod.
 
-**KHDMC Combat Tools** — Open `KHDMC Combat Tools.html` and choose your compatible PC mod folder. Under **Encounters**, select a room to change spawn positions and delays or a mission to edit rewards and command parameters. You can also edit 12 battle tables, tune style ranks and choose harder enemy scripts. For battle tables alone, open `00battle.bin`.
+**KHDMC Combat Tools** — Open `KHDMC Combat Tools.html` and choose your compatible PC mod folder. Under **Encounters**, select a room to change spawn positions and delays or a mission to edit rewards and command parameters. You can also edit 13 battle tables, tune style ranks and choose harder enemy scripts. For battle tables alone, open `00battle.bin`.
+
+**Balance enemy levels** — In **Combo chains**, open `examples/level-chain.json` and load `examples/level-curve.json`. See where a combo starts or stops knocking out an enemy, then filter to changed results. Compare all 99 levels or all 230 enemy rows. Edit HP scaling, Strength and Defense in **Battle tables → Enemy levels**.
 
 **Tune ability boosts** — Open `examples/boost-chain.json` in **Combo chains** and load `examples/fire-finish.json`. Expand **Damage per hit** to see how Critical difficulty, Fire Boost and Combo Boost take the finisher from 34 to 84 damage. Choose **Edit boost values** to change the bonuses across your mod. Enable **MP Charge** to see Berserk Charge switch the combo to normal attacks.
 
@@ -58,7 +60,7 @@ Try `examples/combat-recipe.json` or use **Compare edited file** to import exist
 
 **Battle Lab** — Open `Battle Lab.html`. Under **Combos**, try **Flash deflect**. Move the incoming strike from frame 21 to 22. The swing gives way to Reflect. Choose **Flash counter** to practice the counterattack, or **Slapshot** for a quick close-range opener. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
 
-Battle Lab opens projects from 1.0 through 1.39. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
+Battle Lab opens projects from 1.0 through 1.40. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
 
 ## Combat preview
 

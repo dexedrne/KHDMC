@@ -1,0 +1,18 @@
+{
+  "player": 0,
+  "extraItems": [393, 390, 408, 395],
+  "presses": [
+    {"frame": 0, "expect": 151},
+    {"frame": 22, "expect": 153},
+    {"frame": 48, "expect": 155},
+    {"frame": 78, "expect": 154}
+  ],
+  "contact": {
+    "expectHits": 4,
+    "expectPower": 580,
+    "enemy": {
+      "row": 72, "level": 20, "playerLevel": 50,
+      "difficulty": "Critical", "boosts": true, "sweep": "enemy", "expectDamage": 152
+    }
+  }
+}

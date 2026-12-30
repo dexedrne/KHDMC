@@ -4875,6 +4875,7 @@ const COMBAT_DATA = {
     "fmlv": [8, {"Unk0": [0, "<B"], "Unk1": [1, "<B"], "Ability": [2, "<H"], "Exp": [4, "<i"]}],
     "lvup": [16, {"Exp": [0, "<i"], "Strength": [4, "<B"], "Magic": [5, "<B"], "Defense": [6, "<B"], "Ap": [7, "<B"], "SwordAbility": [8, "<H"], "ShieldAbility": [10, "<H"], "StaffAbility": [12, "<H"], "Padding": [14, "<H"]}],
     "ptya": [68, {"Id": [0, "<B"], "Type": [1, "<B"], "Sub": [2, "<b"], "ComboOffset": [3, "<b"], "Flags": [4, "<I"], "Motion": [8, "<H"], "NextMotion": [10, "<H"], "Jump": [12, "<f"], "JumpMax": [16, "<f"], "JumpMin": [20, "<f"], "SpeedMin": [24, "<f"], "SpeedMax": [28, "<f"], "Near": [32, "<f"], "Far": [36, "<f"], "Low": [40, "<f"], "High": [44, "<f"], "InnerMin": [48, "<f"], "InnerMax": [52, "<f"], "Blend": [56, "<f"], "DistanceAdjust": [60, "<f"], "Ability": [64, "<H"], "Score": [66, "<H"]}],
+    "lvpm": [12, {"HpPercent": [0, "<H"], "Strength": [2, "<H"], "Defense": [4, "<H"]}],
   },
   actors: {
     "obj/B_CA020.mdlx": {"ids": "1107", "ordinal": 2, "helper": 3120, "branches": [[2775, "idle", "Return early from idle"], [3057, "idle_time", "Fixed 2"]]},

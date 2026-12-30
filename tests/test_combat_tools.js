@@ -562,7 +562,10 @@ async function test() {
     enemies.writeUInt32LE(1,4);
     enemies.writeUInt16LE(19,12);
     for (let i=0;i<7;i++) enemies.writeUInt16LE(100,80+i*2);
-    levels.writeUInt16LE(50,98*12);
+    for (let i=0;i<99;i++) {
+      levels.writeUInt16LE(50,i*12);
+      levels.writeUInt16LE(1234,i*12+6);
+    }
     levels.writeUInt16LE(10,98*12+4);
     const raw=bar([["plrp",player],["bons",bonus],["lvup",level],["fmlv",form],["ptya",routes],
       ["atkp",table],["enmp",enemies],["lvpm",levels]]);
@@ -598,6 +601,43 @@ async function test() {
     const baseDamage=damage();
     assert.deepEqual(baseDamage.hits.map(h=>[h.damage,h.remaining]),[[4,6],[2,4],[2,2],[3,0],[3,0]]);
     assert.deepEqual([baseDamage.damage.hp,baseDamage.damage.ko,baseDamage.failed],[10,9,[]]);
+    const sweep=damage([],{sweep:"enemy"});
+    assert.equal(sweep.sweep.length,99);
+    assert.deepEqual(sweep.hits,baseDamage.hits);
+    assert.deepEqual(sweep.sweep[98],{row:0,level:99,playerLevel:1,hp:10,defense:10,total:14,remaining:0,ko:9,matches:null});
+    const pins=sweep.sweep.map(r=>[r.hp,r.total,r.ko]);
+    const checkLevels=edits=>damage(edits,{sweep:"enemy",expectSweep:pins});
+    assert.deepEqual(checkLevels([]).failed,[]);
+    const changed=checkLevels([["lvpm","1","HpPercent",100],["lvpm","2","Defense",50]]);
+    assert.deepEqual(changed.failed,["matchups"]);
+    assert.deepEqual(changed.sweep.filter(r=>!r.matches).map(r=>r.level),[1,2]);
+    assert.equal(changed.sweep[0].hp,19);
+    assert.equal(changed.sweep[1].total,5);
+    assert.deepEqual(changed.hits,baseDamage.hits);
+    assert.equal(damage([],{sweep:"roster"}).sweep.length,1);
+    for (const options of [{sweep:"other"},{sweep:"enemy",expectSweep:[]},{expectSweep:pins},
+      {sweep:"roster",expectSweep:[[1,1,-1]]},{sweep:"enemy",expectSweep:[true]}])
+      assert.throws(()=>damage([],options),/matchup/i);
+    const curve=catalog.levelCurve(view,p,"HpPercent",1,5,55,49);
+    assert.deepEqual(curve.changes.map(r=>r[3]),[55,54,52,51,49]);
+    assert.equal(catalog.levelCurve(view,curve.recipe,"HpPercent",1,5,50,50).recipe.edits.length,0);
+    const lv=catalog.importCsv(view,curve.recipe,"Row,Strength,Defense\nlvpm/99,65535,21").recipe;
+    const outputView=new DataView(view.buffer.slice(0));
+    catalog.tune(outputView,lv);
+    const lvBytes=Buffer.from(raw);
+    for (const [level,value] of [55,54,52,51,49].entries()) lvBytes.writeUInt16LE(value,raw.length-levels.length+12*level);
+    lvBytes.writeUInt16LE(65535,lvBytes.length-10);
+    lvBytes.writeUInt16LE(21,lvBytes.length-8);
+    assert.deepEqual(Buffer.from(outputView.buffer),lvBytes);
+    assert.deepEqual(catalog.compare(view,lvBytes),lv.edits);
+    assert.equal(catalog.exportCsv(view,lv,"lvpm").trim().split("\n").at(-1),"lvpm/99,50,65535,21");
+    lvBytes[lvBytes.length-1]++;
+    assert.throws(()=>catalog.compare(view,lvBytes),/outside supported/);
+    for (const args of [["HpPercent",1,2,0,50],["Defense",0,1,10,20],["Strength",1,1,1,2],
+      ["Strength",1,100,1,2],["Strength",2,5,1.5,2],["Defense",1,2,4,65536],["Other",1,2,3,4]])
+      assert.throws(()=>catalog.levelCurve(view,p,...args));
+    for (const parts of [[["lvpm",levels.subarray(12)]],[["lvpm",levels],["lvpm",levels]]])
+      assert.throws(()=>catalog.rows(new DataView(Uint8Array.from(bar(parts)).buffer)),/99 enemy/);
     const weaker=damage([["enmp","0","PhysicalWeakness",0]]);
     assert.deepEqual([weaker.damage.total,weaker.damage.ko,weaker.failed],[0,null,["damage"]]);
     const fire=damage([["atkp","1","CriticalAdjust",1],["atkp","1","Element",1],

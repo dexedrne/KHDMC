@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.40
+KHDMC Combat Tools 1.41
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -19,9 +19,9 @@ Keyblades pack is a separate download.
    Standard using the harder behavior for one enemy. Clear all edits
    to start fresh. Style and enemy recipes need files only at build time.
 3. Under Battle tables, choose Attacks and Power. Search for a row,
-   click Edit, set a value and click Apply edit. The row index starts
-   at zero. Multiple rows can share an ID. Combo routes and level-ups
-   use group/row indices. Restore field removes a single edit.
+   click Edit, set a value and click Apply edit. Enemy levels use 1–99.
+   Other rows start at zero. Multiple rows can share an ID. Combo routes
+   and level-ups use group/row indices. Restore field removes one edit.
 4. Save Battle Lab project copies the selected attack's Power (1–400)
    into hit 1 of the chosen fighter and swing. Link enables a three-swing
    route. Encore enables two finishers. Open that project in Battle Lab.
@@ -220,6 +220,46 @@ level and playerLevel from 1 to 99. Both default to 1. Optional
 expectDamage checks the entire chain including overkill. The report
 includes contact.damage and per-hit damage, stat and remaining HP.
 Omit enemy to keep the power-only timeline.
+
+Compare matchups and edit enemy levels
+--------------------------------------
+
+1. In Combo chains, open examples/level-chain.json with the same four
+   files. Compare matchups tests enemy row 72 against a level 50
+   player at each enemy level. The chain defeats levels 1 through 14.
+2. Open examples/level-curve.json as a recipe. The level 20 enemy now
+   has 152 HP. The fourth hit defeats it on frame 101. The graph shows
+   the share of HP left. Select Only show changed results to see the
+   ten affected levels. Select a level to load it into the timeline.
+3. Try all enemy rows to compare the 230 entries at your chosen levels.
+   Player levels keeps enemy level fixed. Equal levels varies both at
+   once. Every matchup reuses the same contact frames within a run.
+   The comparison CSV always includes all rows, even when filtered.
+4. Select Use edited results and Save chain to check the entire set
+   later. Changing an edit shows failures on the affected rows. Save
+   results includes both original and edited reports.
+
+To make the sample recipe from scratch, clear recipe edits and open
+Battle tables. Choose Enemy levels (lvpm) and HpPercent. Enter first
+level 10, last level 20, first value 34 and last value 38. Preview
+level curve and review the changes before applying. Level 10 already
+matches. Each intermediate level rounds to the nearest whole value,
+with halves rounded up. Restore a field or undo the entire change.
+
+Enemy level edits apply to all enemies using those levels. HpPercent
+scales the HP pools from the Enemies table. Defense affects damage
+taken. Strength affects enemy attacks and is outside the player hit
+preview. Use 1–65,535 for HpPercent and 0–65,535 for the two stats.
+The CSV uses lvpm/1 through lvpm/99. The remaining three words per
+level are preserved. The comparisons assume positive main HP.
+
+In chain JSON, contact.enemy.sweep accepts "enemy", "player", "both"
+or "roster". Omit it to test a single matchup. Optional expectSweep
+lists [HP, total damage, first KO frame or null] in level order or
+enemy row order, starting at row 0 for the roster. The --chain report
+includes contact.sweep. A mismatch adds "matchups" to contact.failed
+and exits with code 2. The comparison CSV is for analysis. Use the
+lvpm table CSV for importing level edits.
 
 Tune damage boosts
 ------------------
@@ -815,7 +855,7 @@ changes stay intact.
 The editor only imports changes it can reproduce byte for byte.
 
 The inventory checks paths and sizes for all 4,861 files. Direct editing
-covers 12 battle tables, 6 system tables, the object table, the style
+covers 13 battle tables, 6 system tables, the object table, the style
 controller, 83 enemy scripts, 254 room archives, 118 mission archives,
 99 motion files with triggers, 234 models with collision shapes and
 supported Keyblade swaps. Native code and music are inventory only.
@@ -842,6 +882,11 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/boost-chain.json ../examples/fire-finish.json
+    node combat.js "/path/to/mod" --chain ../examples/level-chain.json ../examples/level-curve.json
+    node combat.js "/path/to/mod" --level-curve HpPercent 10 20 34 38 preview
+    node combat.js "/path/to/mod" --level-curve HpPercent 10 20 34 38 curve.json
+    node combat.js "/path/to/mod" --level-curve Defense 25 40 15 22 tuned.json curve.json
+    node combat.js "/path/to/mod" --export-csv lvpm levels.csv tuned.json
     node combat.js "/path/to/mod" --export-csv sstm boosts.csv
     node combat.js "/path/to/mod" --chain ../examples/ground-chain.json ../examples/loadout.json
     node combat.js "/path/to/mod" --chain ../examples/air-chain.json ../examples/timing.json
@@ -1077,7 +1122,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.39.
+Open project reads projects saved by Tools 1.0 through 1.40.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1573,7 +1618,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.40.0-GMod.zip
+extract KHDMC-Combat-Tools-1.41.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

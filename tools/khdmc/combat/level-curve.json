@@ -1,0 +1,76 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [
+    1000,
+    2500,
+    4000,
+    5500,
+    7000,
+    8500
+  ],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    [
+      "lvpm",
+      "11",
+      "HpPercent",
+      34
+    ],
+    [
+      "lvpm",
+      "12",
+      "HpPercent",
+      35
+    ],
+    [
+      "lvpm",
+      "13",
+      "HpPercent",
+      35
+    ],
+    [
+      "lvpm",
+      "14",
+      "HpPercent",
+      36
+    ],
+    [
+      "lvpm",
+      "15",
+      "HpPercent",
+      36
+    ],
+    [
+      "lvpm",
+      "16",
+      "HpPercent",
+      36
+    ],
+    [
+      "lvpm",
+      "17",
+      "HpPercent",
+      37
+    ],
+    [
+      "lvpm",
+      "18",
+      "HpPercent",
+      37
+    ],
+    [
+      "lvpm",
+      "19",
+      "HpPercent",
+      38
+    ],
+    [
+      "lvpm",
+      "20",
+      "HpPercent",
+      38
+    ]
+  ]
+}

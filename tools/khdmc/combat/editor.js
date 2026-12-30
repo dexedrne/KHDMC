@@ -8,7 +8,7 @@
   const {files,tables,actors,ranks,recovery} = Combat.data;
   const names = {
     atkp:"Attacks",ptya:"Combo routes",enmp:"Enemies",plrp:"Players",magc:"Magic",limt:"Limits",
-    lvup:"Level ups",fmlv:"Form levels",przt:"Drops",bons:"Bonuses",btlv:"Battle levels",vtbl:"Voice weights"
+    lvup:"Level ups",lvpm:"Enemy levels",fmlv:"Form levels",przt:"Drops",bons:"Bonuses",btlv:"Battle levels",vtbl:"Voice weights"
   };
   let recipe = Combat.blank(), local = new Map(), scenes = new Map(), original, base, edited, selected, page;
   let motionLinks, objectReport;
@@ -407,6 +407,27 @@
     selected=null;
     listRows();
   }
+  function curveEndpoints(event) {
+    if (table()!=="lvpm" || !edited?.lvpm) return;
+    for (const [level,value] of [["curveFrom","curveFirst"],["curveTo","curveLast"]]) {
+      if (event && event.target!==$(level)) continue;
+      const id=$(level).value;
+      $(value).min=key()==="HpPercent" ? 1 : 0;
+      $(value).value=edited.lvpm.ids.includes(id) ? edited.lvpm.field(id,key()) : "";
+    }
+  }
+  $("curveFrom").onchange=$("curveTo").onchange=curveEndpoints;
+  $("curve").onsubmit=e=>{
+    e.preventDefault();
+    try {
+      if ($("value").valueAsNumber!==edited.lvpm.field(selected,key()))
+        throw Error("Apply or revert your pending field edit first.");
+      const args=["curveFrom","curveTo","curveFirst","curveLast"].map(id=>$(id).valueAsNumber);
+      const result=Combat.levelCurve(original,recipe,key(),...args);
+      if (!result.changes.length) return status("The curve matches your current values.");
+      previewChanges(result,"Enemy levels "+args[0]+"–"+args[1],"This changes "+key()+" for all enemies in the selected range.");
+    } catch(e) {status(e.message,true);}
+  };
   function listRows() {
     const name=table(), t=base?.[name], f=key(), filter=$("search").value.trim();
     const identity=t?.fields.includes("Id") ? "Id" : t?.fields.includes("RewardId") ? "RewardId" : null;
@@ -430,12 +451,20 @@
     $("rowCount").textContent=rows.length>100 ? "First 100 of "+rows.length+" matches. Filter to narrow results." : rows.length+" rows";
     const ready=selected!==undefined;
     $("selection").textContent=ready ? name+" / "+selected+" · "+f : "Edit a field";
-    $("info").textContent=ready ? "Original "+t.field(selected,f)+" · "+formats[tables[name][1][f][1][1]] :
+    const range=name==="lvpm" && f==="HpPercent" ? "1 to 65,535" : formats[tables[name][1][f][1][1]];
+    $("info").textContent=ready ? "Original "+t.field(selected,f)+" · "+range :
       t ? "No matching rows." : "Open 00battle.bin to edit combat values.";
     $("value").value=ready ? edited[name].field(selected,f) : "";
     $("apply").disabled=$("value").disabled=!ready;
     $("undo").disabled=!recipe.edits.some(([n,r,k])=>n===name && r===selected && k===f);
     $("testPower").disabled=!ready || name!=="atkp";
+    $("powerLab").hidden=name==="lvpm";
+    $("curve").hidden=!ready || name!=="lvpm";
+    if (ready && name==="lvpm") {
+      $("info").textContent+=" · Row = enemy level. HP uses a percentage. Strength affects outgoing enemy attacks.";
+      $("curveTitle").textContent="Enemy level curve · "+f;
+      curveEndpoints();
+    }
     $("attackJump").replaceChildren();
     if (ready && (name==="atkp" || name==="ptya" && selected.startsWith("1/"))) {
       const slot=name==="ptya" ? String(edited.ptya.field(selected,"Motion")*4) : null;
@@ -834,15 +863,78 @@
     tr.insertCell().append(remove);
   }
   $("editBoosts").onclick=()=>goToSystem("sstm/0");
-  let contactSide="edited";
+  let contactSide="edited", sweepChecks={};
   function contactInput() {
     const number=id=>!$(id).value && !$(id).validity.badInput ? null : $(id).valueAsNumber;
     return $("contactOn").checked ? {contact:{link:$("contactLink").checked,from:number("contactFrom"),
       until:number("contactUntil"),expectHits:number("expectHits"),expectPower:number("expectPower"),
       enemy:$("damageRow").value==="" ? undefined : {row:Number($("damageRow").value),
         level:number("enemyLevel"),playerLevel:number("playerLevel"),expectDamage:number("expectDamage"),
+        sweep:$("sweep").value || undefined,expectSweep:sweepChecks[$("sweep").value],
         difficulty:$("damageDifficulty").value,boosts:$("applyBoosts").checked}}} : {};
   }
+  function paintMatchups() {
+    const {original,edited,input}=chainRun, enemy=input.contact.enemy;
+    const before=original.contact.sweep, after=edited.contact.sweep;
+    const roster=enemy.sweep==="roster", body=$("matchRows");
+    const axis={enemy:"Enemy lv.",player:"Player lv.",both:"Both lv.",roster:"Row"}[enemy.sweep];
+    const value=r=>roster ? r.row : enemy.sweep==="player" ? r.playerLevel : r.level;
+    $("matchAxis").textContent=axis;
+    $("matchCheck").hidden=!enemy.expectSweep;
+    const label=r=>axis+" "+value(r);
+    const fields=["defense","hp","total","remaining","ko"];
+    const csv=["Row,PlayerLevel,EnemyLevel,OriginalDefense,Defense,OriginalHP,HP,OriginalDamage,Damage,OriginalRemaining,Remaining,OriginalKO,KO,Pass"];
+    $("matchups").hidden=false;
+    $("matchStart").textContent=label(after[0]);
+    $("matchEnd").textContent=label(after.at(-1));
+    for (const [id,rows] of [["matchOriginal",before],["matchEdited",after]]) {
+      const points=rows.map((r,i)=>[i*100/Math.max(1,rows.length-1),100*(1-r.remaining/r.hp)]);
+      // Roster order is categorical. Draw separate marks instead of joining enemies.
+      $(id).setAttribute("d",roster ? points.map(([x,y])=>"M"+x+" "+y+"v3").join("") : "M"+points.join(" L"));
+    }
+    body.replaceChildren();
+    let changed=0,failed=0;
+    after.forEach((r,i)=>{
+      const old=before[i], diff=fields.some(k=>old[k]!==r[k]);
+      if (diff) changed++;
+      if (r.matches===false) failed++;
+      csv.push([r.row,r.playerLevel,r.level,...fields.flatMap(k=>[old[k],r[k]]),r.matches].join(","));
+      if ($("changesOnly").checked && !diff && r.matches!==false) return;
+      const tr=body.insertRow(), b=node("button",value(r));
+      if (r.row===enemy.row && r.level===enemy.level && r.playerLevel===enemy.playerLevel)
+        tr.dataset.selected="";
+      b.setAttribute("aria-label","Inspect enemy row "+r.row+" level "+r.level+" against player level "+r.playerLevel);
+      b.onclick=()=>{
+        $("damageRow").value=r.row;
+        $("enemyLevel").value=r.level;
+        $("playerLevel").value=r.playerLevel;
+        if (enemy.expectSweep) $("expectDamage").value=enemy.expectSweep[i][1];
+        contactSide="edited";
+        runPresses();
+        if (chainRun) $("contactEdited").focus();
+      };
+      tr.insertCell().append(b);
+      for (const k of fields) {
+        const cell=tr.insertCell();
+        cell.textContent=r[k] ?? "—";
+        if (r[k]!==old[k]) {
+          cell.prepend(node("del",old[k] ?? "—"));
+          cell.className="accent";
+        }
+      }
+      if (r.matches===null) return;
+      const result=tr.insertCell();
+      result.textContent=r.matches ? "Pass" : "Fail";
+      if (r.matches===false) result.className="warn";
+    });
+    const kos=list=>list.filter(r=>r.ko!==null).length;
+    const fixed=[!roster && "Row "+enemy.row,["enemy","roster"].includes(enemy.sweep) && "Player level "+enemy.playerLevel,
+      ["player","roster"].includes(enemy.sweep) && "Enemy level "+enemy.level].filter(Boolean).join(" · ");
+    $("matchSummary").textContent=fixed+" · "+after.length+" matchups · "+changed+" changed · KOs "+kos(before)+" → "+kos(after)+
+      (enemy.expectSweep ? " · "+failed+" failed checks" : "")+" · Showing "+body.rows.length+" rows";
+    $("saveMatchups").onclick=()=>download("KHDMC-matchups.csv",csv.join("\r\n")+"\r\n");
+  }
+  $("changesOnly").onchange=paintMatchups;
   function paintContacts() {
     const {original,edited,input}=chainRun, report=chainRun[contactSide].contact;
     const format=q=>units(q.hits.length,"hit")+" · "+q.power+" power · "+q.drive+" drive · "+q.revenge+" revenge"+
@@ -863,6 +955,7 @@
       edit("Enemy "+d.id+" · "+d.hp+" HP","enmp",d.row,"Health[0]");
       edit("Strength "+d.strength,"lvup",d.levelRow,"Strength");
       edit("Magic "+d.magic,"lvup",d.levelRow,"Magic");
+      edit("Enemy level "+input.contact.enemy.level,"lvpm",String(input.contact.enemy.level),"Defense");
       panel.append(node("small","Defense "+d.defense+" · Stat floor "+d.floor+" · Cap "+(d.cap ?? "none")+
         " · General "+d.general+"%. Choose damage to edit the enemy’s weakness."));
     }
@@ -883,7 +976,7 @@
       cell("+"+m.bonus+"%",m.kind);
       cell(h.damage);
     }
-    if (expectHits!==null || expectPower!==null || input.contact.enemy?.expectDamage!=null) {
+    if (expectHits!==null || expectPower!==null || input.contact.enemy?.expectDamage!=null || input.contact.enemy?.expectSweep) {
       const err=edited.contact.failed;
       totals.append(node("div",err.length ? "Failed expectations · "+err.join(", ") : "Hit expectations passed",err.length ? "warn" : "accent"));
     }
@@ -979,6 +1072,9 @@
     $("charging").checked=!!c.charging;
     $("damageDifficulty").value=e?.difficulty ?? "Standard";
     $("applyBoosts").checked=!!e?.boosts;
+    $("sweep").value=e?.sweep ?? "";
+    sweepChecks=e?.expectSweep ? {[e.sweep]:e.expectSweep} : {};
+    $("changesOnly").checked=false;
     contactSide="edited";
     $("chainPlayer").value=c.player;
     $("chainGear").value=c.gear.join(" ");
@@ -1009,8 +1105,9 @@
     const body=$("chainResults"), list=$("chainInputs"), message=$("chainStatus");
     body.replaceChildren();
     $("contactPanel").hidden=true;
+    $("matchups").hidden=true;
     $("contactControls").hidden=!$("contactOn").checked;
-    for (const id of ["enemyLevel","playerLevel","expectDamage","damageDifficulty","applyBoosts"]) $(id).disabled=$("damageRow").value==="";
+    for (const id of ["enemyLevel","playerLevel","expectDamage","damageDifficulty","applyBoosts","sweep"]) $(id).disabled=$("damageRow").value==="";
     $("editBoosts").disabled=!scenes.get(Combat.system)?.has("sstm/0");
     const auto=$("contactOn").checked && $("contactLink").checked;
     $("chainStep").hidden=true;
@@ -1057,6 +1154,7 @@
       if (after.contact) {
         $("contactPanel").hidden=false;
         paintContacts();
+        if (after.contact.sweep) paintMatchups();
         if (after.contact.failed.length) {
           message.className="warn";
           message.textContent+=" Check hit totals below.";
@@ -1115,6 +1213,9 @@
     $("chainInputs").lastChild.querySelector("input").focus();
   };
   for (const id of ["clearRun","pinRun"]) $(id).onclick=()=>{
+    if (id==="clearRun") sweepChecks={};
+    else if (chainRun.edited.contact?.sweep)
+      sweepChecks[$("sweep").value]=chainRun.edited.contact.sweep.map(r=>[r.hp,r.total,r.ko]);
     if ($("contactOn").checked) {
       $("expectHits").value=id==="clearRun" ? "" : chainRun.edited.contact.hits.length;
       $("expectPower").value=id==="clearRun" ? "" : chainRun.edited.contact.power;
