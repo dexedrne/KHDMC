@@ -44,6 +44,36 @@ function createCombatTools(data) {
     check(bytes && await matches(bytes,path),"Missing or incompatible source file — " + path);
     return new DataView(Uint8Array.from(bytes).buffer);
   }
+  // Only slots with replacement geometry and textures. Some other containers
+  // change scripts or headers but reuse stock model data.
+  const replacementSlots=new Set("30 40 50 60 70 80 90 A0 B0 C0 D0 E0 F0 G0 H0 J0 K0 N0".split(" ").map(s=>"W_EX010_"+s));
+  const bladeEntries=[];
+  for (const [path,[bytes]] of Object.entries(files)) {
+    const match=/^(?:remastered\/)?obj\/(W_EX010(?:_[A-Z0-9]0)?|W_EX200)(?:_WI|_(?:BTLF|HTLF|KH1F)(?:_[LR])?)?\.(?:mdlx|mset|a\.us)(?:\/|$)/.exec(path);
+    if (match) bladeEntries.push({path,slot:match[1],bytes});
+  }
+  const keyblades=[...new Set(bladeEntries.map(e=>e.slot))].sort();
+  function keybladeIndex(slot="all",mode="full") {
+    check(slot==="all" || keyblades.includes(slot),"Unknown Keyblade slot.");
+    check(["modified","models","full"].includes(mode),"Choose modified, models or full.");
+    const entries=bladeEntries.filter(e=>{
+      if (slot!=="all" && e.slot!==slot) return false;
+      if (mode==="modified") return replacementSlots.has(e.slot) && /\.mdlx(?:\/-[0-9]+\.dds)?$/.test(e.path);
+      return mode==="full" || e.path.endsWith(".mdlx");
+    });
+    const models=entries.filter(e=>e.path.endsWith(".mdlx")).length;
+    return {slot,mode,models,bytes:entries.reduce((n,e)=>n+e.bytes,0),entries};
+  }
+  async function keybladePack(read,slot,mode) {
+    const pack=new Map();
+    const {entries}=keybladeIndex(slot,mode);
+    check(entries.length,"No matching Keyblade assets.");
+    for (const {path} of entries) {
+      const view=await source(read,path);
+      pack.set(path,new Uint8Array(view.buffer));
+    }
+    return pack;
+  }
   function member(view,i) {
     const dir = 16 + i*16;
     return new DataView(view.buffer,view.getUint32(dir+8,true),view.getUint32(dir+12,true));
@@ -235,8 +265,13 @@ function createCombatTools(data) {
     check(Array.isArray(p.edits) && p.edits.length<=maxEdits,"Use up to 2,048 field edits.");
     const seen = new Set();
     for (const edit of p.edits) {
-      check(Array.isArray(edit) && edit.length===4 && typeof edit[0]==="string" && (Object.hasOwn(tables,edit[0]) || archives.has(edit[0])) &&
+      check(Array.isArray(edit) && edit.length===4 && typeof edit[0]==="string" && (Object.hasOwn(tables,edit[0]) || archives.has(edit[0]) || Object.hasOwn(actors,edit[0])) &&
         typeof edit[1]==="string" && typeof edit[2]==="string" && Number.isFinite(edit[3]),"Invalid field edit.");
+      if (Object.hasOwn(actors,edit[0])) {
+        const [path,id,field,value]=edit;
+        check(field==="Harder" && (value===0 || value===1) && actors[path].branches.some(([pc])=>String(pc)===id),
+          "Invalid enemy script check in "+path);
+      }
       const key = JSON.stringify(edit.slice(0,3));
       check(!seen.has(key),"Duplicate field edit.");
       seen.add(key);
@@ -268,12 +303,15 @@ function createCombatTools(data) {
     p.edits=[...fields.values()];
     return validate(p);
   }
+  function enemyFiles(p) {
+    return [...new Set([...p.enemies,...p.edits.map(e=>e[0]).filter(k=>Object.hasOwn(actors,k))])];
+  }
   function targets(p) {
     validate(p);
     const paths = [];
-    if (p.edits.some(([name])=>!archives.has(name)) || p.exp!==1) paths.push(battle);
+    if (p.edits.some(([name])=>Object.hasOwn(tables,name)) || p.exp!==1) paths.push(battle);
     if (p.glow!==5500 || p.ranks.some((n,i)=>n!==ranks[i])) paths.push(style);
-    return paths.concat(p.enemies,[...new Set(p.edits.map(e=>e[0]).filter(name=>archives.has(name)))]);
+    return paths.concat(enemyFiles(p),[...new Set(p.edits.map(e=>e[0]).filter(name=>archives.has(name)))]);
   }
   function tune(view,p) {
     const grid = rows(view);
@@ -281,7 +319,7 @@ function createCombatTools(data) {
       const {ids,field} = grid.enmp;
       for (const id of ids) field(id,"Experience",field(id,"Experience")*p.exp);
     }
-    for (const [name,id,key,value] of p.edits) if (!archives.has(name)) grid[name].field(id,key,value);
+    for (const [name,id,key,value] of p.edits) if (Object.hasOwn(tables,name)) grid[name].field(id,key,value);
     return grid;
   }
   function editableFields(name) {
@@ -490,7 +528,15 @@ function createCombatTools(data) {
           file.ranks=ranks.map((_,i)=>script.getFloat32(rankOffset(i),true));
           file.glow=script.getFloat32(glowOffset,true);
         } else {
-          file.enemies.push(path);
+          const {ordinal,helper,branches}=actors[path];
+          const base=member(original,ordinal);
+          const script=new DataView(bytes.buffer,bytes.byteOffset+base.byteOffset,base.byteLength);
+          if (script.getUint32(at(helper+12),true)===0xfd) file.enemies.push(path);
+          for (const [pc] of branches) {
+            if (script.getUint32(at(pc-3),true)!==256) continue;
+            const changed=script.getUint16(at(pc),true)!==base.getUint16(at(pc),true);
+            file.edits.push([path,String(pc),"Harder",Number(changed)]);
+          }
         }
         apply(path,original,saved(file));
         check(bytes.every((v,i)=>v===original.getUint8(i)),"Changes outside supported fields in "+path+". Nothing was imported.");
@@ -515,9 +561,20 @@ function createCombatTools(data) {
     } else {
       const {ordinal,helper,branches} = actors[path];
       const script = member(view,ordinal);
-      // Both Standard (1) and Less Than Nothing (3) now take the harder branch.
-      script.setUint16(at(helper+12),0xfd,true);
-      for (const [pc] of branches) script.setUint16(at(pc-3),1,true);
+      const standard=p.enemies.includes(path);
+      check(script.getUint32(at(helper+12),true)===0xff,"Unexpected difficulty reader in "+path);
+      if (standard) script.setUint16(at(helper+12),0xfd,true);
+      const overrides=new Map(p.edits.filter(e=>e[0]===path).map(e=>[Number(e[1]),e[3]]));
+      for (const [pc] of branches) {
+        const op=script.getUint16(at(pc),true), operand=at(pc-3);
+        check((op===0x47 || op===0x87) && script.getUint32(operand,true)===3,"Unexpected comparison in "+path);
+        if (overrides.has(pc)) {
+          // The masked difficulty is a byte. Comparing with 256 always takes the
+          // nonmatching arm. Swap equal/unequal to force the matching arm instead.
+          script.setUint16(operand,256,true);
+          if (overrides.get(pc)) script.setUint16(at(pc),op===0x47 ? 0x87 : 0x47,true);
+        } else if (standard) script.setUint16(operand,1,true);
+      }
     }
   }
   async function build(read,p) {
@@ -567,7 +624,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,keyblades,keybladeIndex,keybladePack,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -579,7 +636,8 @@ if (typeof require === "function" && require.main===module) {
   async function main([root,recipe,out,...extra]) {
     const csv=recipe==="--export-csv" || recipe==="--import-csv";
     const spawnOutput=extra[1]==="Stagger" ? 5 : 3;
-    const valid=recipe==="--enemy-spawns" ? !extra.length && (!out || out.endsWith(".json")) :
+    const valid=recipe==="--keyblades" ? out===undefined || extra.length===1 || extra.length===2 && extra[1].endsWith(".zip") :
+      recipe==="--enemy-spawns" ? !extra.length && (!out || out.endsWith(".json")) :
       recipe==="--edit-spawns" ? (extra.length===spawnOutput+1 || extra.length===spawnOutput+2 && extra.at(-1).endsWith(".json")) &&
         (extra[spawnOutput]==="preview" || extra[spawnOutput].endsWith(".json")) &&
         /^[0-9]+$/.test(extra[0]) && extra.slice(2,spawnOutput).every(n=>/^-?[0-9]+$/.test(n)) :
@@ -589,7 +647,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if (fs.existsSync(path.join(root,"installed","00battle.bin"))) root=path.join(root,"installed");
     function read(key,dir=root) {
       const file=path.join(dir,key);
@@ -608,11 +666,19 @@ if (typeof require === "function" && require.main===module) {
       }
       return scenes;
     }
-    if (recipe==="--enemy-spawns") {
+    if (recipe==="--keyblades") {
+      const [mode,output]=extra;
+      if (!output) console.log(JSON.stringify(Combat.keybladeIndex(out,mode),null,2));
+      else {
+        const pack=await Combat.keybladePack(read,out,mode);
+        fs.writeFileSync(output,Combat.zip(pack),{flag:"wx"});
+        console.log(pack.size,"verified files written to",output,"Keep this local pack private.");
+      }
+    } else if (recipe==="--enemy-spawns") {
       const p=out ? readRecipe(out) : Combat.blank();
       const matches=Combat.enemySpawns(await loadScenes(true),p);
       if (!matches.roomsScanned) throw Error("Choose the source folder containing ard.");
-      console.log(JSON.stringify(Combat.enemyReport(matches,p.enemies),null,2));
+      console.log(JSON.stringify(Combat.enemyReport(matches,Combat.enemyFiles(p)),null,2));
     } else if (recipe==="--edit-spawns") {
       const [object,mode]=extra, [output,input]=extra.slice(spawnOutput);
       const scenes=await loadScenes(true);
@@ -682,7 +748,13 @@ if (typeof require === "function" && require.main===module) {
       fs.writeFileSync(extra[0],JSON.stringify(p,null,2)+"\n",{flag:"wx"});
       console.log(Combat.targets(p).length,"changed files recovered to",extra[0]);
     } else if (recipe==="--inspect") {
-      if (!Combat.archivePaths.includes(out)) throw Error("Choose a supported room or mission path.");
+      if (Object.hasOwn(Combat.data.actors,out)) {
+        await Combat.source(read,out);
+        const {ids,branches}=Combat.data.actors[out];
+        console.log(JSON.stringify({path:out,object:Number(ids),checks:branches.map(([pc,action,effect])=>({pc,action,effect}))},null,2));
+        return;
+      }
+      if (!Combat.archivePaths.includes(out)) throw Error("Choose a supported room, mission or enemy script path.");
       const rows=Combat.encounter(out,await Combat.source(read,out));
       for (const [id,row] of rows) console.log(id,row.label,JSON.stringify(Object.fromEntries(row.fields.map(k=>[k,row.field(k)]))));
     } else if (!recipe) {

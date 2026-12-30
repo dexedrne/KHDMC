@@ -1,0 +1,11 @@
+KHDMC Combat Tools | Modified Keyblades
+
+Extract this archive into a new folder. In KHDMC Combat Tools, choose
+that folder and open Keyblades to browse slots and preview textures.
+Keep the obj and remastered paths together. WI variants use their own
+paths even when the model data matches.
+
+Credit to the original mod team and its contributing model and texture
+artists. Kingdom Hearts belongs to Disney and Square Enix. The MIT
+license for the tools applies to the code and documentation. The model
+and texture assets retain their respective ownership and terms.

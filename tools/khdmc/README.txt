@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.26
+KHDMC Combat Tools 1.27
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -48,6 +48,40 @@ included. The editor checks the SHA-256 of every build input.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Edit one enemy action
+---------------------
+
+Open examples/behavior.json and search for B_CA020 under Enemy scripts.
+Expand script checks. Each description explains the harder behavior.
+Always regular and Always harder force one side of that check on every
+difficulty. Follow file setting removes the override. The file checkbox
+also enables the harder behavior on Standard for checks left on Follow.
+Select filtered and Clear filtered change only file checkboxes.
+
+The example keeps the regular idle check at PC 2775 and forces the harder
+idle_time check at PC 3057. The action still needs to run in game. Each
+override is one field edit and can be undone, merged or recovered. Use
+version 1.27 or later for recipes containing overrides. In the JSON,
+["obj/B_CA020.mdlx","3057","Harder",1] forces the harder branch. Use 0
+for regular. Only listed checks are accepted. Review selected includes
+every file with overrides, even if its checkbox is clear.
+
+Keyblade models and textures
+----------------------------
+
+Extract the optional Keyblades ZIP into a separate folder. Choose that
+folder in the editor and open Keyblades. Select a slot or all slots.
+Modified models and HD textures lists 36 model files across 18 slots,
+including WI variants, plus 42 DDS files. Choose Preview texture to
+view a local texture. Save file list exports paths and sizes. Export
+local pack keeps the original directory structure for your mod project.
+
+With a complete local source, models lists all 45 model files and full
+includes all 450 weapon files across 24 slots. Shared W_EX010 motion
+files are grouped with the base slot. Keep any original game data local.
+These are source assets, separate from a compiled OpenKH mod. Models
+and textures retain their own terms. See the optional pack's credits.
 
 Find scripts and spawn rows
 ---------------------------
@@ -233,6 +267,10 @@ project with Battle Lab. Neither file is a Garry's Mod profile.
 Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/mod" --inspect obj/B_CA020.mdlx
+    node combat.js "/path/to/mod" ../examples/behavior.json behavior.zip
+    node combat.js "/path/to/mod" --keyblades
+    node combat.js "/path/to/modified-pack" --keyblades W_EX010_30 modified slot.zip
     node combat.js "/path/to/mod" --enemy-spawns
     node combat.js "/path/to/mod" --enemy-spawns combined.json
     node combat.js "/path/to/mod" --edit-spawns ard/us/ca05.ard 1109 Shift -10 preview
@@ -304,19 +342,37 @@ method calls read(relativePath) for each input. Return a Uint8Array.
 The result is a Map of output paths to bytes. See Combat-NOTICE.txt for
 credits and the upstream license.
 
-For source checkouts, copy scripts/catalog.js from the ZIP into
-tools/khdmc/combat beside index.html. Alternatively, from that directory
-generate it using a trusted checkout of the PC reconstruction tools at
-57958d69958b0c374ad3bae23b57581db7d814fc with Python 3.10 or newer.
+Build and test the open-source tools
+------------------------------------
 
-    python3 -B catalog.py /path/to/patch-sources > catalog.js
+Use the Source ZIP or a repository checkout. From its root run the tests
+with Node.js 22 or newer and build into a new directory with Python 3.10
+or newer. The build uses the Python standard library and includes the
+offline catalog. No game files, network or package install are required.
+
+    node tests/test_combat_tools.js
+    node tests/test_khdmc_tools.js
+    python3 tools/khdmc/build.py dist
+
+Open tools/khdmc/combat/index.html or tools/khdmc/index.html directly
+to test editor changes. The builder packages the editors, scripts, tests,
+examples, licenses and optional bridge from an explicit file list.
+
+To also rebuild the separate modified asset pack, supply the extracted
+Keyblades folder or your compatible source folder. This step uses Node.js.
+
+    python3 tools/khdmc/build.py dist-with-models --keyblades "/path/to/pack"
+
+The optional catalog.py generator reads the trusted PC reconstruction
+source revision listed in combat/NOTICE.txt. The checked-in catalog.js
+is ready to use and can be edited directly.
 
 Battle Lab
 ----------
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.25.
+Open project reads projects saved by Tools 1.0 through 1.26.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -812,7 +868,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.26.0-GMod.zip
+extract KHDMC-Combat-Tools-1.27.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

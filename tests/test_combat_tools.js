@@ -33,7 +33,13 @@ combo.writeUInt32LE(16,8);
 combo.writeUInt32LE(16,12);
 combo.writeUInt32LE(1,16);
 add("00battle.bin",[["atkp",attack],["enmp",rewards],["ptya",combo]]);
-add("obj/test.mdlx",[["test",Buffer.alloc(80)]]);
+const script=Buffer.alloc(80);
+script.writeUInt32LE(255,16+2*14);
+for (const [pc,op] of [[10,0x47],[22,0x87]]) {
+  script.writeUInt32LE(3,16+2*(pc-3));
+  script.writeUInt16LE(op,16+2*pc);
+}
+add("obj/test.mdlx",[["test",script]]);
 add("obj/style.mdlx",[["a",Buffer.alloc(0)],["b",Buffer.alloc(0)],["c",Buffer.alloc(50000)]]);
 const room="ard/us/test.ard", mission="msn/us/test.bar";
 const spawn=Buffer.alloc(8+44+64), header=Buffer.alloc(44);
@@ -46,12 +52,34 @@ add(room,[["test",spawn,12]]);
 files[room][2]="rooms";
 add(mission,[["test",header,2]]);
 const tools=createCombatTools({
-  files, actors:{"obj/test.mdlx":{ordinal:0,helper:2,branches:[[10]]}},style:"obj/style.mdlx",
+  files, actors:{"obj/test.mdlx":{ordinal:0,helper:2,branches:[[10],[22]]}},style:"obj/style.mdlx",
   ranks:[1000,2500,4000,5500,7000,8500],recovery:[500,1500,3000,4500,6000,7500,9000],
   tables:{atkp:[4,{Id:[0,"<H"],Power:[2,"<H"]}],enmp:[2,{Experience:[0,"<H"]}],ptya:[4,{Near:[0,"<f"]}]}
 });
 async function test() {
   const read=key=>inputs.get(key);
+  const assets=["obj/W_EX010.mdlx","obj/W_EX010_10.mdlx","obj/W_EX010_10_WI.mdlx",
+    "remastered/obj/W_EX010_10_WI.a.us/-0.dds","obj/W_EX010_BTLF_L.mset","obj/W_EX200.mdlx"];
+  const blades=createCombatTools({...tools.data,files:{...files,...Object.fromEntries(assets.map(k=>[k,files[room]]))}});
+  assert.deepEqual(blades.keyblades,["W_EX010","W_EX010_10","W_EX200"]);
+  const models=blades.keybladeIndex("all","models");
+  assert.equal(models.models,4);
+  assert.deepEqual(models.entries.map(e=>e.path),[...assets.slice(0,3),assets[5]]);
+  assert.deepEqual(blades.keybladeIndex("W_EX010","full").entries.map(e=>e.path),[assets[0],assets[4]]);
+  assert.deepEqual(blades.keybladeIndex("W_EX010_10","full").entries.map(e=>e.path),assets.slice(1,4));
+  assert.throws(()=>blades.keybladeIndex("../obj","full"));
+  assert.throws(()=>blades.keybladeIndex("all","other"));
+  await assert.rejects(blades.keybladePack(read,"all","modified"),/No matching/);
+  const catalog=createCombatTools(require("../tools/khdmc/combat/catalog.js"));
+  const replacements=catalog.keybladeIndex("all","modified");
+  assert.equal(replacements.models,36);
+  assert.equal(replacements.entries.length,78);
+  assert.equal(catalog.keybladeIndex().entries.length,450);
+  assert(!replacements.entries.some(e=>/_(10|20|M0|R0)\b|W_EX200|\.mset|\.a\.us/.test(e.path)));
+  const pack=await blades.keybladePack(()=>read(room),"all","full");
+  assert.deepEqual([...pack.keys()],assets);
+  assert.deepEqual(Buffer.from(pack.get(assets[0])),read(room));
+  await assert.rejects(blades.keybladePack(k=>k===assets[2] ? null : read(room),"all","full"),/incompatible/);
   const scene={...tools.blank(),edits:[[room,"0/0/0","X",1.25],[room,"0/0/0","Delay",-2],
     [mission,"header","BonusReward",42],[mission,"command/0","Parameter 3",17]]};
   assert.deepEqual(tools.targets(scene),[room,mission]);
@@ -164,6 +192,29 @@ async function test() {
     await assert.rejects(tools.build(read,{...scene,edits:[edit]}),/Unknown|outside|Invalid/);
   assert.throws(()=>tools.merge(scene,{...scene,edits:[[room,"0/0/0","Delay",1]]}),/Conflict/);
   const original=await tools.source(read,tools.battle);
+  const file="obj/test.mdlx";
+  for (const enemies of [[],[file]]) for (const harder of [0,1]) {
+    const custom={...tools.blank(),enemies,edits:[[file,"10","Harder",harder],[file,"22","Harder",1-harder]]};
+    assert.deepEqual(tools.targets(custom),[file]);
+    const built=await tools.build(read,custom);
+    const output=Buffer.from(built.get("installed/"+file));
+    const word=pc=>output.readUInt16LE(32+16+pc*2);
+    assert.equal(word(14),enemies.length ? 253 : 255);
+    assert.equal(word(7),256);
+    assert.equal(word(19),256);
+    assert.equal(word(10),harder ? 0x87 : 0x47);
+    assert.equal(word(22),harder ? 0x87 : 0x47);
+    assert.deepEqual(await tools.recover(read,[file],()=>output),custom);
+    const corrupt=Buffer.from(output);
+    corrupt[32+16+20]=0;
+    await assert.rejects(tools.recover(read,[file],()=>corrupt),/outside supported/);
+  }
+  const one={...tools.blank(),edits:[[file,"10","Harder",1]]};
+  const untouched=(await tools.build(read,one)).get("installed/"+file);
+  assert.deepEqual(Buffer.from(untouched).subarray(32+16+22),inputs.get(file).subarray(32+16+22));
+  assert.throws(()=>tools.merge(one,{...one,edits:[[file,"10","Harder",0]]}),/Conflict/);
+  for (const edit of [[file,"010","Harder",1],[file,"14","Harder",1],[file,"22","Harder",2],[file,"10","Object",1]])
+    await assert.rejects(tools.build(read,{...one,edits:[edit]}),/Invalid/);
   const p=tools.blank();
   await assert.rejects(tools.build(read,p),/Change/);
   p.edits=[["atkp","1","Power",123],["ptya","0/0","Near",1.5],["enmp","0","Experience",42]];

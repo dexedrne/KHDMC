@@ -43,6 +43,9 @@ section,.panel{padding:20px;border:1px solid var(--line);border-radius:12px;back
 .item strong{color:var(--green)}
 .item small{display:block}
 .item label{cursor:pointer;color:var(--ink);font-weight:500}
+#enemies .item>div{min-width:0;width:100%}
+#enemies details label{display:grid;grid-template-columns:minmax(0,1fr) minmax(165px,30%);gap:10px;align-items:center;margin:6px 0}
+@media(max-width:600px){#enemies details label{display:block;margin-top:12px}}
 .item details{margin:4px 0;font-size:13px;color:var(--dim)}
 dialog{width:min(660px,95vw);color:var(--ink)}
 #mergePreview table{table-layout:fixed}
@@ -59,6 +62,9 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #wavePreview span{display:inline-block;background:#252d38;border-radius:4px;padding:2px 5px;margin:2px;font-variant-numeric:tabular-nums}
 #wavePreview td:last-child span{background:#243c34;color:var(--green)}
 #wavePreview:not([hidden])+.list{max-height:25vh}
+#bladeFiles .item{display:block}
+#bladeFiles button{margin-top:6px}
+#bladeFiles canvas{display:block;max-width:min(100%,420px);height:auto;background:#101318;margin:8px 0}
 #batchStatus{overflow-wrap:anywhere}
 dialog::backdrop{background:#000a}
 dialog .list{max-height:50vh;margin-bottom:16px}
@@ -100,7 +106,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -178,8 +184,9 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="actions"><button id="sample">Try 2× EXP</button><button id="defaults">Reset style &amp; EXP</button></div></section>
 </div>
 <section id="enemyPage" hidden>
-<div class="row"><h2>Less Than Nothing enemies on Standard</h2><output id="picked"></output></div>
-<p>Choose which enemy scripts use their harder branches on Standard. Less Than Nothing keeps its usual behavior. Save difficulty and unrelated scripts stay unchanged.</p>
+<div class="row"><h2>Enemy scripts</h2><output><span id="picked"></span><span id="overrideCount"></span></output></div>
+<p>Check a file to use its harder behavior on Standard as well as Less Than Nothing. Expand <b>script checks</b> to override individual actions on every difficulty. The description shows the harder behavior. Choose <b>Follow file setting</b> to remove an override.</p>
+<p>Select filtered and Clear filtered only change checkboxes. Review selected includes files with overrides.</p>
 <div class="fields">
 <label>Find an enemy<input id="enemySearch" type="search" placeholder="File, exact object ID or action"></label>
 <label>Room filter<select id="enemyRoom" disabled><option value="">All scripts</option></select></label>
@@ -188,6 +195,15 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p class="warn">The room filter only narrows this list. Script edits apply everywhere that file is used. An object ID can match several script files.</p>
 <div class="actions" style="margin-top:12px"><button id="previewFiltered" disabled>Preview filtered</button><button id="select">Select filtered</button><button id="clear">Clear filtered</button><button id="selectedImpact" disabled>Review selected</button></div>
 <div class="list" id="enemies"></div>
+</section>
+<section id="bladePage" hidden>
+<h2>Keyblades</h2>
+<p>Extract the modified model pack and choose its folder, or use your full local folder. Each slot includes matching WI variants. Preview a texture by opening a DDS file below.</p>
+<div class="fields"><label>Slot<select id="bladeSlot"><option value="all">All slots</option></select></label>
+<label>Contents<select id="bladeMode"><option value="modified">Modified models and HD textures</option><option value="models">All model files in scope</option><option value="full">Complete local files</option></select></label></div>
+<div class="row"><output id="bladeStats"></output><div class="actions"><button id="bladeList">Save file list</button><button id="bladeExport" class="primary">Export local pack</button></div></div>
+<p>Export verifies each file and keeps its original path. This is a folder of source assets, separate from the combat recipe. Keep packs containing original game data private.</p>
+<div class="list" id="bladeFiles"></div>
 </section>
 <section id="indexPage" hidden>
 <div class="row"><h2>File inventory</h2><output id="found"></output></div>
@@ -230,7 +246,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.26 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.27 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

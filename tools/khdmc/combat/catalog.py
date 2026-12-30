@@ -24,5 +24,15 @@ for path, a in ACTORS.items():
     actors[path] = dict(ids=a['object_ids'], ordinal=int(a['ordinal']), helper=int(a['helper_pc']),
                         branches=[[int(s['branch_pc']), s['action'], s['matching_arm']] for s in sites])
 data = dict(files=files, tables=TABLES, actors=actors, style=MODEL, ranks=RANKS, recovery=RECOVERY)
-print('const COMBAT_DATA = ' + json.dumps(data, separators=(',', ':')) + ';')
+# One inventory entry per line keeps hash and size changes easy to review.
+print('const COMBAT_DATA = {')
+for name, value in data.items():
+    if isinstance(value, dict):
+        print(f'  {name}: {{')
+        for key, item in value.items():
+            print(f'    {json.dumps(key)}: {json.dumps(item)},')
+        print('  },')
+    else:
+        print(f'  {name}: {json.dumps(value)},')
+print('};')
 print('if (typeof module !== "undefined") module.exports = COMBAT_DATA;')

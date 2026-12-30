@@ -1,0 +1,124 @@
+"""Build the standalone editors, optional bridge and complete tool sources offline."""
+import argparse
+from hashlib import sha256
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOLS = "tools/khdmc/"
+LUA = "addon/kh2sora/lua/"
+RELEASE = "KHDMC-Combat-Tools-1.27.0"
+# Only these examples and bridge scripts belong in public downloads.
+EXAMPLES = """
+blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
+group-pull guard horizontal juggle kairi-break kairi-burst kairi-explosion
+kairi-leap kairi-ring last-chance late-entry late-strike leap magnet pressure
+punish reach rear-guard rebound reflect retarget ring-sweep riposte shockwave
+short-dash slapshot slash slide-dash spacing spin surround timed upper waves
+""".split()
+BRIDGE = ["autorun/kh2sora_init.lua", "kh2sora/cl_cmenu.lua", "kh2sora/sh_move.lua",
+          "kh2sora/sv_combat.lua"] + [
+    "kh2sora/core/" + name + ".lua"
+    for name in ("battle", "character", "combo", "damage", "loco", "loco_pack", "profiles", "setmenu")
+]
+
+
+def inline(html, scripts):
+    for name, source in scripts.items():
+        tag = f'<script src="{name}"></script>'.encode()
+        if html.count(tag) != 1 or b"</script" in source.lower():
+            raise ValueError(f"Cannot inline {name}")
+        html = html.replace(tag, b"<script>\n" + source + b"\n</script>")
+    if b"<script src=" in html:
+        raise ValueError("Unexpected external script")
+    return html
+
+
+def packages():
+    sources = {}
+
+    def read(path):
+        file = ROOT / path
+        if file.resolve() != file or not file.is_file():
+            raise ValueError(f"Expected a regular source file at {path}")
+        sources[path] = file.read_bytes().replace(b"\r\n", b"\n")
+        return sources[path]
+
+    def tool(name):
+        return read(TOOLS + name)
+
+    common = {"LICENSE.txt": read("LICENSE"), "CREDITS.txt": read("CREDITS.md"),
+              "README.txt": tool("README.txt")}
+    bridge = {**common, **{"kh2sora/lua/" + name: read(LUA + name) for name in BRIDGE}}
+    lab = {name: tool(name) for name in ("battle.js", "editor.js")}
+    editor = {"../battle.js": lab["battle.js"]}
+    for name in ("catalog.js", "combat.js", "editor.js"):
+        editor[name] = tool("combat/" + name)
+    files = {
+        **common,
+        "Battle Lab.html": inline(tool("index.html"), lab).replace(
+            b"combat/index.html", b"KHDMC Combat Tools.html"),
+        "KHDMC Combat Tools.html": inline(tool("combat/index.html"), editor).replace(
+            b"../index.html", b"Battle Lab.html"),
+        "Combat-NOTICE.txt": tool("combat/NOTICE.txt"),
+        "scripts/catalog.js": editor["catalog.js"],
+        "scripts/combat.js": editor["combat.js"],
+        "examples/combat-recipe.json": tool("combat/example.json"),
+        "examples/behavior.json": tool("combat/behavior.json"),
+    }
+    for name in ("battle.js", "run.js", "duel.lua", "contacts.lua"):
+        files["scripts/" + name] = tool(name)
+    for name in ("battle.lua", "profiles.lua"):
+        files["scripts/" + name] = sources[LUA + "kh2sora/core/" + name]
+    for name in EXAMPLES:
+        path = "examples/" + name + ".battle"
+        files[path] = tool(path)
+    tool("build.py")
+    tool("combat/catalog.py")
+    tool("combat/Keyblade-credits.txt")
+    read("tests/test_combat_tools.js")
+    read("tests/test_khdmc_tools.js")
+    return {"": files, "-GMod": bridge, "-Source": sources}
+
+
+def modified_models(folder):
+    with TemporaryDirectory() as tmp:
+        archive = Path(tmp) / "models.zip"
+        run(["node", ROOT / TOOLS / "combat/combat.js", folder,
+             "--keyblades", "all", "modified", archive], check=True)
+        with ZipFile(archive) as pack:
+            assets = {name: pack.read(name) for name in pack.namelist()}
+    assets["CREDITS.txt"] = (ROOT / TOOLS / "combat/Keyblade-credits.txt").read_bytes().replace(b"\r\n", b"\n")
+    return assets
+
+
+def build(output, models):
+    if output.exists():
+        raise SystemExit("Choose a new output directory.")
+    bundles = packages()
+    if models:
+        bundles["-Keyblades"] = modified_models(models)
+    output.mkdir(parents=True, exist_ok=False)
+    sums = []
+    for suffix, files in bundles.items():
+        path = output / (RELEASE + suffix + ".zip")
+        with ZipFile(path, "x") as archive:
+            for name, contents in sorted(files.items()):
+                # Use fixed timestamps and permissions for reproducible archives.
+                entry = ZipInfo(name)
+                entry.compress_type = ZIP_DEFLATED if suffix == "-Keyblades" else ZIP_STORED
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                archive.writestr(entry, contents)
+        sums.append(sha256(path.read_bytes()).hexdigest() + "  " + path.name)
+    (output / "SHA256SUMS.txt").write_bytes(("\n".join(sums) + "\n").encode())
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="New output directory")
+    parser.add_argument("--keyblades", type=Path, help="Optional folder containing the modified Keyblade assets")
+    args = parser.parse_args()
+    build(args.output, args.keyblades)

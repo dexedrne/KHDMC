@@ -65,6 +65,7 @@
   function grid(p,view=original,records=scenes) {
     Combat.validate(p);
     for (const [name,id,key,value] of p.edits) {
+      if (Object.hasOwn(actors,name)) continue;
       if (Object.hasOwn(tables,name)) {
         if (!view) throw Error("Open the matching 00battle.bin before loading battle edits.");
       } else {
@@ -246,7 +247,9 @@
     $("redoRecipe").disabled=!history.redoLabel;
     $("undoRecipe").title=history.undoLabel ? "Undo "+history.undoLabel : "Nothing to undo";
     $("redoRecipe").title=history.redoLabel ? "Redo "+history.redoLabel : "Nothing to redo";
-    const canReview=recipe.enemies.length>0 && !$("enemyRoom").disabled;
+    const overrideCount=recipe.edits.filter(e=>Object.hasOwn(actors,e[0])).length;
+    $("overrideCount").textContent=overrideCount ? " · "+overrideCount+" overridden" : "";
+    const canReview=Combat.enemyFiles(recipe).length>0 && !$("enemyRoom").disabled;
     $("selectedImpact").disabled=!canReview;
     $("reviewImpact").hidden=!canReview;
     const count=Combat.targets(recipe).length;
@@ -261,6 +264,7 @@
       listEnemies();
     }
     if (page==="stylePage") preview();
+    if (page==="bladePage") listBlades();
     if (page==="indexPage") inventory();
     if (page==="reviewPage") review();
   }
@@ -564,13 +568,14 @@
   }
   function showImpact(preview) {
     const dialog=$("impactPreview"), source=local, snapshot=recipe;
-    const selected=preview ? withFiltered() : recipe.enemies;
+    const enemies=preview ? withFiltered() : recipe.enemies;
+    const selected=Combat.enemyFiles({...recipe,enemies}), current=Combat.enemyFiles(recipe);
     const index=page==="reviewPage" ? Combat.enemySpawns(scenes,recipe) : matches;
     const report=Combat.enemyReport(index,selected);
     const {totalRooms,rooms,spawnRows,sharedIds,unmatched}=report.impact;
-    const before=preview ? Combat.enemyReport(index,recipe.enemies).impact : report.impact;
+    const before=preview ? Combat.enemyReport(index,current).impact : report.impact;
     const previous=new Map(before.rooms.map(room=>[room.path,room.rows]));
-    const added=selected.length-recipe.enemies.length;
+    const added=selected.length-current.length;
     $("impactTitle").textContent=preview ? "Preview filtered scripts" : "Selected enemy scripts";
     const count=(n,unit)=>n+" "+unit+(n===1?"":"s");
     dialog.classList.toggle("review",!preview);
@@ -603,11 +608,13 @@
       if (delta) increase.className="accent";
       tr.insertCell().textContent=room.objects.join(", ");
     }
-    $("applyImpact").hidden=!added;
+    if (preview && enemies.length-recipe.enemies.length>added)
+      $("impactDelta").textContent+=" · Also checks scripts with existing overrides.";
+    $("applyImpact").hidden=enemies.length===recipe.enemies.length;
     $("applyImpact").onclick=()=>{
       dialog.close();
       if (source!==local || snapshot!==recipe) return status("Settings changed. Preview the scripts again.",true);
-      change({...recipe,enemies:selected},"enemy selection");
+      change({...recipe,enemies},"enemy selection");
     };
     $("saveImpact").onclick=()=>json("KHDMC-enemy-report.json",report);
     dialog.showModal();
@@ -616,6 +623,38 @@
   $("previewFiltered").onclick=()=>showImpact(true);
   $("reviewImpact").onclick=$("selectedImpact").onclick=()=>showImpact(false);
   $("closeImpact").onclick=()=>$("impactPreview").close();
+  function scriptChecks(path) {
+    const detail=node("details"), summary=node("summary"), branches=actors[path].branches;
+    detail.append(summary);
+    function update() {
+      const count=recipe.edits.filter(e=>e[0]===path).length;
+      summary.textContent=branches.length+" script checks"+(count ? " · "+count+" overridden" : "");
+      summary.classList.toggle("accent",count>0);
+    }
+    update();
+    for (const [pc,action,effect] of branches) {
+      const id=String(pc), match=e=>e[0]===path && e[1]===id;
+      const label=node("label","PC "+pc+" · "+action+" · "+effect), select=node("select");
+      select.add(new Option("Follow file setting",""));
+      select.add(new Option("Always harder","1"));
+      select.add(new Option("Always regular","0"));
+      const current=()=>String(recipe.edits.find(match)?.[3] ?? "");
+      select.value=current();
+      select.onchange=()=>{
+        const edits=recipe.edits.filter(e=>!match(e));
+        if (select.value!=="") edits.push([path,id,"Harder",Number(select.value)]);
+        try {
+          commit(Combat.validate({...recipe,edits}),action+" at PC "+id);
+          update();
+          updateCount();
+          status();
+        } catch(e) {select.value=current();status(e.message,true);}
+      };
+      label.append(select);
+      detail.append(label);
+    }
+    return detail;
+  }
   function listEnemies() {
     const items=filtered();
     $("previewFiltered").disabled=!matches.roomsScanned || !items.length;
@@ -626,7 +665,7 @@
     $("enemies").replaceChildren();
     if (!items.length) $("enemies").append(node("p","No matching scripts. Change the room filter or search text."));
     for (const k of items) {
-      const row=node("div",undefined,"item"), box=node("input"), label=node("label"), detail=node("details");
+      const row=node("div",undefined,"item"), box=node("input"), label=node("label");
       box.type="checkbox";
       box.checked=recipe.enemies.includes(k);
       box.onchange=()=>{
@@ -637,10 +676,8 @@
         updateCount();
       };
       label.append(box," "+k+" · ID "+actors[k].ids);
-      detail.append(node("summary",actors[k].branches.length+" script checks"));
-      for (const [pc,action,effect] of actors[k].branches) detail.append(node("div","PC "+pc+" · "+action+" · "+effect));
       const group=node("div");
-      group.append(label,detail);
+      group.append(label,scriptChecks(k));
       if (matches.roomsScanned) group.append(spawnLinks(actors[k].ids));
       row.append(group);
       $("enemies").append(row);
@@ -653,6 +690,75 @@
     change({...recipe,enemies:recipe.enemies.filter(k=>!visible.has(k))},"enemy selection");
   };
   for (const a of new Set(paths.map(k=>files[k][2]))) $("area").add(new Option(a,a));
+  for (const slot of Combat.keyblades) $("bladeSlot").add(new Option(slot,slot));
+  $("bladeSlot").onchange=$("bladeMode").onchange=listBlades;
+  async function showTexture(path,button) {
+    if (button.nextElementSibling) {
+      button.nextElementSibling.remove();
+      button.textContent="Preview texture";
+      return;
+    }
+    try {
+      button.disabled=true;
+      const view=await Combat.source(reader(local),path);
+      const height=view.getUint32(12,true), width=view.getUint32(16,true);
+      // Catalogued weapon textures use uncompressed 32-bit BGRA.
+      if (view.getUint32(0,true)!==0x20534444 || view.getUint32(88,true)!==32 ||
+          view.getUint32(92,true)!==0xff0000 || 128+width*height*4!==view.byteLength)
+        throw Error("Unsupported texture layout.");
+      const pixels=new Uint8ClampedArray(view.buffer,128);
+      for (let i=0;i<pixels.length;i+=4) {
+        const blue=pixels[i];
+        pixels[i]=pixels[i+2];
+        pixels[i+2]=blue;
+      }
+      const canvas=node("canvas");
+      canvas.width=width;
+      canvas.height=height;
+      canvas.setAttribute("aria-label",path+" · "+width+" × "+height);
+      canvas.getContext("2d").putImageData(new ImageData(pixels,width,height),0,0);
+      button.after(canvas);
+      button.textContent="Hide texture";
+    } catch(e) {status(e.message,true);}
+    finally {button.disabled=false;}
+  }
+  function listBlades() {
+    const slot=$("bladeSlot").value, mode=$("bladeMode").value;
+    const report=Combat.keybladeIndex(slot,mode), body=$("bladeFiles"), total=report.entries.length;
+    body.replaceChildren();
+    let available=0;
+    for (const {path,bytes} of report.entries) {
+      const file=local.get(path), ready=file?.size===bytes;
+      if (ready) available++;
+      const row=node("div",path,"item");
+      row.append(node("small",bytes.toLocaleString("en-US")+" bytes · "+(ready ? "Size matches" : file ? "Different size" : "Missing")));
+      if (ready && path.endsWith(".dds")) {
+        const button=node("button","Preview texture");
+        button.onclick=()=>showTexture(path,button);
+        row.append(button);
+      }
+      body.append(row);
+    }
+    body.scrollTop=0;
+    $("bladeStats").textContent=total ? report.models+" models · "+available+" of "+total+" files present at expected size · "+
+      (report.bytes/1048576).toFixed(1)+" MiB" : "No replacement model in this slot.";
+    $("bladeList").disabled=!total;
+    $("bladeList").onclick=()=>json("Keyblades-"+slot+"-"+mode+".json",report);
+    $("bladeExport").disabled=!total || available!==total;
+  }
+  $("bladeExport").onclick=async ()=>{
+    const source=local, slot=$("bladeSlot").value, mode=$("bladeMode").value;
+    try {
+      $("bladeExport").disabled=true;
+      status("Checking Keyblade files…");
+      const pack=await Combat.keybladePack(reader(source),slot,mode);
+      if (source!==local || slot!==$("bladeSlot").value || mode!==$("bladeMode").value)
+        throw Error("Selection changed. Export again.");
+      download("Keyblades-"+slot+"-"+mode+".zip",Combat.zip(pack));
+      status("Exported "+pack.size+" verified files.");
+    } catch(e) {status(e.message,true);}
+    finally {listBlades();}
+  };
   function inventory() {
     const q=$("fileSearch").value.trim().toLowerCase(), area=$("area").value, state=$("state").value;
     const targets=new Set(Combat.targets(recipe));
@@ -687,10 +793,15 @@
       if (v!==ranks[i]) item("Rank "+(i+1)+" → "+(i+2),v,()=>update({ranks:recipe.ranks.map((x,j)=>i===j?ranks[i]:x)}));
     });
     recipe.edits.forEach(([n,r,k,v],i)=>{
+      const remove=()=>update({edits:recipe.edits.filter((_,j)=>i!==j)});
+      if (Object.hasOwn(actors,n)) {
+        const [,action]=actors[n].branches.find(([pc])=>String(pc)===r);
+        return item(n+" · "+action+" · PC "+r,v ? "Always harder" : "Always regular",remove);
+      }
       const row=scenes.get(n)?.get(r);
       const before=row ? row.field(k) : base[n].field(r,k);
       const after=row ? row.field(k,v,true) : edited[n].field(r,k);
-      item(n+" / "+r+" · "+k,before+" → "+after,()=>update({edits:recipe.edits.filter((_,j)=>i!==j)}));
+      item(n+" / "+r+" · "+k,before+" → "+after,remove);
     });
     for (const k of recipe.enemies) item(k,"Standard + LTN",()=>update({enemies:recipe.enemies.filter(x=>x!==k)}));
   }
