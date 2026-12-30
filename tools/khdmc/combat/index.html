@@ -436,13 +436,14 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section id="noChain">Choose a folder with <code>00battle.bin</code>, <code>03system.bin</code> and <code>obj/P_EX100.mset</code> to test consecutive attacks.</section>
 <div id="chainPanel" hidden>
 <section>
-<div class="row"><h2>Combo chains</h2><div class="actions"><button id="openChain">Open chain</button><input type="file" id="chainFile" accept=".json" hidden><button id="saveChain">Save chain</button><button id="saveRun">Save results</button></div></div>
-<p>Compare regular attack presses using the base moveset. Player abilities and equipment come from your files. Each press uses the target position and contact you specify.</p>
+<div class="row"><h2>Combo chains</h2><div class="actions"><button id="openChain">Open chain</button><input type="file" id="chainFile" accept=".json" hidden><button id="saveChain">Save chain</button><button id="saveRun">Save results</button><button id="chainLua">Export Lua</button></div></div>
+<p>Compare attacks, Square follow-ups and counters using the base moveset. Player abilities and equipment come from your files. Each press uses the target position and contact you specify.</p>
 <div class="fields">
 <label>Player row<select id="chainPlayer"></select></label>
 <label>Equipment item IDs<input id="chainGear" placeholder="Optional, e.g. 480"></label>
 <label>Extra ability items<input id="chainExtras" placeholder="Optional, e.g. 393"></label>
-<label>Start<select id="chainAir"><option value="ground">Ground</option><option value="air">Air</option></select></label>
+<label>Start<select id="chainAir"><option value="ground">Ground</option><option value="air">Air</option><option value="block">After block</option><option value="launch">Launched</option></select></label>
+<label id="landingLabel" hidden>Landing frame<input type="number" id="chainLanding" min="1" max="999999" value="60"></label>
 <label>Target<select id="chainTarget"><option value="locked">Locked</option><option value="free">Unlocked</option><option value="none">No target</option></select></label>
 <label>Facing cosine<input id="chainCos" type="number" value="1" min="-1" max="1" step="any"></label>
 </div>
@@ -478,8 +479,9 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="grid">
 <section>
 <div class="row"><h2>Press sequence</h2><button id="addPress">Add press</button></div>
+<p>Check Square for a special follow-up. Leave it clear for Attack. After a block, try Attack with item 268. After a launch, try Square with item 273. Count from the block or launch at frame 0.</p>
 <p>Use increasing frames from the start of the test. Hit means the current swing has connected by this press. Distance and vertical offset use cm. Positive offset is below you.</p>
-<div class="list"><table><thead><tr><th>Frame</th><th>Hit</th><th>Dist.</th><th>Offset</th><th>Expect</th><th></th></tr></thead><tbody id="chainInputs"></tbody></table></div>
+<div class="list"><table><thead><tr><th>Frame</th><th>Hit</th><th>Square</th><th>Dist.</th><th>Offset</th><th>Expect</th><th></th></tr></thead><tbody id="chainInputs"></tbody></table></div>
 <div class="actions"><button id="pinRun">Use edited results</button><button id="clearRun">Clear expectations</button></div>
 <small>Expect a motion ID or 0 for a rejected press. Leave blank to skip the check. Saving a chain keeps these inputs separate from your recipe.</small>
 </section>
@@ -726,10 +728,11 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div id="routePage" class="grid" hidden>
 <section>
 <div class="row"><h2>Combo routes</h2><div class="actions"><button id="openCase">Open case</button><input type="file" id="routeCase" accept=".json" hidden><button id="saveCase">Save case</button></div></div>
-<p>Test which row wins after an attack input is accepted. This table preview assumes the motions exist. Timing and special commands are separate.</p>
+<p>Test which row wins after an attack input is accepted. This table preview assumes the motions exist. Use Combo chains to check timing and contact. For Square, set the swing number before the press.</p>
 <p id="noRoutes">Open <code>00battle.bin</code> to load your routes.</p>
 <div id="routeControls" hidden>
-<div class="fields"><label>Group<select id="routeGroup"></select></label><label>Target<select id="routeTarget"><option value="locked">Locked</option><option value="free">Unlocked</option><option value="none">No target</option></select></label>
+<div class="fields"><label>Group<select id="routeGroup"></select></label>
+<label>Command<select id="routeCommand"><option value="">Attack</option><option value="square">Square</option><option value="counter">After block</option><option value="retaliate">Retaliating Slash</option></select></label><label>Target<select id="routeTarget"><option value="locked">Locked</option><option value="free">Unlocked</option><option value="none">No target</option></select></label>
 <label>Swing number<input type="number" id="routeSwing" min="1" value="3"></label>
 <label>Combo limit<input type="number" id="routeLimit" min="1" value="3"></label>
 <label>Distance (cm)<input type="number" id="routeDistance" step="any" value="80"></label>

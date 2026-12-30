@@ -1,0 +1,16 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1000, 2500, 4000, 5500, 7000, 8500],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    ["ptya", "1/32", "Id", 37],
+    ["ptya", "1/32", "Type", 0],
+    ["ptya", "1/32", "Flags", 0],
+    ["ptya", "1/32", "Ability", 18],
+    ["ptya", "1/32", "Motion", 161],
+    ["ptya", "1/33", "Id", 12],
+    ["ptya", "1/34", "Id", 38]
+  ]
+}

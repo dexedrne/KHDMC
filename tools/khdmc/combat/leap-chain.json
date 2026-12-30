@@ -1,0 +1,12 @@
+{
+  "extraItems": [267],
+  "presses": [
+    {"frame": 0, "expect": 151},
+    {"frame": 22, "square": true, "expect": 0},
+    {"frame": 23, "expect": 153},
+    {"frame": 49, "square": true, "expect": 167}
+  ],
+  "contact": {"expectHits": 2, "expectPower": 180,
+    "enemy": {"row": 48, "level": 20, "playerLevel": 50, "expectDamage": 31}
+  }
+}

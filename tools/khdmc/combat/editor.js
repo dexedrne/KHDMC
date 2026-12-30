@@ -879,7 +879,7 @@
     return tr;
   }
   function chainRow(step) {
-    testRow($("chainInputs"),step,{frame:"Frame",hit:"Hit",distance:"Distance",dy:"Offset",expect:"Expected motion"},"press",runPresses);
+    testRow($("chainInputs"),{square:false,...step},{frame:"Frame",hit:"Hit",square:"Square",distance:"Distance",dy:"Offset",expect:"Expected motion"},"press",runPresses);
   }
   $("editBoosts").onclick=()=>goToSystem("sstm/0");
   let contactSide="edited", sweepChecks={};
@@ -1088,7 +1088,9 @@
   }
   function chainInput() {
     const presses=testInputs($("chainInputs"));
-    return Combat.chainCase({player:Number($("chainPlayer").value),charging:$("charging").checked,air:$("chainAir").value==="air",target:$("chainTarget").value,
+    const start=$("chainAir").value;
+    return Combat.chainCase({player:Number($("chainPlayer").value),charging:$("charging").checked,air:start==="air",
+      block:start==="block",landing:start==="launch" ? $("chainLanding").valueAsNumber : undefined,target:$("chainTarget").value,
       cos:$("chainCos").valueAsNumber,gear:ids("chainGear"),extraItems:ids("chainExtras"),presses,...contactInput()});
   }
   function setChain(c) {
@@ -1113,7 +1115,8 @@
     $("chainPlayer").value=c.player;
     $("chainGear").value=c.gear.join(" ");
     $("chainExtras").value=c.extraItems.join(" ");
-    $("chainAir").value=c.air ? "air" : "ground";
+    $("chainAir").value=c.landing ? "launch" : c.block ? "block" : c.air ? "air" : "ground";
+    $("chainLanding").value=c.landing ?? 60;
     $("chainTarget").value=c.target;
     $("chainCos").value=c.cos;
     $("chainInputs").replaceChildren();
@@ -1148,6 +1151,7 @@
     $("editBoosts").disabled=!scenes.get(Combat.system)?.has("sstm/0");
     const auto=$("contactOn").checked && $("contactLink").checked;
     $("chainStep").hidden=true;
+    $("landingLabel").hidden=$("chainAir").value!=="launch";
     $("chainLimits").textContent="";
     $("addPress").disabled=list.rows.length>=64;
     for (const tr of list.rows) {
@@ -1162,7 +1166,7 @@
       const c=chainInput(), before=Combat.runChain(original,scenes,Combat.blank(),c);
       const after=Combat.runChain(original,scenes,recipe,c);
       chainRun={input:c,original:before,edited:after};
-      const limits=({limits:l})=>"Ground "+l.ground+" · Air "+l.air+" · Finishers "+l.finishers+" · Combo Master "+(l.master ? "on" : "off")+
+      const limits=({limits:l,after})=>(after===undefined ? "" : "Slash from F"+Math.ceil(after)+" · ")+"Ground "+l.ground+" · Air "+l.air+" · Finishers "+l.finishers+" · Combo Master "+(l.master ? "on" : "off")+
         (l.berserk ? " · Berserk +"+l.berserk+" Strength · No finishers" : "");
       $("chainLimits").textContent=(limits(before)===limits(after) ? "" : "Original · "+limits(before)+" → Edited · ")+limits(after)+
         " · Equipped items "+(after.items.join(", ") || "none");
@@ -1202,7 +1206,7 @@
       message.className="warn";
       message.textContent=e.message;
     }
-    $("saveChain").disabled=$("saveRun").disabled=$("pinRun").disabled=!chainRun;
+    $("chainLua").disabled=$("saveChain").disabled=$("saveRun").disabled=$("pinRun").disabled=!chainRun;
   }
   function inspectPress(i) {
     chainStep=i;
@@ -1214,8 +1218,8 @@
       tr.querySelector("button").setAttribute("aria-pressed",active);
     }
     $("chainStep").hidden=false;
-    $("chainTitle").textContent="Frame "+frame+" · "+step.gate+(step.local===null ? "" : " at local frame "+step.local);
-    const describe=s=>s.selected ? s.gate+" · "+describePick(s.selected)+" · swing "+s.scenario.swing : s.gate;
+    $("chainTitle").textContent="Frame "+frame+(step.square ? " · Square · " : " · Attack · ")+step.gate+(step.local===null ? "" : " at local frame "+step.local);
+    const describe=s=>s.selected ? s.gate+" · "+describePick(s.selected)+" · swing "+(s.swing ?? s.scenario.swing) : s.gate;
     $("chainWhy").textContent="Original · "+describe(old)+". Edited · "+describe(step)+"."+
       (step.matches===false ? " Expected "+(step.expect ? "motion "+step.expect : "a rejected press")+"." : "");
     const windows=$("chainWindows");
@@ -1232,20 +1236,21 @@
         windows.append(b);
       }
     }
-    $("chainRoute").hidden=$("chainAttacks").hidden=!selected;
+    $("chainRoute").hidden=!step.scenario;
+    $("chainAttacks").hidden=!selected;
     $("chainRoute").onclick=()=>{
       show("routePage");
-      setRouteCase(step.scenario,selected.row);
+      setRouteCase(step.scenario,selected?.row);
       $("routeFrom").focus();
     };
     $("chainAttacks").onclick=()=>goToAttack("route "+selected.row);
   }
   $("chainInputs").oninput=$("contactControls").oninput=$("contactOn").oninput=runPresses;
-  for (const id of ["charging","chainCos","chainGear","chainExtras","chainTarget","chainPlayer","chainAir"]) $(id).oninput=runPresses;
+  for (const id of ["charging","chainCos","chainGear","chainExtras","chainTarget","chainPlayer","chainAir","chainLanding"]) $(id).oninput=runPresses;
   $("addPress").onclick=()=>{
     const last=$("chainInputs").rows[$("chainInputs").rows.length-1];
-    const fields=Array.from(last.querySelectorAll("input"));
-    chainRow({frame:fields[0].valueAsNumber+30,hit:true,distance:fields[2].value,dy:fields[3].value});
+    const field=k=>last.querySelector("[name="+k+"]").valueAsNumber;
+    chainRow({frame:field("frame")+30,hit:true,distance:field("distance"),dy:field("dy")});
     runPresses();
     $("chainInputs").lastChild.querySelector("input").focus();
   };
@@ -1264,6 +1269,10 @@
   };
   $("saveChain").onclick=()=>json("chain.json",chainRun.input);
   $("saveRun").onclick=()=>json("chain-results.json",chainRun);
+  $("chainLua").onclick=()=>{
+    try {download("chain.lua",Combat.chainLua(chainRun.edited));}
+    catch (e) {status(e.message,true);}
+  };
   input("openChain","chainFile",async ([file])=>{
     if (file.size>524288) throw Error("Chain exceeds 512 KiB.");
     const c=Combat.chainCase(JSON.parse(await file.text()));
@@ -2020,6 +2029,25 @@
     try {await readPose(poseName(path));runMp();} catch(e) {status(e.message,true);}
   };
   const trails=new WeakMap();
+  function tryCounter(input,hit) {
+    try {
+      const block=!!hit.hit?.blocked, item=block ? 268 : 273;
+      const extraItems=input.extraItems.slice();
+      if (!mpRun.edited.items.includes(item)) extraItems.push(item);
+      let frame;
+      if (block) {
+        const m=Combat.motionReport(Combat.chainMotion,scenes.get(Combat.chainMotion),recipe,"168");
+        frame=Math.max(0,Math.min(m.length,...m.triggers.filter(t=>t.kind==="range" && t.type<=2).map(t=>t.fields.Start)));
+      } else frame=Math.ceil(Combat.recoverySettings(scenes,recipe,"Base").after);
+      const c=Combat.chainCase({player:input.player,gear:input.gear,extraItems,block,
+        landing:block ? undefined : hit.land-hit.frame,presses:[{frame,square:!block}],
+        contact:scenes.has(Combat.chainWeapon) ? {} : undefined});
+      Combat.runChain(original,scenes,recipe,c);
+      if (!confirm("Replace the current combo test? Frame 0 is this "+(block ? "block" : "launch")+". The test includes item "+item+".")) return;
+      show("chainPage");
+      setChain(c);
+    } catch (e) {status(e.message,true);}
+  }
   function paintWindow({input,original,edited}) {
     const {path,row}=input.window, model=path.replace(/\.mset$/,".mdlx");
     const w=edited.window, slider=$("targetFrame");
@@ -2072,6 +2100,8 @@
           if (h.untilFrame) button.className="refused";
           button.title=h.shape+(h.hit ? " · SubId "+h.hit.sub : "");
           results.append(button);
+          if (win===w && input.health.form==="Base" && chainReady() && (h.hit?.blocked || h.reaction==="Launch"))
+            results.append(objectButton(h.hit?.blocked ? "Test Counterguard" : "Test Retaliating Slash",()=>tryCounter(input,h)));
           if (h.reaction) {
             const jump=(name,f)=>objectButton(name+" F"+f,()=>{slider.value=f;drawWindow();});
             results.append(objectButton(h.reaction+" · "+Math.round(h.distance)+" cm",()=>goToBattle("atkp",h.hit.row,"EnemyReaction")));
@@ -2600,7 +2630,7 @@
     status("Incoming test loaded. Recipe unchanged.");
   });
   let routes,originalRoutes,routePick;
-  const routeKeys=["group","target","swing","limit","air","window","noFinish","edge","current","finisher","distance","dy","cos","height","jumpHeight","abilities"];
+  const routeKeys=["group","command","target","swing","limit","air","window","noFinish","edge","current","finisher","distance","dy","cos","height","jumpHeight","abilities"];
   const routeInput=k=>$("route"+k[0].toUpperCase()+k.slice(1));
   const describePick=s=>s ? s.row+" · ID "+s.id+" · motion "+s.motion+" · slot "+s.slot+" · "+s.via : "No matching row";
   function routeSettings() {
@@ -2612,6 +2642,7 @@
         if (!ids.every(n=>/^\d+$/.test(n))) throw Error("Separate numeric stat IDs with spaces or commas.");
         input[k]=ids.map(Number);
       } else if (el.type==="checkbox") input[k]=el.checked;
+      else if (k==="command") input[k]=el.value || undefined;
       else if (k==="target") input[k]=el.value;
       else input[k]=k==="group" ? Number(el.value) : el.valueAsNumber;
     }
@@ -2643,6 +2674,15 @@
     $("routeError").textContent=$("routeNotice").textContent="";
     const g=routes[$("routeGroup").selectedIndex];
     try {
+      const command=$("routeCommand").value;
+      $("routeAir").disabled=command==="retaliate" || command==="counter";
+      if ($("routeAir").disabled) $("routeAir").checked=command==="retaliate";
+      for (const k of ["swing","finisher","window","noFinish"])
+        routeInput(k).disabled=command==="retaliate";
+      if (command==="retaliate") {
+        $("routeSwing").value=$("routeFinisher").value=1;
+        $("routeWindow").checked=$("routeNoFinish").checked=false;
+      }
       const input=routeSettings();
       routePick=Combat.pickRoute(routes,input);
       $("basePick").textContent="Original · "+describePick(Combat.pickRoute(originalRoutes,input).selected);
@@ -2724,7 +2764,7 @@
     for (const k of routeKeys) {
       const el=routeInput(k);
       if (el.type==="checkbox") el.checked=scenario[k];
-      else el.value=k==="abilities" ? scenario[k].join(" ") : k==="group" ? group : scenario[k];
+      else el.value=k==="abilities" ? scenario[k].join(" ") : k==="group" ? group : scenario[k] ?? "";
     }
     routeOptions(row);
   }

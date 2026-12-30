@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.60
+KHDMC Combat Tools 1.61
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -144,7 +144,7 @@ Open Combo chains or choose Test chain from a player in Abilities.
 
 Frame is a whole frame on one timeline. A rejected press leaves the
 current motion running. Hit means the current swing has connected by
-this press. Combo Master also allows a follow-up after a miss. The
+this press. Combo Master also allows a regular Attack after a miss. The
 tester reads combo (11), finisher (50) and free (0, 1, 2) ranges
 from the selected slot. Starts are inclusive and ends are exclusive.
 An end of -1 runs to the end of the clip. A finisher link takes
@@ -167,11 +167,86 @@ the player, default -60) and expect (motion ID, 0 or null).
 The command line reports failed frames and exits with code 2 if a
 check fails, 1 on invalid input and 0 on success.
 
-This tests regular attacks in base group 1 against one target. A
-jumping route switches to air for the rest of the test. The tester
-does not simulate landing, movement, collisions, input buffering or
-form overrides. Use a separate case for a new starting stance. Gear
+The tester uses base group 1 against one target. A jumping route
+switches to air for the rest of the test. The tester skips automatic
+landing, movement, collisions, input buffering and form overrides. Use a separate case for a new starting stance. Gear
 and ability IDs let you test combinations without AP or slot limits.
+
+Build Square combos and counters
+--------------------------------
+
+Choose a compatible mod folder with 00battle.bin, 03system.bin,
+obj/P_EX100.mset and obj/W_EX010.mset. The examples below use the
+weapon file for hit checks. In Combo chains, Square is a separate
+button. Leave it clear for Attack. Choose Inspect route to see the
+selection rules or a window to edit the allowed frames.
+
+1. Open examples/square-chain.json. Load examples/special-routes.json
+   as a recipe. It turns the duplicate row 1/32 into ID 37 for item
+   137 (stat 18) and activates IDs 12 and 38 on rows 1/33 and 1/34.
+   The item IDs here are test loadouts. The recipe changes the routes
+   for everyone using those rows. Review the shared groups first.
+2. Square fails on frame 21 and follows through on 22. Two hits land
+   together at 62. Attack at 66 finishes the chain. Move the first
+   contact to frame 23 to see why Square needs a hit even with Combo
+   Master. A press takes priority over any hit due on its frame.
+3. Keep the same recipe. Open leap-chain.json for item 267 or
+   horizontal-chain.json for item 271. On the ground, the leap
+   needs a second swing. In the air, Square opens at frame 18.
+4. Open counter-chain.json with counter-tuning.json. After block
+   starts the guard reaction at frame 0. Its free range in slot 168
+   now opens at 12. Attack can pick Counterguard (item 268, ID 39)
+   while the reaction is free and still running. Without the route,
+   the ordinary attack picker runs.
+5. Open retaliate-chain.json with recovery-tuning.json. Launched
+   starts a blow at frame 0. Item 273 grants stat 101 for Retaliating
+   Slash (ID 40). Square works at 8, then Attack links at 52. Change
+   Landing frame to 8 and the slash misses its chance. Without a
+   slash, regular attacks resume 40 frames after landing.
+6. In Magic & MP with Base selected, choose Test Retaliating Slash
+   on a launch or Test Counterguard on a block to start a new chain.
+   This copies the player, equipment and extra ability items and
+   adds the relevant ability for the test. The chain counts from the
+   contact. The launch uses the projected landing without a jump.
+
+In JSON, use square=true on a press. Set block=true for a guard
+reaction or set landing to the first grounded frame for a launch.
+Choose only one of air, block and landing. Square uses the swing
+number before the press and checks IDs 37, 12, 38 in that order.
+It requires a combo or finisher window during an attack. A missed
+press leaves the original attack running. Combo routes accepts
+command values square, retaliate and counter for testing the row
+selection alone.
+
+Export a combo script
+---------------------
+
+Choose Export Lua to save the edited chain as a fixed timeline.
+From scripts, the same export is available through the CLI.
+
+    node combat.js "/path/to/mod" --chain ../examples/square-chain.json ../examples/special-routes.json
+    node combat.js "/path/to/mod" --chain-lua ../examples/square-chain.json square.lua ../examples/special-routes.json
+
+Run this next to square.lua. No game files are needed for playback.
+
+    local Chain = dofile("square.lua")
+    local events, failed = Chain.replay()
+    assert(#failed == 0 and #events == 10)
+    local player = Chain.new()
+    for frame = 0, Chain.last do
+        for _, e in ipairs(player:advance(frame)) do
+            if e.kind == "hit" then print(e.frame, e.attack, e.power)
+            elseif e.motion then print(e.frame, e.input, e.motion, e.slot)
+            else print(e.frame, e.input, e.gate) end
+        end
+    end
+
+Each player delivers events once through the requested frame,
+including skipped frames. Create a new player to restart. A rejected
+press has no motion. Hit events include the attack ID, battle row,
+SubId (sub), power, drive and revenge. Enable enemy damage to include
+damage and remaining HP. The failed list contains press frames and
+failed contact check names. Re-export after editing the test or recipe.
 
 Preview repeat hits
 -------------------
@@ -1298,7 +1373,7 @@ Test combo priority
 How to read the preview
 -----------------------
 
-Each case starts after one regular attack input has been accepted.
+Each case starts after one input has been accepted.
 The preview checks the equipped stat IDs, air and finisher flags,
 combo count, target and priority in table order. Ability uses the stat
 ID stored on the row. Item IDs can differ. The first eligible row
@@ -1315,9 +1390,9 @@ rows with the corresponding flag.
 
 Finisher number starts at 1. Set the current motion to test repeated
 swings. Finisher window represents an active range 50. This preview
-uses KHDMC's regular selection rules with at most one target. It
-assumes the motions are available. Input gates, special commands,
-form-specific overrides and actual contacts require in-game checks.
+uses at most one target and assumes the motions are available. Use
+Combo chains for input gates and hit timing. Form overrides and
+actual collisions require in-game checks.
 
 How route edits work
 --------------------
@@ -2672,7 +2747,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.60.0-GMod.zip
+extract KHDMC-Combat-Tools-1.61.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

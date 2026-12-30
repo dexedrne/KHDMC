@@ -839,6 +839,28 @@ assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 2
     assert.deepEqual(chain.failed,[]);
     assert.equal(chain.steps[3].scenario.swing,3);
     assert.equal(chain.steps[4].local,9);
+    const special=[["ptya","1/0","Id",37],["ptya","1/0","Flags",0],["ptya","1/0","Type",0]];
+    const sq={presses:[{frame:0},{frame:4,square:true},{frame:5,square:true,hit:false},{frame:6,square:true}]};
+    const follow=run(sq,special);
+    assert.deepEqual(follow.steps.map(s=>s.gate),["Start","Window closed","Miss","Square"]);
+    assert.equal(follow.steps[3].swing,2);
+    assert.equal(follow.steps[3].selected.motion,1);
+    assert.equal(run(sq).steps[3].gate,"No Square route");
+    assert.equal(run({presses:[{frame:0,square:true}]}).steps[0].gate,"Window closed");
+    assert.throws(()=>run({presses:[{frame:0,square:1}]}));
+    for (const opts of [{block:1},{block:true,air:true},{landing:0},{landing:1.5},{landing:30,air:true},{block:true,landing:2}])
+      assert.throws(()=>run(opts));
+    luaCheck(catalog.chainLua(follow),`
+local events,failed=M.replay()
+assert(#events==4 and #failed==0 and events[4].motion==1 and M.last==6)
+local a=M.new()
+assert(#a:advance(4)==2 and #a:advance(4)==0)
+assert(not pcall(a.advance,a,3) and not pcall(a.advance,a,4.5))
+local rest=a:advance(10)
+assert(rest[1].gate=="Miss" and rest[2].input=="Square" and rest[2].swing==2)
+rest[2].motion=0
+assert(M.new():advance(6)[4].motion==1)
+`);
     const earlier=run({},[[catalog.chainMotion,"8/range/0","Start",4]]);
     assert.equal(earlier.steps[1].gate,"Miss");
     assert.deepEqual(run({},[[catalog.chainMotion,"8/range/0","Start",6]]).failed,[5,10,19]);
@@ -1491,6 +1513,20 @@ assert(a:step(52, "item/6").item.outcome == "KO")
     assert.equal(pick({swing:1,current:153}).id,6);
     assert.equal(pick({finisher:2,abilities:[]}).via,"Default");
     assert.equal(pick({air:true}).id,9);
+    assert.throws(()=>pick({command:"other"}));
+    const commandRows=[[38,1,99,0],[12,4,95,1],[37,0,18,0],[39,0,96,0],[40,1,101,0]].map(([Id,Flags,Ability,ComboOffset],i)=>
+      ({row:"1/"+i,fields:{Id,Flags,Ability,ComboOffset,Motion:i+1,Type:0}}));
+    const special=(command,abilities,opts={})=>api.pickRoute([{group:1,aliases:[1],rows:commandRows}],{command,abilities,...opts}).selected;
+    assert.equal(special("square",[18,95],{swing:2}).id,37);
+    assert.equal(special("square",[95],{swing:1}),null);
+    assert.equal(special("square",[95],{swing:2}).id,12);
+    assert.equal(special("square",[18],{swing:3}),null);
+    assert.equal(special("square",[18],{swing:3,noFinish:true}).id,37);
+    assert.equal(special("square",[99],{air:true}).id,38);
+    assert.equal(special("retaliate",[101]).id,40);
+    assert.equal(special("retaliate",[]),null);
+    assert.equal(special("counter",[96]).id,39);
+    assert.equal(pick({command:"counter"}).id,27);
     for (const invalid of [{group:0},{target:"bad"},{swing:0},{height:-1},{abilities:[-1]},{cos:2},{air:1},{unknown:1}])
       assert.throws(()=>pick(invalid));
     const edit=(p,from,to,op)=>api.editRoute(source,p,from,to,op).recipe;
