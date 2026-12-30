@@ -1,0 +1,12 @@
+{
+  "player": 0,
+  "extraItems": [393],
+  "presses": [
+    {"frame": 0, "expect": 151},
+    {"frame": 21, "expect": 0},
+    {"frame": 22, "expect": 153},
+    {"frame": 48, "expect": 165},
+    {"frame": 78, "expect": 0},
+    {"frame": 108, "expect": 155}
+  ]
+}

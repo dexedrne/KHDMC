@@ -510,6 +510,42 @@ async function test() {
     const parsed=await api.recover(input,[api.battle,system],k=>output.get("installed/"+k));
     assert.deepEqual(await api.build(input,parsed),output);
     assert.deepEqual(report(p).players,players);
+    const routes=Buffer.alloc(20+2*68);
+    routes.writeUInt32LE(2,4);
+    routes.writeUInt32LE(16,12);
+    routes.writeUInt32LE(2,16);
+    for (const [at,id] of [[20,1],[88,2]]) {
+      routes[at]=routes[at+2]=id;
+      routes[at+1]=3;
+      routes[at+8]=id;
+    }
+    routes[24]=4;
+    routes[84]=93;
+    const battle=bar([["plrp",player],["bons",bonus],["lvup",level],["fmlv",form],["ptya",routes]]);
+    const dataView=new DataView(Uint8Array.from(battle).buffer);
+    const motion=Buffer.alloc(180);
+    motion.writeInt32LE(20,164);
+    const ranges=Buffer.from([3,0,22,0, 5,0,9,0,11,0, 8,0,12,0,50,0, 15,0,255,255,0,0]);
+    const clip=bar([["mot",motion,9],["trig",ranges,16]]);
+    const mset=bar(Array.from({length:9},(_,i)=>["swng",[4,8].includes(i) ? clip : Buffer.alloc(0),17]));
+    const chainScenes=new Map([...scenes,[catalog.chainMotion,catalog.encounter(catalog.chainMotion,new DataView(Uint8Array.from(mset).buffer))]]);
+    const presses=[0,4,5,10,19,25,45].map((frame,i)=>({frame,hit:i!==1,expect:[2,0,2,1,0,2,2][i]}));
+    const run=(input={},edits=[])=>catalog.runChain(dataView,chainScenes,{...p,edits},{presses,...input});
+    const chain=run();
+    assert.deepEqual(chain.steps.map(s=>s.gate),["Start","Window closed","Combo","Combo","Finisher limit","Restart","Restart"]);
+    assert.deepEqual(chain.failed,[]);
+    assert.equal(chain.steps[3].scenario.swing,3);
+    assert.equal(chain.steps[4].local,9);
+    const earlier=run({},[[catalog.chainMotion,"8/range/0","Start",4]]);
+    assert.equal(earlier.steps[1].gate,"Miss");
+    assert.deepEqual(run({},[[catalog.chainMotion,"8/range/0","Start",6]]).failed,[5,10,19]);
+    const stored=[["plrp","0","Items[0]",265]];
+    assert.equal(run({},stored).steps[3].selected.motion,2);
+    assert.equal(run({gear:[480]},stored).steps[3].selected.motion,1);
+    assert.equal(run({gear:[480]},[...stored,[system,"stat/123","Ability",0]]).steps[3].selected.motion,2);
+    for (const invalid of [{presses:[]},{presses:[{frame:0},{frame:0}]},{presses:[{frame:0,hit:1}]},
+      {presses:[{frame:0,expect:-1}]},{presses:Array(65).fill({frame:0})},{gear:[265]},{extraItems:[480]},
+      {player:1},{target:"bad"},{cos:2},{ability:93}]) assert.throws(()=>run(invalid));
   }
   {
     const section=Buffer.alloc(24+5*68);

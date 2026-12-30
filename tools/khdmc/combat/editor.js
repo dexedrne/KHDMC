@@ -310,6 +310,7 @@
     if (page==="attackPage") loadAttacks();
     if (page==="routePage") loadRoutes();
     if (page==="abilityPage") loadAbilities();
+    if (page==="chainPage") loadChain();
     if (page==="objectPage") {
       objectReport=scenes.has(Combat.objectFile) ? Combat.objectReport(scenes,recipe) : null;
       if (objectReport && !$("objectList").children.length) {
@@ -662,6 +663,7 @@
   const currentAbility=()=>abilityById(Number($("abilityId").value));
   const playerRow=()=>abilityIndex.players[$("abilityPlayer").selectedIndex];
   function loadAbilities() {
+    $("tryChain").hidden=!chainReady();
     const ready=original && scenes.has(Combat.system);
     $("noAbilities").hidden=!!ready;
     $("abilityPanels").hidden=!ready;
@@ -807,6 +809,181 @@
   $("previewAP").onclick=()=>previewAbility("ap",$("abilityAP").valueAsNumber);
   $("previewGrant").onclick=()=>previewAbility($("grantScope").value,Number($("grantItem").value));
   $("previewSlot").onclick=()=>previewAbility($("slotAction").value,playerRow().row+"/"+$("loadoutSlot").value);
+  const chainReady=()=>original && scenes.has(Combat.system) && scenes.has(Combat.chainMotion);
+  let chainRun, chainStep=0;
+  function chainRow(step) {
+    const body=$("chainInputs"), tr=body.insertRow();
+    for (const [key,label] of Object.entries({frame:"Frame",hit:"Hit",distance:"Distance",dy:"Offset",expect:"Expected motion"})) {
+      const input=node("input");
+      input.name=key;
+      input.type=key==="hit" ? "checkbox" : "number";
+      if (key==="hit") input.checked=step.hit;
+      else {
+        input.value=step[key] ?? "";
+        if (key==="frame" || key==="expect") input.min=0;
+        else input.step="any";
+      }
+      input.setAttribute("aria-label",label);
+      tr.insertCell().append(input);
+    }
+    const remove=node("button","×");
+    remove.setAttribute("aria-label","Remove press");
+    remove.onclick=()=>{tr.remove();runPresses();};
+    tr.insertCell().append(remove);
+  }
+  function chainInput() {
+    const ids=id=>$(id).value.trim().split(/[\s,]+/).filter(Boolean).map(x=>/^\d+$/.test(x) ? Number(x) : NaN);
+    const presses=Array.from($("chainInputs").rows,tr=>Object.fromEntries(Array.from(tr.querySelectorAll("input"),el=>
+      [el.name,el.name==="hit" ? el.checked : el.name==="expect" && !el.value && !el.validity.badInput ? null : el.valueAsNumber])));
+    return Combat.chainCase({player:Number($("chainPlayer").value),air:$("chainAir").value==="air",target:$("chainTarget").value,
+      cos:$("chainCos").valueAsNumber,gear:ids("chainGear"),extraItems:ids("chainExtras"),presses});
+  }
+  function setChain(c) {
+    $("chainPlayer").value=c.player;
+    $("chainGear").value=c.gear.join(" ");
+    $("chainExtras").value=c.extraItems.join(" ");
+    $("chainAir").value=c.air ? "air" : "ground";
+    $("chainTarget").value=c.target;
+    $("chainCos").value=c.cos;
+    $("chainInputs").replaceChildren();
+    c.presses.forEach(chainRow);
+    chainStep=0;
+    runPresses();
+  }
+  function loadChain() {
+    const ready=!!chainReady();
+    $("noChain").hidden=ready;
+    $("chainPanel").hidden=!ready;
+    if (!ready) return;
+    const select=$("chainPlayer"), last=select.value;
+    select.replaceChildren(...edited.plrp.ids.map(id=>new Option("Row "+id+" · Character "+edited.plrp.field(id,"Character"),id,false,id===last)));
+    if (!$("chainInputs").rows.length) setChain(Combat.chainCase({presses:[0,21,22,48,78,108].map(frame=>({frame}))}));
+    else runPresses();
+  }
+  function runPresses() {
+    const body=$("chainResults"), list=$("chainInputs"), message=$("chainStatus");
+    body.replaceChildren();
+    $("chainStep").hidden=true;
+    $("chainLimits").textContent="";
+    $("addPress").disabled=list.rows.length>=64;
+    for (const tr of list.rows) {
+      tr.querySelector("button").disabled=list.rows.length===1;
+      tr.querySelector("[name=hit]").disabled=tr.sectionRowIndex===0;
+    }
+    chainRun=null;
+    try {
+      const c=chainInput(), before=Combat.runChain(original,scenes,Combat.blank(),c);
+      const after=Combat.runChain(original,scenes,recipe,c);
+      chainRun={input:c,original:before,edited:after};
+      const limits=({limits:l})=>"Ground "+l.ground+" · Air "+l.air+" · Finishers "+l.finishers+" · Combo Master "+(l.master ? "on" : "off");
+      $("chainLimits").textContent=(limits(before)===limits(after) ? "" : "Original · "+limits(before)+" → Edited · ")+limits(after)+
+        " · Equipped items "+(after.items.join(", ") || "none");
+      const checks=after.steps.filter(s=>s.matches!==null).length;
+      let changed=0;
+      for (const [i,step] of after.steps.entries()) {
+        const old=before.steps[i], tr=body.insertRow(), link=node("button",step.frame);
+        link.onclick=()=>inspectPress(i);
+        tr.insertCell().append(link);
+        tr.insertCell().textContent=old.selected?.motion ?? "—";
+        const cell=tr.insertCell();
+        cell.textContent=step.selected?.motion ?? "—";
+        if (old.selected?.row!==step.selected?.row || old.selected?.motion!==step.selected?.motion || old.gate!==step.gate) {
+          cell.className="accent";
+          changed++;
+        }
+        tr.insertCell().textContent=step.gate;
+        const result=tr.insertCell();
+        result.textContent=step.matches===null ? "—" : step.matches ? "Pass" : "Fail";
+        result.className=step.matches===null ? "" : step.matches ? "pass" : "warn";
+      }
+      message.className=after.failed.length ? "warn" : "";
+      message.textContent=changed+(changed===1 ? " changed press" : " changed presses")+" · "+
+        (checks ? (checks-after.failed.length)+" of "+checks+" checks passed" : "No expectations set")+". Select a frame for details.";
+      inspectPress(Math.min(chainStep,after.steps.length-1));
+    } catch(e) {
+      message.className="warn";
+      message.textContent=e.message;
+    }
+    $("saveChain").disabled=$("saveRun").disabled=$("pinRun").disabled=!chainRun;
+  }
+  function inspectPress(i) {
+    chainStep=i;
+    const {original:before,edited:after}=chainRun, step=after.steps[i], old=before.steps[i];
+    const {frame,selected}=step;
+    for (const tr of $("chainResults").rows) {
+      const active=tr.sectionRowIndex===i;
+      tr.classList.toggle("active",active);
+      tr.querySelector("button").setAttribute("aria-pressed",active);
+    }
+    $("chainStep").hidden=false;
+    $("chainTitle").textContent="Frame "+frame+" · "+step.gate+(step.local===null ? "" : " at local frame "+step.local);
+    const describe=s=>s.selected ? s.gate+" · "+describePick(s.selected)+" · swing "+s.scenario.swing : s.gate;
+    $("chainWhy").textContent="Original · "+describe(old)+". Edited · "+describe(step)+"."+
+      (step.matches===false ? " Expected "+(step.expect ? "motion "+step.expect : "a rejected press")+"." : "");
+    const windows=$("chainWindows");
+    windows.replaceChildren();
+    const slot=selected?.slot ?? step.previous;
+    const clip=after.clips.find(m=>m.slot===slot);
+    if (clip) {
+      const from=frame-(selected ? 0 : step.local);
+      windows.append(node("small",clip.names.join(" / ")+" · slot "+slot+" · ends at "+(from+clip.length)+". End frames excluded."));
+      for (const w of clip.windows) {
+        const label=w.type===11 ? "Combo" : w.type===50 ? "Finisher" : "Free";
+        const b=node("button",label+" "+(from+w.start)+"–"+(from+w.end));
+        b.onclick=()=>{
+          $("scriptFile").value=Combat.chainMotion;
+          show("scriptPage",String(slot));
+          $("record").value=w.id;
+          recordFields();
+          $("record").focus();
+        };
+        windows.append(b);
+      }
+    }
+    $("chainRoute").hidden=$("chainAttacks").hidden=!selected;
+    $("chainRoute").onclick=()=>{
+      show("routePage");
+      setRouteCase(step.scenario,selected.row);
+      $("routeFrom").focus();
+    };
+    $("chainAttacks").onclick=()=>goToAttack("route "+selected.row);
+  }
+  $("chainInputs").oninput=runPresses;
+  for (const id of ["chainCos","chainGear","chainExtras","chainTarget","chainPlayer","chainAir"]) $(id).oninput=runPresses;
+  $("addPress").onclick=()=>{
+    const last=$("chainInputs").rows[$("chainInputs").rows.length-1];
+    const fields=Array.from(last.querySelectorAll("input"));
+    chainRow({frame:fields[0].valueAsNumber+30,hit:true,distance:fields[2].value,dy:fields[3].value});
+    runPresses();
+    $("chainInputs").lastChild.querySelector("input").focus();
+  };
+  for (const id of ["clearRun","pinRun"]) $(id).onclick=()=>{
+    for (const tr of $("chainInputs").rows)
+      tr.querySelector("[name=expect]").value=id==="clearRun" ? "" : chainRun.edited.steps[tr.sectionRowIndex].selected?.motion ?? 0;
+    runPresses();
+  };
+  $("saveChain").onclick=()=>json("chain.json",chainRun.input);
+  $("saveRun").onclick=()=>json("chain-results.json",chainRun);
+  input("openChain","chainFile",async ([file])=>{
+    if (file.size>524288) throw Error("Chain exceeds 512 KiB.");
+    const c=Combat.chainCase(JSON.parse(await file.text()));
+    Combat.runChain(original,scenes,recipe,c);
+    Combat.runChain(original,scenes,Combat.blank(),c);
+    setChain(c);
+    status("Chain loaded. Recipe unchanged.");
+  });
+  $("editPlayer").onclick=()=>{
+    show("abilityPage");
+    $("abilityPlayer").value=$("chainPlayer").value;
+    loadPlayer();
+    $("abilityPlayer").focus();
+  };
+  $("tryChain").onclick=()=>{
+    show("chainPage");
+    $("chainPlayer").value=$("abilityPlayer").value;
+    runPresses();
+    $("chainPlayer").focus();
+  };
   let routes,originalRoutes,routePick;
   const routeKeys=["group","target","swing","limit","air","window","edge","current","finisher","distance","dy","cos","height","jumpHeight","abilities"];
   const routeInput=k=>$("route"+k[0].toUpperCase()+k.slice(1));
@@ -924,15 +1101,18 @@
   $("saveCase").onclick=()=>json("combo-case.json",routePick.scenario);
   input("openCase","routeCase",async ([file])=>{
     if (file.size>524288) throw Error("Case exceeds 512 KiB.");
-    const {scenario,group}=Combat.pickRoute(routes,JSON.parse(await file.text()));
+    setRouteCase(JSON.parse(await file.text()));
+    status("Test case loaded. Recipe unchanged.");
+  });
+  function setRouteCase(input,row) {
+    const {scenario,group}=Combat.pickRoute(routes,input);
     for (const k of routeKeys) {
       const el=routeInput(k);
       if (el.type==="checkbox") el.checked=scenario[k];
       else el.value=k==="abilities" ? scenario[k].join(" ") : k==="group" ? group : scenario[k];
     }
-    routeOptions();
-    status("Test case loaded. Recipe unchanged.");
-  });
+    routeOptions(row);
+  }
   $("previewRoute").onclick=()=>{
     try {
       const from=$("routeFrom").value, to=$("routeTo").value;

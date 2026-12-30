@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.36
+KHDMC Combat Tools 1.37
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -86,6 +86,60 @@ and grants from players, bonuses, level ups, form levels and equipment
 stats. Keep that report local. Save recipe exports edits for sharing.
 Scripts can also grant abilities outside these tables. Replacing a
 grant does not change which stat a combo requires.
+
+Test a combo chain
+------------------
+
+Choose a folder with 00battle.bin, 03system.bin and obj/P_EX100.mset.
+Open Combo chains or choose Test chain from a player in Abilities.
+
+1. Use Open chain to load examples/ground-chain.json. The test adds
+   one Finishing Plus (393) to player row 0. At frame 21 the combo
+   window is closed. At frame 22 the same input reaches motion 153.
+2. Use Open recipe to load examples/loadout.json. All six checks now
+   pass. Select frame 48 to compare the original finisher (155) with
+   the edited one (165). Its next finisher window opens at frame 108.
+   Click a window to edit its trigger, Inspect route to see the
+   selection rules or Attack links to look up attack IDs.
+3. Try examples/air-chain.json with examples/timing.json. The first
+   follow-up now opens at frame 14. Undo the recipe to see which later
+   presses change when that one misses the window.
+4. Add a press or change the timing. Expect is the motion ID you want,
+   0 for a rejected press or blank for no check. Use edited results
+   fills the expectations with the current outcome. Save chain keeps
+   these inputs and checks for another run. Save results includes both
+   traces. Save recipe keeps only the actual mod changes.
+
+Frame is a whole frame on one timeline. A rejected press leaves the
+current motion running. Hit means the current swing has connected by
+this press. Combo Master also allows a follow-up after a miss. The
+tester reads combo (11), finisher (50) and free (0, 1, 2) ranges
+from the selected slot. Starts are inclusive and ends are exclusive.
+An end of -1 runs to the end of the clip. A finisher link takes
+precedence over a combo link. A free press can start over.
+
+The tester uses the equipped abilities on one player row. Enter
+equipment item IDs to include their linked abilities. Extra ability
+items use item IDs too. Repeated items count as extra copies. Ground
+and air limits start at three. Combo Plus (162) adds a ground swing,
+Air Combo Plus (163) adds an air swing and Negative Combo (394)
+subtracts one from each with a minimum of one. Finishing Plus adds
+one finisher. These test inputs leave the player and gear unchanged.
+
+Chain JSON accepts player (row number), air (true or false), target
+(locked, free or none), cos (facing cosine), gear and extraItems
+(arrays of IDs), and presses. Use 1 to 64 presses in increasing order.
+Each needs a frame. Optional fields are hit (default true), distance
+(horizontal cm beyond the target radius, default 80), dy (cm below
+the player, default -60) and expect (motion ID, 0 or null).
+The command line reports failed frames and exits with code 2 if a
+check fails, 1 on invalid input and 0 on success.
+
+This tests regular attacks in base group 1 against one target. A
+jumping route switches to air for the rest of the test. The tester
+does not simulate landing, movement, collisions, input buffering or
+form overrides. Use a separate case for a new starting stance. Gear
+and ability IDs let you test combinations without AP or slot limits.
 
 Test combo priority
 -------------------
@@ -661,6 +715,8 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --edit-ability 265 "plrp/0/Items[9]" 266 preview start.json
     node combat.js "/path/to/mod" --edit-ability 265 bons 266 preview
     node combat.js "/path/to/mod" --edit-ability 265 all 266 preview
+    node combat.js "/path/to/mod" --chain ../examples/ground-chain.json ../examples/loadout.json
+    node combat.js "/path/to/mod" --chain ../examples/air-chain.json ../examples/timing.json
     node combat.js "/path/to/mod" --routes
     node combat.js "/path/to/mod" --pick-route ../examples/finisher-case.json
     node combat.js "/path/to/mod" --edit-route 1/7 1/6 move preview
@@ -893,7 +949,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.35.
+Open project reads projects saved by Tools 1.0 through 1.36.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1389,7 +1445,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.36.0-GMod.zip
+extract KHDMC-Combat-Tools-1.37.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

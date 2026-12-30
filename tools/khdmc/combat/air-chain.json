@@ -1,0 +1,11 @@
+{
+  "player": 0,
+  "air": true,
+  "presses": [
+    {"frame": 0, "expect": 181},
+    {"frame": 14, "expect": 182},
+    {"frame": 18, "expect": 0},
+    {"frame": 32, "expect": 183},
+    {"frame": 36, "expect": 0}
+  ]
+}
