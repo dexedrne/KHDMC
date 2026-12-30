@@ -1,0 +1,14 @@
+{
+  "player": 0,
+  "playerLevel": 50,
+  "enemyLevel": 99,
+  "maxHp": 60,
+  "armor": [9, 35, 35, 35],
+  "extraItems": [415, 416, 542],
+  "attacks": [
+    {"id": 1971, "count": 3, "guard": true, "expect": 37},
+    {"id": 1978, "count": 2, "guard": true, "expect": 37},
+    {"id": 1971, "count": 6, "expect": 5},
+    {"id": 1978, "expect": 1}
+  ]
+}

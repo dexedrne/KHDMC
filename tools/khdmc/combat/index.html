@@ -76,7 +76,22 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #abilityPage .actions label{width:90px}
 #grantPanel label{display:block;margin-bottom:12px}
 #loadoutRows button{text-align:left}
-#chainPanel>.grid{margin-top:16px}
+#incomingPanel>.grid,#chainPanel>.grid{margin-top:16px}
+#incomingPanel .list{margin-bottom:12px}
+#incomingPanel th,#incomingPanel td{padding:5px 4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#incomingPanel .list button{font-size:13px;padding:6px}
+#incomingInputs input[type=number]{min-width:48px;appearance:textfield;padding:6px;margin:0}
+#incomingInputs input[name=id]{min-width:64px}
+#incomingInputs input::-webkit-inner-spin-button{appearance:none}
+#incomingPanel .fields{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
+#incomingPanel .fields>*{min-width:0}
+#incomingPanel .hpTrack{height:9px;background:var(--bg);margin:4px 0 12px;overflow:hidden;border-radius:5px}
+#incomingPanel .hpTrack i{display:block;height:100%;background:var(--blue)}
+#incomingPanel .hpTrack:last-child i{background:var(--green)}
+#incomingHits tr:nth-child(even){background:#14181e}
+#incomingPanel .list th{position:sticky;top:0;background:var(--panel)}
+#incomingPanel section{min-width:0}
+@media(max-width:560px){#incomingPanel th,#incomingPanel td{padding:5px 2px;font-size:12px}#incomingPanel .list button{padding:5px}}
 #chainPanel .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
 #chainPanel .fields>*{min-width:0}
 #chainPanel p,#chainLimits{overflow-wrap:anywhere}
@@ -217,7 +232,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -394,6 +409,44 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 </div>
 </div>
+<div id="incomingPage" hidden>
+<section id="noIncoming">Select a folder with 00battle.bin and 03system.bin to test enemy attacks.</section>
+<div id="incomingPanel" hidden>
+<section>
+<div class="row"><h2>Incoming damage</h2><div class="actions">
+<button id="openIncoming">Open test</button><input id="incomingFile" type="file" accept=".json" hidden>
+<button id="saveIncoming">Save test</button><button id="saveIncomingRun">Save results</button></div></div>
+<p>Test a sequence of enemy hits against one player. Use attack IDs from Attack links. Start with the player row’s HP or enter a maximum and starting HP.</p>
+<div class="fields" id="incomingSetup">
+<label>Player row<select id="inPlayer"></select></label>
+<label>Player level<input id="inLevel" type="number" min="1" max="99"></label>
+<label>Enemy level<input id="inEnemy" type="number" min="1" max="99"></label>
+<label>Difficulty<select id="inDiff"><option>Beginner</option><option>Standard</option><option>Proud</option><option>Critical</option></select></label>
+<label>Max HP<input id="inMax" type="number" min="1" placeholder="Player row"></label>
+<label>Starting HP<input id="inHp" type="number" min="1" placeholder="Full"></label>
+<label>Armor stat IDs<input id="inArmor" placeholder="9 35 35 35"></label>
+<label>Extra ability IDs<input id="inExtras" placeholder="415 416 542"></label>
+</div>
+<small>Armor uses up to four Equipment stats rows in slot order. The test uses general resistance and the KHDMC damage multipliers. Critical uses 400% with full HP.</small>
+<div id="incomingLinks" class="actions" style="margin-top:12px"></div>
+</section>
+<div class="grid">
+<section>
+<div class="row"><h2>Enemy sequence</h2><button id="addIncoming">Add attack</button></div>
+<p>Hits repeat one attack and advance its Sub ID. Link continues the preceding combo for Once More. Guard blocks type 0. Type 1 bypasses Guard.</p>
+<div class="list"><table><thead><tr><th>ID</th><th>Hits</th><th>Guard</th><th>Link</th><th>Expect HP</th><th></th></tr></thead><tbody id="incomingInputs"></tbody></table></div>
+<div class="actions"><button id="pinIncoming">Use edited HP</button><button id="clearIncoming">Clear checks</button></div>
+<p id="incomingStatus" role="status"></p>
+<div id="incomingTotals"></div>
+<small>Tests assume contact and front-facing guards. Timing, invincibility and elemental defenses are outside this preview. Only recipe edits change the mod.</small>
+</section>
+<section>
+<div class="row"><h2>Hit results</h2><div class="actions"><button id="inOriginal">Original</button><button id="inEdited">Edited</button></div></div>
+<p id="incomingStats"></p>
+<div class="list"><table><thead><tr><th>Step</th><th>ID / Sub</th><th>Power</th><th>Lost</th><th>HP</th><th>Effect</th></tr></thead><tbody id="incomingHits"></tbody></table></div>
+<small>Choose an ID to inspect its attack links or power to edit its battle row. The sequence stops at zero HP.</small>
+</section>
+</div></div></div>
 <div id="routePage" class="grid" hidden>
 <section>
 <div class="row"><h2>Combo routes</h2><div class="actions"><button id="openCase">Open case</button><input type="file" id="routeCase" accept=".json" hidden><button id="saveCase">Save case</button></div></div>
@@ -466,6 +519,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <hr>
 <h3>Battle rows</h3>
 <p id="variantNote"></p>
+<button id="testIncoming">Add to incoming damage test</button>
 <div class="list"><table><thead><tr><th>Row</th><th>Sub ID</th><th>Power</th><th>Reaction</th><th>Interval</th></tr></thead><tbody id="attackRows"></tbody></table></div>
 <div id="attackScale">
 <hr>
@@ -708,7 +762,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.41 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.42 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

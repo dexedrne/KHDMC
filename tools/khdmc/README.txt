@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.41
+KHDMC Combat Tools 1.42
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -248,10 +248,10 @@ with halves rounded up. Restore a field or undo the entire change.
 
 Enemy level edits apply to all enemies using those levels. HpPercent
 scales the HP pools from the Enemies table. Defense affects damage
-taken. Strength affects enemy attacks and is outside the player hit
-preview. Use 1–65,535 for HpPercent and 0–65,535 for the two stats.
-The CSV uses lvpm/1 through lvpm/99. The remaining three words per
-level are preserved. The comparisons assume positive main HP.
+taken. Incoming damage subtracts player Defense from Strength, caps
+the result at MaxStrength, then raises it to at least MinStrength.
+Use 1–65,535 for HpPercent and 0–65,535 for the four stats. The CSV
+uses lvpm/1 through lvpm/99. The final word per level is preserved. The comparisons assume positive main HP.
 
 In chain JSON, contact.enemy.sweep accepts "enemy", "player", "both"
 or "roster". Omit it to test a single matchup. Optional expectSweep
@@ -260,6 +260,52 @@ enemy row order, starting at row 0 for the roster. The --chain report
 includes contact.sweep. A mismatch adds "matchups" to contact.failed
 and exits with code 2. The comparison CSV is for analysis. Use the
 lvpm table CSV for importing level edits.
+
+Test incoming damage
+--------------------
+
+1. Choose a folder containing 00battle.bin and 03system.bin. Start
+   with a blank recipe. In Incoming damage, choose Open test and load
+   examples/survival.json. The first group bypasses Guard. The next
+   two hits are blocked. Once More keeps the player at 1 HP until a
+   new attack knocks them out on hit 12.
+2. Load examples/hit-limit.json as a recipe. It lowers MaxStrength
+   from 30 to 18 for every level 99 enemy. The four steps now end at
+   37, 37, 5 and 1 HP. Second Chance saves the player on hit 12.
+3. Select Level limits, Player defense or an armor stat to edit the
+   source rows. Select a power value to edit that hit. In Attack links
+   choose Add to incoming damage test to append an attack.
+4. Use edited HP pins the expected HP after each step. Save test keeps
+   the setup and checks. Save results includes both runs. Only recipe
+   edits affect a mod built from the editor.
+
+In test JSON, player selects a starting player row (default 0).
+playerLevel and enemyLevel run from 1 to 99. Set maxHp for story
+bonuses or use the player's starting HP. Set hp to start hurt.
+difficulty scales incoming hits by 50% on Beginner, 100% on Standard,
+200% on Proud and 400% on Critical under KHDMC's full HP rules.
+
+armor takes up to four Equipment stats IDs in slot order. Each adds
+Defense and multiplies General resistance, rounding up each time.
+Try 9 35 35 35 for 47% or 35 35 35 9 for 48%. Equipped player abilities
+and armor abilities count automatically. extraItems adds up to 32
+ability item IDs. Second Chance (415) needs more than 1 HP. Once More
+(416) needs a continuing combo. Damage Control (542) applies at or
+below 25% HP per copy and halves damage, rounding up. Change the HP
+fraction (DefenseMaster) and percent taken (DefenseMasterRatio) in
+Equipment & commands under Ability boosts.
+
+attacks takes 1–64 steps. Each needs an id with SubId 0. Set count
+to 1–32 hits. Each repeat uses the highest SubId up to the number of
+prior hits in that step. Set guard to true to block type 0. Type 1
+bypasses Guard. Other types are unsupported. Set linked to true to
+carry a combo from a damaging hit in the previous step. Each step
+restarts the SubId count. The preview assumes contact and front-facing
+guards. It skips timing, invincibility and elemental defenses.
+
+Set expect on a step to check HP, including zero after a knockout.
+--incoming prints the hit list and step results. A failed check exits
+with code 2. Invalid inputs exit with code 1.
 
 Tune damage boosts
 ------------------
@@ -275,7 +321,7 @@ Tune damage boosts
    is three. Switch to Original to see the unedited values.
 4. Select Edit boost values or choose Ability boosts in Equipment &
    commands. Set ElementUp to 40 and Apply row. The chain now deals
-   236 damage. Undo restores the original check. These four settings
+   236 damage. Undo restores the original check. These attack bonuses
    affect every user of the abilities. Use whole nonnegative values.
 5. Turn on MP Charge to try the same presses with Berserk Charge.
    Normal swings replace the finishers and Strength rises by two.
@@ -882,6 +928,7 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/boost-chain.json ../examples/fire-finish.json
+    node combat.js "/path/to/mod" --incoming ../examples/survival.json ../examples/hit-limit.json
     node combat.js "/path/to/mod" --chain ../examples/level-chain.json ../examples/level-curve.json
     node combat.js "/path/to/mod" --level-curve HpPercent 10 20 34 38 preview
     node combat.js "/path/to/mod" --level-curve HpPercent 10 20 34 38 curve.json
@@ -1122,7 +1169,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.40.
+Open project reads projects saved by Tools 1.0 through 1.41.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1618,7 +1665,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.41.0-GMod.zip
+extract KHDMC-Combat-Tools-1.42.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

@@ -257,8 +257,9 @@ function createCombatTools(data) {
   };
   const floats=names=>Object.fromEntries(names.map((k,i)=>[k,[4*i,"f"]]));
   const systemFields={
-    // 03system pref/sstm, signed words in builder/kh2params/tables.py order.
-    sstm:{DriveBerserkAttack:[292,"i"],ComboDamageUp:[312,"i"],ReactionDamageUp:[316,"i"],ElementUp:[340,"i"]},
+    // 03system pref/sstm, 32-bit settings in builder/kh2params/tables.py order.
+    sstm:{DriveBerserkAttack:[292,"i"],ComboDamageUp:[312,"i"],ReactionDamageUp:[316,"i"],ElementUp:[340,"i"],
+      DefenseMaster:[380,"f"],DefenseMasterRatio:[384,"i"]},
     // The growth groups above follow the on-disk float order.
     fmab:floats(Object.values(movementGroups.fmab).flat()),
     prty:floats(["WalkSpeed","RunSpeed","JumpHeight","TurnSpeed","HangHeight","HangMargin","StunTime",
@@ -840,7 +841,7 @@ function createCombatTools(data) {
     return {abilities:[...abilities.values()].sort((a,b)=>a.item-b.item),players};
   }
   function levelCurve(original,p,key,from,to,first,last) {
-    check(editableFields("lvpm").includes(key),"Choose HpPercent, Strength or Defense.");
+    check(editableFields("lvpm").includes(key),"Choose an enemy level field.");
     check([from,to,first,last].every(Number.isSafeInteger) && from>=1 && from<to && to<=99,
       "Choose increasing levels from 1 to 99 and whole values.");
     check([first,last].every(n=>n>=0 && n<=65535),"Curve values must be between 0 and 65,535.");
@@ -1235,16 +1236,20 @@ function createCombatTools(data) {
     hit.modifiers={base,difficulty,afterDifficulty,element,afterElement,kind,bonus};
     return scale(afterElement,100+bonus);
   }
+  function playerLevelRow(plrp,lvup,player,level) {
+    const character=plrp.field(String(player),"Character");
+    const group=lvup?.groups?.find(ids=>ids.includes(character));
+    const levelRow=group?.[0]+"/"+(level-1);
+    check(group && lvup.ids.includes(levelRow),"Missing level for character "+character+".");
+    return levelRow;
+  }
   // Base solo damage from core/bossfight.lua and core/damage.lua. Continue
   // after lethal hits so two recipes can be compared over the same span.
   function projectDamage({plrp,lvup,enmp,atkp,lvpm},player,gear,enemy,report,limits,boost) {
     const row=String(enemy.row);
     check(enmp?.ids.includes(row),"Unknown enemy row.");
     const field=k=>enmp.field(row,k);
-    const character=plrp.field(String(player),"Character");
-    const group=lvup?.groups?.find(ids=>ids.includes(character));
-    const levelRow=group?.[0]+"/"+(enemy.playerLevel-1);
-    check(group && lvup.ids.includes(levelRow),"Missing level for character "+character+".");
+    const levelRow=playerLevelRow(plrp,lvup,player,enemy.playerLevel);
     check(lvpm,"Missing enemy level table lvpm.");
     const level=String(enemy.level);
     const hp=Math.ceil(field("Health[0]")*lvpm.field(level,"HpPercent")/100);
@@ -1297,13 +1302,13 @@ function createCombatTools(data) {
     });
     if (contact.sweep.some(r=>r.matches===false)) contact.failed.push("matchups");
   }
+  function options(obj,base) {
+    check(obj && typeof obj==="object" && !Array.isArray(obj) && Object.keys(obj).every(k=>Object.hasOwn(base,k)),
+      "Unknown test setting.");
+    return {...base,...obj};
+  }
   function chainCase(input) {
     const defaults={player:0,air:false,target:"locked",cos:1,gear:[],extraItems:[],charging:false,presses:[],contact:undefined};
-    function options(obj,base) {
-      check(obj && typeof obj==="object" && !Array.isArray(obj) && Object.keys(obj).every(k=>Object.hasOwn(base,k)),
-        "Unknown chain setting.");
-      return {...base,...obj};
-    }
     const c=options(input,defaults);
     check(typeof c.charging==="boolean","Choose whether MP Charge is active.");
     if (!c.charging) delete c.charging;
@@ -1355,13 +1360,110 @@ function createCombatTools(data) {
     });
     return c;
   }
+  function playerItems(original,scenes,p,row) {
+    const {players,abilities}=abilityReport(original,scenes,p);
+    const player=players.find(a=>a.row===String(row));
+    check(player,"Unknown player row.");
+    const items=player.slots.filter(s=>s.ability && s.equipped).map(s=>s.item);
+    return {items,abilities};
+  }
+  const taken={Beginner:50,Standard:100,Proud:200,Critical:400};
+  function incomingCase(input) {
+    const c=options(input,{player:0,playerLevel:1,enemyLevel:1,difficulty:"Standard",maxHp:null,hp:null,
+      armor:[],extraItems:[],attacks:[]});
+    const between=(n,min,max)=>Number.isInteger(n) && n>=min && n<=max;
+    check(between(c.player,0,65535) && [c.playerLevel,c.enemyLevel].every(n=>between(n,1,99)),
+      "Choose a player and levels from 1 to 99.");
+    check(typeof c.difficulty==="string" && Object.hasOwn(taken,c.difficulty),"Unknown damage difficulty.");
+    check([c.hp,c.maxHp].every(n=>n===null || between(n,1,65535)),"Use positive HP up to 65,535 or leave blank.");
+    check(Array.isArray(c.armor) && c.armor.length<=4 && c.armor.every(n=>between(n,0,65535)),
+      "Enter up to four armor stat IDs in slot order.");
+    check(Array.isArray(c.extraItems) && c.extraItems.length<=32 && c.extraItems.every(n=>between(n,1,32767)),
+      "Enter up to 32 ability item IDs.");
+    check(Array.isArray(c.attacks) && between(c.attacks.length,1,64),"Use 1 to 64 incoming attacks.");
+    c.attacks=c.attacks.map((a,i)=>{
+      const step=options(a,{id:null,count:1,guard:false,linked:false,expect:null});
+      check(between(step.id,0,65535) && between(step.count,1,32),
+        "Attack "+(i+1)+" needs an ID and 1 to 32 hits.");
+      check(typeof step.guard==="boolean" && typeof step.linked==="boolean" && (i || !step.linked),
+        "Check Guard and Link. The first attack starts a new combo.");
+      check(step.expect===null || between(step.expect,0,65535),"Use expected HP from 0 to 65,535 or leave blank.");
+      return step;
+    });
+    return c;
+  }
+  function runIncoming(original,scenes,p,input) {
+    const c=incomingCase(input), {items,abilities}=playerItems(original,scenes,p,c.player);
+    const {plrp,lvup,lvpm,atkp}=tune(new DataView(original.buffer.slice(0)),p);
+    check(lvpm && atkp,"Missing enemy levels or attacks.");
+    const levelRow=playerLevelRow(plrp,lvup,c.player,c.playerLevel);
+    const maxHp=c.maxHp ?? plrp.field(String(c.player),"Hp"), start=c.hp ?? maxHp;
+    check(start>0 && start<=maxHp,"Starting HP must be positive and at most max HP.");
+    let defense=lvup.field(levelRow,"Defense"), general=100;
+    const stats=csvTable(null,p,"stat",scenes).records;
+    for (const id of c.armor) {
+      const row=stats.get("stat/"+id);
+      check(row,"Missing armor stat "+id+".");
+      defense+=row.field("Defense");
+      general=Math.ceil(general*row.field("General")/100);
+      check(general<=255,"Combined armor rate exceeds one byte.");
+      if (row.field("Ability")) items.push(row.field("Ability"));
+    }
+    items.push(...c.extraItems);
+    for (const id of items) check(abilities.some(a=>a.item===id),"Unknown ability item "+id+".");
+    const settings=csvTable(null,p,"sstm",scenes).records.get("sstm/0");
+    const threshold=Math.floor(maxHp*items.filter(id=>id===542).length*settings.field("DefenseMaster"));
+    const ratio=settings.field("DefenseMasterRatio");
+    const level=String(c.enemyLevel), strength=lvpm.field(level,"Strength"),
+      cap=lvpm.field(level,"MaxStrength"), floor=lvpm.field(level,"MinStrength");
+    const stat=Math.max(0,floor,Math.min(cap,strength-defense));
+    const rows=new Map();
+    for (const row of atkp.ids) {
+      const id=atkp.field(row,"Id"), sub=atkp.field(row,"SubId");
+      if (!rows.has(id)) rows.set(id,new Map());
+      if (!rows.get(id).has(sub)) rows.get(id).set(sub,row);
+    }
+    // BossHits.rehit_sub advances only when the next low-byte SubId exists.
+    // The script supplies contact and combo links. Armor uses BossHits.worn.
+    const hits=[],steps=[],failed=[];
+    let hp=start,connected=false;
+    for (const [index,step] of c.attacks.entries()) {
+      const variants=rows.get(step.id);
+      check(variants?.has(0),"Attack "+step.id+" needs a SubId 0 row.");
+      if (!step.linked) connected=false;
+      let row;
+      for (let n=0;n<step.count;n++) {
+        row=variants.get(n) ?? row;
+        const power=atkp.field(row,"Power"),type=atkp.field(row,"Type");
+        check(type===0 || type===1,"Attack "+step.id+" needs type 0 or 1. Check row "+row+".");
+        if (!hp) continue;
+        const before=hp, blocked=step.guard && type===0;
+        const base=blocked ? 0 : Math.ceil(power*stat*general/10000);
+        const scaled=Math.ceil(base*taken[c.difficulty]/100);
+        const control=scaled>0 && hp<=threshold;
+        check(!control || Number.isSafeInteger(scaled*ratio),"Damage Control exceeds the precise calculation range.");
+        const damage=control ? Math.ceil(scaled*ratio/100) : scaled;
+        let saved=null;
+        if (damage>=hp) {
+          if (hp>1 && items.includes(415)) saved="Second Chance";
+          else if (connected && items.includes(416)) saved="Once More";
+        }
+        hp=saved ? 1 : Math.max(0,hp-damage);
+        hits.push({step:index+1,id:step.id,row,sub:atkp.field(row,"SubId"),type,power,blocked,before,
+          base,scaled,control,damage,saved,lost:before-hp,remaining:hp});
+        connected=base>0;
+      }
+      const matches=step.expect===null ? null : hp===step.expect;
+      if (matches===false) failed.push(index+1);
+      steps.push({remaining:hp,matches});
+    }
+    return {items,levelRow,maxHp,start,defense,general,threshold,ratio,strength,cap,floor,stat,hits,steps,
+      remaining:hp,ko:hp===0 ? hits.length : null,failed};
+  }
   function runChain(original,scenes,p,input) {
     const c=chainCase(input), records=scenes.get(chainMotion);
     check(records,"Open a folder with "+chainMotion+".");
-    const {players,abilities}=abilityReport(original,scenes,p);
-    const player=players.find(a=>a.row===String(c.player));
-    check(player,"Unknown player row.");
-    const items=player.slots.filter(s=>s.ability && s.equipped).map(s=>s.item);
+    const {items,abilities}=playerItems(original,scenes,p,c.player);
     const bonuses={attack:0,magic:0};
     if (c.gear.length) {
       const gear=csvTable(original,p,"item",scenes).records, stats=csvTable(original,p,"stat",scenes).records;
@@ -1846,7 +1948,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -1861,7 +1963,7 @@ if (typeof require === "function" && require.main===module) {
     const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
     const attackAction=recipe==="--remap-attack" ? "remap" : recipe==="--scale-attack" ? "scale" : null;
     const attackOutput=attackAction==="remap" ? 2 : 1;
-    const valid=(recipe==="--chain" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
+    const valid=(recipe==="--chain" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
       recipe==="--level-curve" ? (extra.length===5 || extra.length===6 && extra[5].endsWith(".json")) &&
         extra.slice(0,4).every(v=>/^\d+$/.test(v)) && (extra[4]==="preview" || extra[4].endsWith(".json")) :
       attackAction ? /^-?\d+$/.test(out) && /^\d+$/.test(extra[0]) &&
@@ -1889,7 +1991,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -1924,6 +2026,11 @@ if (typeof require === "function" && require.main===module) {
         fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
         console.log(changes.length,"level edits written to",output);
       }
+    } else if (recipe==="--incoming") {
+      const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
+      const result=Combat.runIncoming(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),readRecipe(out));
+      console.log(JSON.stringify(result,null,2));
+      if (result.failed.length) process.exitCode=2;
     } else if (recipe==="--chain") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
       const test=Combat.chainCase(readRecipe(out));

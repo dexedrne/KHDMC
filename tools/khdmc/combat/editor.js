@@ -311,6 +311,7 @@
     if (page==="routePage") loadRoutes();
     if (page==="abilityPage") loadAbilities();
     if (page==="chainPage") loadChain();
+    if (page==="incomingPage") loadIncoming();
     if (page==="objectPage") {
       objectReport=scenes.has(Combat.objectFile) ? Combat.objectReport(scenes,recipe) : null;
       if (objectReport && !$("objectList").children.length) {
@@ -580,7 +581,7 @@
       note.textContent="Ability item. Flag1 is the combo stat. Stat stores AP and category.";
       if (original) links.append(objectButton("Edit ability",()=>findAbility(id.slice(5))));
     } else if (id==="sstm/0") {
-      note.textContent="These settings affect every user of each ability. DriveBerserkAttack adds Strength. ComboDamageUp is a percentage per swing for ground and air. ReactionDamageUp and ElementUp are percentages per copy.";
+      note.textContent="These settings affect every user of each ability. DriveBerserkAttack adds Strength. ComboDamageUp is a percentage per swing for ground and air. ReactionDamageUp and ElementUp are percentages per copy. Damage Control uses DefenseMaster as the HP fraction per copy and DefenseMasterRatio as the percent of damage taken.";
     } else if (id.startsWith("cmd/")) {
       note.textContent="Command edits apply to every use. Linked items only show references from the item table.";
     } else {
@@ -842,25 +843,28 @@
   $("previewSlot").onclick=()=>previewAbility($("slotAction").value,playerRow().row+"/"+$("loadoutSlot").value);
   const chainReady=()=>original && scenes.has(Combat.system) && scenes.has(Combat.chainMotion);
   let chainRun, chainStep=0;
-  function chainRow(step) {
-    const body=$("chainInputs"), tr=body.insertRow();
-    for (const [key,label] of Object.entries({frame:"Frame",hit:"Hit",distance:"Distance",dy:"Offset",expect:"Expected motion"})) {
+  function testRow(body,step,labels,kind,onRemove) {
+    const tr=body.insertRow();
+    for (const [key,label] of Object.entries(labels)) {
       const input=node("input");
       input.name=key;
-      input.type=key==="hit" ? "checkbox" : "number";
-      if (key==="hit") input.checked=step.hit;
+      input.type=typeof step[key]==="boolean" ? "checkbox" : "number";
+      if (input.type==="checkbox") input.checked=step[key];
       else {
         input.value=step[key] ?? "";
-        if (key==="frame" || key==="expect") input.min=0;
-        else input.step="any";
+        if (key==="distance" || key==="dy") input.step="any";
+        else input.min=key==="count" ? 1 : 0;
       }
       input.setAttribute("aria-label",label);
       tr.insertCell().append(input);
     }
     const remove=node("button","×");
-    remove.setAttribute("aria-label","Remove press");
-    remove.onclick=()=>{tr.remove();runPresses();};
+    remove.setAttribute("aria-label","Remove "+kind);
+    remove.onclick=()=>{tr.remove();onRemove();};
     tr.insertCell().append(remove);
+  }
+  function chainRow(step) {
+    testRow($("chainInputs"),step,{frame:"Frame",hit:"Hit",distance:"Distance",dy:"Offset",expect:"Expected motion"},"press",runPresses);
   }
   $("editBoosts").onclick=()=>goToSystem("sstm/0");
   let contactSide="edited", sweepChecks={};
@@ -1050,10 +1054,13 @@
   }
   $("contactOriginal").onclick=()=>{contactSide="original";paintContacts();};
   $("contactEdited").onclick=()=>{contactSide="edited";paintContacts();};
+  const ids=id=>$(id).value.trim().split(/[\s,]+/).filter(Boolean).map(x=>/^\d+$/.test(x) ? Number(x) : NaN);
+  function testInputs(body) {
+    return Array.from(body.rows,tr=>Object.fromEntries(Array.from(tr.querySelectorAll("input"),el=>
+      [el.name,el.type==="checkbox" ? el.checked : el.name==="expect" && !el.value && !el.validity.badInput ? null : el.valueAsNumber])));
+  }
   function chainInput() {
-    const ids=id=>$(id).value.trim().split(/[\s,]+/).filter(Boolean).map(x=>/^\d+$/.test(x) ? Number(x) : NaN);
-    const presses=Array.from($("chainInputs").rows,tr=>Object.fromEntries(Array.from(tr.querySelectorAll("input"),el=>
-      [el.name,el.name==="hit" ? el.checked : el.name==="expect" && !el.value && !el.validity.badInput ? null : el.valueAsNumber])));
+    const presses=testInputs($("chainInputs"));
     return Combat.chainCase({player:Number($("chainPlayer").value),charging:$("charging").checked,air:$("chainAir").value==="air",target:$("chainTarget").value,
       cos:$("chainCos").valueAsNumber,gear:ids("chainGear"),extraItems:ids("chainExtras"),presses,...contactInput()});
   }
@@ -1247,6 +1254,122 @@
     runPresses();
     $("chainPlayer").focus();
   };
+  let incoming, incomingSide="edited";
+  function incomingRow(step) {
+    testRow($("incomingInputs"),step,{id:"Attack ID",count:"Hit count",guard:"Guard",linked:"Continue combo",expect:"Expected HP"},
+      "attack",runIncoming);
+  }
+  function setIncoming(c) {
+    $("inPlayer").value=c.player;
+    $("inLevel").value=c.playerLevel;
+    $("inEnemy").value=c.enemyLevel;
+    $("inMax").value=c.maxHp ?? "";
+    $("inHp").value=c.hp ?? "";
+    $("inDiff").value=c.difficulty;
+    $("inArmor").value=c.armor.join(" ");
+    $("inExtras").value=c.extraItems.join(" ");
+    $("incomingInputs").replaceChildren();
+    c.attacks.forEach(incomingRow);
+    incomingSide="edited";
+    runIncoming();
+  }
+  function loadIncoming() {
+    const ready=!!original && scenes.has(Combat.system);
+    $("noIncoming").hidden=ready;
+    $("incomingPanel").hidden=!ready;
+    if (!ready) return;
+    const select=$("inPlayer"), last=select.value;
+    select.replaceChildren(...edited.plrp.ids.map(id=>new Option("Row "+id+" · Character "+edited.plrp.field(id,"Character"),id,false,id===last)));
+    if (!$("incomingInputs").rows.length)
+      setIncoming(Combat.incomingCase({playerLevel:50,enemyLevel:99,maxHp:60,attacks:[{id:1971,count:3}]}));
+    else runIncoming();
+  }
+  function addIncoming(id) {
+    incomingRow({id,count:1,guard:false,linked:false,expect:null});
+    runIncoming();
+    $("incomingInputs").lastChild.querySelector("input").focus();
+  }
+  function compareIncoming(c) {
+    return {input:c,original:Combat.runIncoming(original,scenes,Combat.blank(),c),edited:Combat.runIncoming(original,scenes,recipe,c)};
+  }
+  function runIncoming() {
+    const body=$("incomingInputs"), msg=$("incomingStatus");
+    for (const tr of body.rows) tr.querySelector("button").disabled=body.rows.length===1;
+    const link=body.rows[0].querySelector("[name=linked]");
+    link.checked=false;
+    link.disabled=true;
+    $("addIncoming").disabled=body.rows.length>=64;
+    const optional=id=>!$(id).value && !$(id).validity.badInput ? null : $(id).valueAsNumber;
+    incoming=null;
+    try {
+      incoming=compareIncoming(Combat.incomingCase({player:Number($("inPlayer").value),playerLevel:$("inLevel").valueAsNumber,
+        enemyLevel:$("inEnemy").valueAsNumber,maxHp:optional("inMax"),hp:optional("inHp"),difficulty:$("inDiff").value,
+        armor:ids("inArmor"),extraItems:ids("inExtras"),attacks:testInputs(body)}));
+      const {failed,steps}=incoming.edited, count=steps.filter(s=>s.matches!==null).length;
+      msg.className=failed.length ? "warn" : "accent";
+      msg.textContent=failed.length ? "Failed HP checks at steps "+failed.join(", ") : count ? "HP checks passed · "+count : "Enter expected HP after each step or leave blank.";
+    } catch(e) {
+      msg.className="warn";
+      msg.textContent=e.message;
+    }
+    for (const id of ["saveIncoming","saveIncomingRun","pinIncoming","inOriginal","inEdited"]) $(id).disabled=!incoming;
+    paintIncoming();
+  }
+  function paintIncoming() {
+    const hits=$("incomingHits"), totals=$("incomingTotals"), links=$("incomingLinks"), info=$("incomingStats");
+    for (const panel of [hits,totals,links,info]) panel.replaceChildren();
+    $("inOriginal").setAttribute("aria-pressed",incomingSide==="original");
+    $("inEdited").setAttribute("aria-pressed",incomingSide==="edited");
+    if (!incoming) return;
+    for (const [label,out] of [["Original",incoming.original],["Edited",incoming.edited]]) {
+      const track=node("div",undefined,"hpTrack"), bar=node("i");
+      bar.style.width=100*out.remaining/out.maxHp+"%";
+      track.append(bar);
+      totals.append(node("b",label+" · "+out.start+" → "+out.remaining+" HP"+(out.ko ? " · KO on hit "+out.ko : "")),track);
+    }
+    const r=incoming[incomingSide], c=incoming.input;
+    function action(parent,label,fn) {
+      const b=node("button",label);
+      b.onclick=fn;
+      parent.append(b);
+    }
+    action(links,"Level limits",()=>goToBattle("lvpm",String(c.enemyLevel),"MaxStrength"));
+    action(links,"Player defense",()=>goToBattle("lvup",r.levelRow,"Defense"));
+    action(links,"Damage Control",()=>goToSystem("sstm/0"));
+    for (const id of new Set(c.armor)) action(links,"Stat "+id,()=>goToSystem("stat/"+id));
+    info.textContent="Strength "+r.strength+" − Defense "+r.defense+" · Limits "+r.floor+"–"+r.cap+
+      " · Effective "+r.stat+" · General "+r.general+"%"+(r.threshold ? " · Damage Control at "+r.threshold+" HP" : "");
+    for (const h of r.hits) {
+      const tr=hits.insertRow();
+      tr.insertCell().textContent=h.step;
+      action(tr.insertCell(),h.id+" / "+h.sub,()=>goToAttack("#"+h.row));
+      action(tr.insertCell(),h.power,()=>goToBattle("atkp",h.row,"Power"));
+      tr.insertCell().textContent=h.lost;
+      const hp=tr.insertCell();
+      hp.textContent=h.remaining;
+      hp.className=h.remaining ? "accent" : "warn";
+      tr.insertCell().textContent=[h.blocked && "Guard",h.type===1 && c.attacks[h.step-1].guard && "Bypass",
+        h.control && "Control",h.saved,!h.remaining && "KO"].filter(Boolean).join(" · ") || "—";
+    }
+  }
+  $("inOriginal").onclick=()=>{incomingSide="original";paintIncoming();};
+  $("inEdited").onclick=()=>{incomingSide="edited";paintIncoming();};
+  $("incomingSetup").oninput=$("incomingInputs").oninput=runIncoming;
+  $("addIncoming").onclick=()=>addIncoming(null);
+  for (const id of ["clearIncoming","pinIncoming"]) $(id).onclick=()=>{
+    for (const tr of $("incomingInputs").rows)
+      tr.querySelector("[name=expect]").value=id==="clearIncoming" ? "" : incoming.edited.steps[tr.sectionRowIndex].remaining;
+    runIncoming();
+  };
+  $("saveIncoming").onclick=()=>json("incoming.json",incoming.input);
+  $("saveIncomingRun").onclick=()=>json("incoming-results.json",incoming);
+  input("openIncoming","incomingFile",async ([file])=>{
+    if (file.size>524288) throw Error("Test exceeds 512 KiB.");
+    const c=Combat.incomingCase(JSON.parse(await file.text()));
+    compareIncoming(c);
+    setIncoming(c);
+    status("Incoming test loaded. Recipe unchanged.");
+  });
   let routes,originalRoutes,routePick;
   const routeKeys=["group","target","swing","limit","air","window","noFinish","edge","current","finisher","distance","dy","cos","height","jumpHeight","abilities"];
   const routeInput=k=>$("route"+k[0].toUpperCase()+k.slice(1));
@@ -1445,6 +1568,14 @@
     if (!attack) return;
     const {id,variants,windows}=attack;
     $("attackScale").hidden=!variants.length;
+    $("testIncoming").hidden=!scenes.has(Combat.system) || !variants.some(v=>v.SubId===0);
+    $("testIncoming").onclick=()=>{
+      const empty=!$("incomingInputs").rows.length;
+      if ($("incomingInputs").rows.length>=64) return status("The incoming test already has 64 attacks.",true);
+      show("incomingPage");
+      if (empty) $("incomingInputs").replaceChildren();
+      addIncoming(id);
+    };
     $("variantNote").textContent=variants.length ? "Choose a value to edit that field. Each row is separate, even when sub IDs repeat." :
       "No battle row matches this ID. Review the original script before remapping it.";
     $("variantNote").className=variants.length ? "" : "warn";

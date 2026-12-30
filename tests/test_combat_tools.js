@@ -630,7 +630,7 @@ async function test() {
     lvBytes.writeUInt16LE(21,lvBytes.length-8);
     assert.deepEqual(Buffer.from(outputView.buffer),lvBytes);
     assert.deepEqual(catalog.compare(view,lvBytes),lv.edits);
-    assert.equal(catalog.exportCsv(view,lv,"lvpm").trim().split("\n").at(-1),"lvpm/99,50,65535,21");
+    assert.equal(catalog.exportCsv(view,lv,"lvpm").trim().split("\n").at(-1),"lvpm/99,50,65535,21,1234,0");
     lvBytes[lvBytes.length-1]++;
     assert.throws(()=>catalog.compare(view,lvBytes),/outside supported/);
     for (const args of [["HpPercent",1,2,0,50],["Defense",0,1,10,20],["Strength",1,1,1,2],
@@ -700,6 +700,48 @@ async function test() {
     assert.equal(charged.contact.damage.strength,42);
     assert.equal(charged.steps[0].scenario.noFinish,true);
     assert.equal(boosts([[system,"sstm/0","DriveBerserkAttack",0]],{},[395],true).steps[0].scenario.noFinish,undefined);
+    const armor=Buffer.alloc(8+4*24+8+2*16);
+    armor.writeUInt32LE(4,4);
+    for (const [i,id] of [265,415,416,542].entries()) {
+      armor.writeUInt16LE(id,8+i*24);
+      armor[10+i*24]=19;
+    }
+    armor.writeUInt32LE(2,108);
+    for (const [pos,id,rate] of [[112,9,75],[128,35,85]]) {
+      armor.writeUInt16LE(id,pos);
+      armor[pos+6]=4;
+      armor[pos+14]=rate;
+    }
+    settings.writeFloatLE(0.25,380);
+    settings.writeInt32LE(50,384);
+    const guardBar=bar([["item",armor],["pref",bar([["sstm",settings]])]]);
+    const guardScenes=new Map([[system,catalog.encounter(system,new DataView(Uint8Array.from(guardBar).buffer))]]);
+    const defenseView=new DataView(view.buffer.slice(0));
+    catalog.tune(defenseView,{...p,edits:[["lvpm","99","Strength",86],["lvpm","99","MaxStrength",30],
+      ["lvpm","99","MinStrength",10],["lvup","0/0","Defense",28],["atkp","1","Power",150],
+      ["atkp","1","Type",1],["atkp","0","Power",50],["plrp","0","Hp",60]]});
+    const incoming=(options={},edits=[])=>catalog.runIncoming(defenseView,guardScenes,{...p,edits},{
+      enemyLevel:99,armor:[9,35,35,35],attacks:[{id:7,count:3}],...options});
+    const guarded=incoming({attacks:[{id:7,count:3,guard:true,expect:16},{id:8,guard:true,expect:15}]});
+    assert.deepEqual([guarded.defense,guarded.general,guarded.stat,guarded.failed],[44,47,30,[2]]);
+    assert.deepEqual(guarded.hits.map(h=>[h.sub,h.lost,h.blocked]),[[0,22,false],[0,22,false],[2,0,true],[0,0,true]]);
+    assert.equal(incoming({armor:[35,35,35,9]}).general,48);
+    assert.equal(incoming({},[["lvup","0/0","Defense",100]]).stat,10);
+    assert.equal(incoming({},[["lvpm","99","MaxStrength",18]]).hits[0].base,13);
+    assert.equal(incoming({hp:15,extraItems:[542]}).hits[0].damage,11);
+    assert.equal(incoming({hp:16,extraItems:[542]}).hits[0].damage,22);
+    assert.equal(incoming({hp:30,extraItems:[542]},[[system,"stat/9","Ability",542],
+      [system,"sstm/0","DefenseMasterRatio",25]]).hits[0].damage,6);
+    assert.equal(incoming({hp:16,extraItems:[542]},[[system,"sstm/0","DefenseMaster",0.5]]).hits[0].damage,11);
+    const lethal={difficulty:"Critical",extraItems:[415,416],attacks:[{id:7,count:2},{id:8}]};
+    assert.deepEqual(incoming(lethal).hits.map(h=>h.saved),["Second Chance","Once More",null]);
+    assert.equal(incoming(lethal).ko,3);
+    assert.equal(incoming({...lethal,attacks:[{id:7},{id:8,linked:true}]}).remaining,1);
+    assert.equal(incoming({...lethal,hp:1}).ko,1);
+    assert.throws(()=>incoming({},[["atkp","1","Type",3]]),/type/);
+    for (const bad of [{armor:[123]},{armor:Array(5).fill(9)},{hp:61},{extraItems:[123]},{enemyLevel:0},
+      {playerLevel:2},{difficulty:"Easy"},{attacks:[]},{attacks:[{id:7,linked:true}]},{attacks:[{id:7,count:33}]},
+      {attacks:[{id:7,guard:1}]},{hp:1,attacks:[{id:7},{id:99}]}]) assert.throws(()=>incoming(bad));
     weapon(Array(5).fill([0,8,7]));
     const full=simulate().contact.hits;
     assert.equal(full.filter(h=>h.full).length,1);

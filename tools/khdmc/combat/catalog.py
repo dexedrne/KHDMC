@@ -23,8 +23,9 @@ for path, a in ACTORS.items():
     sites = SITES[a['routine_group']]
     actors[path] = dict(ids=a['object_ids'], ordinal=int(a['ordinal']), helper=int(a['helper_pc']),
                         branches=[[int(s['branch_pc']), s['action'], s['matching_arm']] for s in sites])
-# Headerless enemy levels, 6 words per row. Keep the last 3 words untouched.
-tables = dict(TABLES, lvpm=[12, {"HpPercent": [0, "<H"], "Strength": [2, "<H"], "Defense": [4, "<H"]}])
+# Headerless enemy levels, 6 words per row. Preserve the last word.
+tables = dict(TABLES, lvpm=[12, {"HpPercent": [0, "<H"], "Strength": [2, "<H"], "Defense": [4, "<H"],
+                              "MaxStrength": [6, "<H"], "MinStrength": [8, "<H"]}])
 data = dict(files=files, tables=tables, actors=actors, style=MODEL, ranks=RANKS, recovery=RECOVERY)
 # One inventory entry per line keeps hash and size changes easy to review.
 print('const COMBAT_DATA = {')
