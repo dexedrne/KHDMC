@@ -835,15 +835,34 @@
   function contactInput() {
     const number=id=>!$(id).value && !$(id).validity.badInput ? null : $(id).valueAsNumber;
     return $("contactOn").checked ? {contact:{link:$("contactLink").checked,from:number("contactFrom"),
-      until:number("contactUntil"),expectHits:number("expectHits"),expectPower:number("expectPower")}} : {};
+      until:number("contactUntil"),expectHits:number("expectHits"),expectPower:number("expectPower"),
+      enemy:$("damageRow").value==="" ? undefined : {row:Number($("damageRow").value),
+        level:number("enemyLevel"),playerLevel:number("playerLevel"),expectDamage:number("expectDamage")}}} : {};
   }
   function paintContacts() {
     const {original,edited,input}=chainRun, report=chainRun[contactSide].contact;
-    const format=q=>units(q.hits.length,"hit")+" · "+q.power+" power · "+q.drive+" drive · "+q.revenge+" revenge";
+    const format=q=>units(q.hits.length,"hit")+" · "+q.power+" power · "+q.drive+" drive · "+q.revenge+" revenge"+
+      (q.damage ? " · "+q.damage.total+" damage · "+q.damage.remaining+"/"+q.damage.hp+" HP"+
+        (q.damage.ko===null ? "" : " · KO frame "+q.damage.ko) : "");
     const totals=$("contactTotals");
     totals.replaceChildren(node("div","Original · "+format(original.contact)),node("strong","Edited · "+format(edited.contact)));
     const {expectHits,expectPower,from}=input.contact;
-    if (expectHits!==null || expectPower!==null) {
+    const d=report.damage, panel=$("damageStats");
+    panel.hidden=$("damageHead").hidden=$("hpHead").hidden=!d;
+    panel.replaceChildren();
+    if (d) {
+      function edit(label,name,row,key) {
+        const button=node("button",label);
+        button.onclick=()=>goToBattle(name,row,key);
+        panel.append(button);
+      }
+      edit("Enemy "+d.id+" · "+d.hp+" HP","enmp",d.row,"Health[0]");
+      edit("Strength "+d.strength,"lvup",d.levelRow,"Strength");
+      edit("Magic "+d.magic,"lvup",d.levelRow,"Magic");
+      panel.append(node("small","Defense "+d.defense+" · Stat floor "+d.floor+" · Cap "+(d.cap ?? "none")+
+        " · General "+d.general+"%. Choose damage to edit the enemy’s weakness."));
+    }
+    if (expectHits!==null || expectPower!==null || input.contact.enemy?.expectDamage!=null) {
       const err=edited.contact.failed;
       totals.append(node("div",err.length ? "Failed expectations · "+err.join(", ") : "Hit expectations passed",err.length ? "warn" : "accent"));
     }
@@ -891,6 +910,17 @@
       });
       tr.insertCell().textContent=hit.sub;
       button(hit.power,()=>goToBattle("atkp",hit.row,"Power"));
+      if (d) {
+        button(hit.damage,()=>goToBattle("enmp",d.row,hit.element+"Weakness"));
+        const detail=(hit.usesMagic ? "Magic" : "Strength")+" after defense and limits "+hit.stat+
+          " · "+hit.element+" "+hit.resistance+"% · General "+d.general+"%";
+        const link=tr.lastChild.firstChild;
+        link.title=detail;
+        link.setAttribute("aria-label",hit.damage+" damage · "+detail+". Edit weakness");
+        const hp=tr.insertCell();
+        hp.textContent=hit.remaining;
+        hp.className="accent";
+      }
       button(hit.interval,()=>goToBattle("atkp",hit.row,"Interval"));
       tr.insertCell().textContent=hit.drive;
       tr.insertCell().textContent=hit.revenge;
@@ -920,6 +950,11 @@
     $("contactUntil").value=c.contact?.until ?? "";
     $("expectHits").value=c.contact?.expectHits ?? "";
     $("expectPower").value=c.contact?.expectPower ?? "";
+    const e=c.contact?.enemy;
+    $("damageRow").value=e?.row ?? "";
+    $("enemyLevel").value=e?.level ?? 1;
+    $("playerLevel").value=e?.playerLevel ?? 1;
+    $("expectDamage").value=e?.expectDamage ?? "";
     contactSide="edited";
     $("chainPlayer").value=c.player;
     $("chainGear").value=c.gear.join(" ");
@@ -938,6 +973,9 @@
     $("chainPanel").hidden=!ready;
     if (!ready) return;
     $("contactHelp").hidden=scenes.has(Combat.chainWeapon);
+    const enemy=$("damageRow"), previous=enemy.value;
+    enemy.replaceChildren(new Option("Off",""),...(edited.enmp?.ids ?? []).map(id=>
+      new Option("Row "+id+" · ID "+edited.enmp.field(id,"Id"),id,false,id===previous)));
     const select=$("chainPlayer"), last=select.value;
     select.replaceChildren(...edited.plrp.ids.map(id=>new Option("Row "+id+" · Character "+edited.plrp.field(id,"Character"),id,false,id===last)));
     if (!$("chainInputs").rows.length) setChain(Combat.chainCase({presses:[0,21,22,48,78,108].map(frame=>({frame}))}));
@@ -948,6 +986,7 @@
     body.replaceChildren();
     $("contactPanel").hidden=true;
     $("contactControls").hidden=!$("contactOn").checked;
+    for (const id of ["enemyLevel","playerLevel","expectDamage"]) $(id).disabled=$("damageRow").value==="";
     const auto=$("contactOn").checked && $("contactLink").checked;
     $("chainStep").hidden=true;
     $("chainLimits").textContent="";
@@ -1053,6 +1092,7 @@
     if ($("contactOn").checked) {
       $("expectHits").value=id==="clearRun" ? "" : chainRun.edited.contact.hits.length;
       $("expectPower").value=id==="clearRun" ? "" : chainRun.edited.contact.power;
+      $("expectDamage").value=id==="clearRun" ? "" : chainRun.edited.contact.damage?.total ?? "";
     }
     for (const tr of $("chainInputs").rows)
       tr.querySelector("[name=expect]").value=id==="clearRun" ? "" : chainRun.edited.steps[tr.sectionRowIndex].selected?.motion ?? 0;

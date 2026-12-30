@@ -1186,6 +1186,48 @@ function createCombatTools(data) {
     }
     return {start,advance,finish};
   }
+  // Base solo damage from core/bossfight.lua and core/damage.lua. Continue
+  // after lethal hits so two recipes can be compared over the same span.
+  function projectDamage(view,{plrp,lvup,enmp,atkp},player,gear,enemy,report) {
+    const row=String(enemy.row);
+    check(enmp?.ids.includes(row),"Unknown enemy row.");
+    const field=k=>enmp.field(row,k);
+    const character=plrp.field(String(player),"Character");
+    const group=lvup?.groups?.find(ids=>ids.includes(character));
+    const levelRow=group?.[0]+"/"+(enemy.playerLevel-1);
+    check(group && lvup.ids.includes(levelRow),"Missing level for character "+character+".");
+    let levels;
+    for (let i=0;i<view.getUint32(4,true);i++) if (memberName(view,i)==="lvpm") {
+      check(!levels,"Duplicate enemy level table.");
+      levels=member(view,i);
+    }
+    check(levels?.byteLength===99*12,"Expected 99 enemy levels in lvpm.");
+    const offset=(enemy.level-1)*12;
+    const hp=Math.ceil(field("Health[0]")*levels.getUint16(offset,true)/100);
+    check(hp>0,"Choose an enemy with positive main HP.");
+    const defense=levels.getUint16(offset+4,true);
+    const floor=Math.max(1,Math.ceil(field("MinDamage")*hp/10000));
+    const cap=Math.ceil(field("MaxDamage")*hp/10000);
+    const strength=lvup.field(levelRow,"Strength")+gear.attack;
+    const magic=lvup.field(levelRow,"Magic")+gear.magic;
+    const general=field("GeneralWeakness") & 255;
+    const elements=["Physical","Fire","Ice","Thunder","Dark","Light","General"];
+    let total=0,ko=null;
+    for (const hit of report.hits) {
+      const element=elements[atkp.field(hit.row,"Element")];
+      check(element,"Unknown attack element on row "+hit.row+".");
+      const resistance=field(element+"Weakness") & 255;
+      const usesMagic=atkp.field(hit.row,"CriticalAdjust")===1;
+      const stat=Math.max(floor,Math.min(cap || Infinity,(usesMagic ? magic : strength)-defense));
+      const damage=Math.ceil(hit.power*stat*resistance*general/1000000);
+      total+=damage;
+      if (ko===null && total>=hp) ko=hit.frame;
+      Object.assign(hit,{element,resistance,usesMagic,stat,damage,remaining:Math.max(0,hp-total)});
+    }
+    report.damage={row,id:field("Id"),hp,defense,floor,cap:cap || null,general,levelRow,strength,magic,
+      total,remaining:Math.max(0,hp-total),ko};
+    if (enemy.expectDamage!==null && total!==enemy.expectDamage) report.failed.push("damage");
+  }
   function chainCase(input) {
     const defaults={player:0,air:false,target:"locked",cos:1,gear:[],extraItems:[],presses:[],contact:undefined};
     function options(obj,base) {
@@ -1195,11 +1237,19 @@ function createCombatTools(data) {
     }
     const c=options(input,defaults);
     if (c.contact!==undefined) {
-      const v=options(c.contact,{from:0,until:null,link:true,expectHits:null,expectPower:null});
+      const v=options(c.contact,{from:0,until:null,link:true,expectHits:null,expectPower:null,enemy:undefined});
       check(Number.isSafeInteger(v.from) && v.from>=0 && (v.until===null || Number.isSafeInteger(v.until) && v.until>v.from),
         "Use a nonnegative first contact frame and a later end frame or leave the end blank.");
       check(typeof v.link==="boolean" && [v.expectHits,v.expectPower].every(x=>x===null || Number.isSafeInteger(x) && x>=0),
         "Check hit mode and use nonnegative whole hit and power totals or leave them blank.");
+      if (v.enemy!==undefined) {
+        const e=options(v.enemy,{row:null,level:1,playerLevel:1,expectDamage:null});
+        check(Number.isSafeInteger(e.row) && e.row>=0,"Choose an enemy row.");
+        check([e.level,e.playerLevel].every(n=>Number.isInteger(n) && n>=1 && n<=99),"Use levels from 1 to 99.");
+        check(e.expectDamage===null || Number.isSafeInteger(e.expectDamage) && e.expectDamage>=0,
+          "Use a nonnegative whole damage total or leave it blank.");
+        v.enemy=e;
+      } else delete v.enemy;
       c.contact=v;
     } else delete c.contact;
     check(Number.isSafeInteger(c.player) && c.player>=0 && typeof c.air==="boolean","Choose a player row and starting stance.");
@@ -1230,6 +1280,7 @@ function createCombatTools(data) {
     const player=players.find(a=>a.row===String(c.player));
     check(player,"Unknown player row.");
     const items=player.slots.filter(s=>s.ability && s.equipped).map(s=>s.item);
+    const bonuses={attack:0,magic:0};
     if (c.gear.length) {
       const gear=csvTable(original,p,"item",scenes).records, stats=csvTable(original,p,"stat",scenes).records;
       for (const id of c.gear) {
@@ -1239,6 +1290,8 @@ function createCombatTools(data) {
         check(row,"Missing equipment stat "+stat+".");
         const ability=row.field("Ability");
         if (ability) items.push(ability);
+        bonuses.attack+=row.field("Attack");
+        bonuses.magic+=row.field("Magic");
       }
     }
     items.push(...c.extraItems);
@@ -1311,8 +1364,10 @@ function createCombatTools(data) {
       step.matches=expect===null ? null : expect===(step.selected?.motion ?? 0);
       steps.push(step);
     }
+    const contact=preview?.finish();
+    if (c.contact?.enemy) projectDamage(original,grid,c.player,bonuses,c.contact.enemy,contact);
     return {items,stats:[...stats],limits,clips:[...clips.values()],steps,
-      ...(preview && {contact:preview.finish()}),
+      ...(contact && {contact}),
       failed:steps.filter(s=>s.matches===false).map(s=>s.frame)};
   }
   function shiftMotion(scenes,p,path,slot,group,offset) {

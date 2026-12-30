@@ -1,0 +1,10 @@
+{
+  "player": 1,
+  "gear": [480],
+  "air": true,
+  "extraItems": [270],
+  "presses": [{"frame": 0, "expect": 192}],
+  "contact": {"expectHits": 5, "expectPower": 180,
+    "enemy": {"row": 48, "level": 20, "playerLevel": 50, "expectDamage": 35}
+  }
+}

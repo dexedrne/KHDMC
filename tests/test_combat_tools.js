@@ -558,7 +558,14 @@ async function test() {
       table[at+41]=1;
       table[at+42]=2;
     }
-    const raw=bar([["plrp",player],["bons",bonus],["lvup",level],["fmlv",form],["ptya",routes],["atkp",table]]);
+    const enemies=Buffer.alloc(8+92), levels=Buffer.alloc(99*12);
+    enemies.writeUInt32LE(1,4);
+    enemies.writeUInt16LE(19,12);
+    for (let i=0;i<7;i++) enemies.writeUInt16LE(100,80+i*2);
+    levels.writeUInt16LE(50,98*12);
+    levels.writeUInt16LE(10,98*12+4);
+    const raw=bar([["plrp",player],["bons",bonus],["lvup",level],["fmlv",form],["ptya",routes],
+      ["atkp",table],["enmp",enemies],["lvpm",levels]]);
     const view=new DataView(Uint8Array.from(raw).buffer);
     function weapon(events) {
       const bytes=Buffer.from([events.length,0,4+10*events.length,0,
@@ -584,6 +591,26 @@ async function test() {
     assert.equal(simulate({from:5},[["atkp","1","Power",0]], [0,6]).steps[1].gate,"Miss");
     for (const bad of [{from:-1},{until:0},{link:1},{expectPower:-1},{expectHits:2.5},{unknown:true}])
       assert.throws(()=>simulate(bad));
+    const enemy={row:0,level:99,expectDamage:14};
+    const damage=(edits=[],options={})=>catalog.runChain(view,chainScenes,{...p,edits:[
+      ["lvup","0/0","Strength",30],["lvup","0/0","Magic",90],[system,"stat/123","Attack",10],...edits]},
+      {gear:[480],contact:{enemy:{...enemy,...options}},presses:[{frame:0}]}).contact;
+    const baseDamage=damage();
+    assert.deepEqual(baseDamage.hits.map(h=>[h.damage,h.remaining]),[[4,6],[2,4],[2,2],[3,0],[3,0]]);
+    assert.deepEqual([baseDamage.damage.hp,baseDamage.damage.ko,baseDamage.failed],[10,9,[]]);
+    const weaker=damage([["enmp","0","PhysicalWeakness",0]]);
+    assert.deepEqual([weaker.damage.total,weaker.damage.ko,weaker.failed],[0,null,["damage"]]);
+    const fire=damage([["atkp","1","CriticalAdjust",1],["atkp","1","Element",1],
+      ["enmp","0","FireWeakness",306],["enmp","0","GeneralWeakness",75]]);
+    assert.deepEqual([fire.hits[0].stat,fire.hits[0].resistance,fire.hits[0].damage],[80,50,4]);
+    assert.equal(damage([["enmp","0","MaxDamage",1001]]).hits[0].stat,2);
+    assert.equal(damage([["enmp","0","MinDamage",35000]]).hits[0].stat,35);
+    assert.throws(()=>damage([["atkp","1","Element",7]]),/element/);
+    assert.throws(()=>damage([["enmp","0","Health[0]",0]]),/positive main HP/);
+    for (const invalid of [{row:1},{row:-1},{row:"0"},{level:100},{level:0},{playerLevel:2},
+      {playerLevel:1.5},{expectDamage:-1},{expectDamage:"14"},{unknown:true}])
+      assert.throws(()=>damage([],invalid));
+    assert.equal(simulate().contact.damage,undefined);
     weapon(Array(5).fill([0,8,7]));
     const full=simulate().contact.hits;
     assert.equal(full.filter(h=>h.full).length,1);

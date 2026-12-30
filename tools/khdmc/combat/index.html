@@ -105,6 +105,9 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #contactControls .fields{grid-template-columns:repeat(auto-fit,minmax(144px,1fr))}
 #contactTotals{font-size:14px;font-variant-numeric:tabular-nums}
 #contactTotals strong{color:var(--green)}
+#damageStats{margin-top:10px}
+#contactHits .accent{font-variant-numeric:tabular-nums}
+@media(min-width:960px){#contactPanel:has(#damageStats:not([hidden])) .grid{grid-template-columns:2fr 3fr}}
 #contactBars{display:grid;gap:5px}
 #contactBars button{text-align:left;font-size:13px}
 #contactBars .track{background:#11151b;height:13px;margin-top:6px}
@@ -287,6 +290,14 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </div>
 <label><input id="contactLink" type="checkbox" checked> Use projected hits for follow-ups</label>
 <p>Only hits before a press count toward that link. Combo Master can still allow a miss. Clear this option to set Hit manually.</p>
+<h3>Base damage</h3>
+<div class="fields">
+<label>Enemy row<select id="damageRow"><option value="">Off</option></select></label>
+<label>Enemy level<input id="enemyLevel" type="number" min="1" max="99" value="1"></label>
+<label>Player level<input id="playerLevel" type="number" min="1" max="99" value="1"></label>
+<label>Expected damage<input id="expectDamage" type="number" min="0" placeholder="Optional"></label>
+</div>
+<small>Select an enemy to test main HP using the levels above and your listed equipment. The estimate excludes ability boosts and difficulty modifiers. Hits continue past zero HP.</small>
 </div>
 </section>
 <div class="grid">
@@ -312,6 +323,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="row"><h2>Hit timeline</h2><div class="actions"><button id="contactOriginal">Original</button><button id="contactEdited">Edited</button></div></div>
 <p>Each positive-power attack window assumes continuous overlap during contact. Power, DriveDrain and RevengeDamage are sums of battle fields. Actual damage and collision depend on gameplay.</p>
 <div id="contactTotals" role="status"></div>
+<div id="damageStats" class="actions" hidden></div>
 <div class="grid">
 <div>
 <h3>Attack windows</h3>
@@ -321,7 +333,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div>
 <h3>Projected hits</h3>
 <small>Choose an ID to trace its window. Power and interval open the current battle row.</small>
-<div class="list"><table><thead><tr><th>Frame</th><th>ID</th><th>Sub</th><th>Power</th><th>Interval</th><th>Drive</th><th>Revenge</th></tr></thead><tbody id="contactHits"></tbody></table></div>
+<div class="list"><table><thead><tr><th>Frame</th><th>ID</th><th>Sub</th><th>Power</th><th id="damageHead" hidden>Damage</th><th id="hpHead" hidden>HP left</th><th>Interval</th><th>Drive</th><th>Revenge</th></tr></thead><tbody id="contactHits"></tbody></table></div>
 </div>
 </div>
 </section>
@@ -640,7 +652,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.38 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.39 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

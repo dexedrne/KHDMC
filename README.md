@@ -2,13 +2,15 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Combat Tools 1.38](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.38.0/KHDMC-Combat-Tools-1.38.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.38.0/KHDMC-Combat-Tools-1.38.0-GMod.zip)
+**[Download KHDMC Combat Tools 1.39](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.39.0/KHDMC-Combat-Tools-1.39.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.39.0/KHDMC-Combat-Tools-1.39.0-GMod.zip)
 
-[Modified Keyblades](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip) · [Standalone source and tests](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.38.0/KHDMC-Combat-Tools-1.38.0-Source.zip) · [Browse source](tools/khdmc)
+[Modified Keyblades](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip) · [Standalone source and tests](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.39.0/KHDMC-Combat-Tools-1.39.0-Source.zip) · [Browse source](tools/khdmc)
 
 Extract the tools ZIP and choose an offline editor. Both run without Garry’s Mod.
 
 **KHDMC Combat Tools** — Open `KHDMC Combat Tools.html` and choose your compatible PC mod folder. Under **Encounters**, select a room to change spawn positions and delays or a mission to edit rewards and command parameters. You can also edit 12 battle tables, tune style ranks and choose harder enemy scripts. For battle tables alone, open `00battle.bin`.
+
+**Compare damage** — In **Combo chains**, open `examples/damage-chain.json` and load `examples/attack.json`. The same five hits go from 29 to 35 base damage against enemy row 48. Change either level, click a hit’s damage to edit the enemy’s weakness or save a damage test for the command line.
 
 **Preview repeat hits** — In **Combo chains**, open `examples/repeat-hits.json` with both `obj/P_EX100.mset` and `obj/W_EX010.mset` in your source folder. Load `examples/attack.json` to check five hits totaling 180 raw power. Try `examples/rapid-hits.json` to compare eight lighter hits totaling 150. The preview assumes a target stays within reach.
 
@@ -54,7 +56,7 @@ Try `examples/combat-recipe.json` or use **Compare edited file** to import exist
 
 **Battle Lab** — Open `Battle Lab.html`. Under **Combos**, try **Flash deflect**. Move the incoming strike from frame 21 to 22. The swing gives way to Reflect. Choose **Flash counter** to practice the counterattack, or **Slapshot** for a quick close-range opener. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
 
-Battle Lab opens projects from 1.0 through 1.37. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
+Battle Lab opens projects from 1.0 through 1.38. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
 
 ## Combat preview
 

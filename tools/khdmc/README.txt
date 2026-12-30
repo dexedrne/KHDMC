@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.38
+KHDMC Combat Tools 1.39
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -185,6 +185,41 @@ link (use projected hits, default true), expectHits and expectPower
 The --chain report lists failed motion frames in failed and failed
 totals in contact.failed. Either kind of mismatch returns code 2.
 Each hit uses a zero-based window index into contact.windows.
+
+Compare damage against an enemy
+--------------------------------
+
+1. With the same four files, open examples/damage-chain.json in
+   Combo chains. The level 50 player has item 480 equipped. The
+   level 20 enemy on row 48 starts with 128 HP.
+2. Load examples/attack.json. The first hit deals 11 damage and
+   the next four deal 6 each. The total goes from 29 to 35 and
+   the edited chain leaves 93 HP.
+3. Choose a damage number to open the matching enemy weakness.
+   Set PhysicalWeakness to 0 and apply it. Return to Combo chains.
+   The five hits still total 180 power, but now deal zero damage.
+   Only the damage check fails. Undo to restore the previous result.
+4. Change levels or select another enemy. Use edited results to pin
+   the new totals and Save chain to rerun the test with --chain.
+
+The player row selects a character in lvup. Only listed gear adds
+Attack and Magic. CriticalAdjust 1 uses Magic, other hits use Strength.
+Enemy level selects the HP percentage and Defense in lvpm. The preview
+uses the main Health[0] pool. MaxDamage and MinDamage limit the stat
+after Defense using ten-thousandths of scaled HP. Each hit multiplies
+power by that stat and the low bytes of the elemental and general
+weakness percentages, divides by 1,000,000 and rounds up.
+
+This is a solo base estimate. It skips difficulty, ability boosts,
+scripted invulnerability and phase changes. The first lethal frame is
+marked KO. The chain continues counting damage past zero HP. A zero
+damage hit can still enable a follow-up if its power is positive.
+
+In chain JSON, contact.enemy needs row (zero-based enmp row). Set
+level and playerLevel from 1 to 99. Both default to 1. Optional
+expectDamage checks the entire chain including overkill. The report
+includes contact.damage and per-hit damage, stat and remaining HP.
+Omit enemy to keep the power-only timeline.
 
 Test combo priority
 -------------------
@@ -761,6 +796,7 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --edit-ability 265 bons 266 preview
     node combat.js "/path/to/mod" --edit-ability 265 all 266 preview
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
+    node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/ground-chain.json ../examples/loadout.json
     node combat.js "/path/to/mod" --chain ../examples/air-chain.json ../examples/timing.json
     node combat.js "/path/to/mod" --routes
@@ -995,7 +1031,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.37.
+Open project reads projects saved by Tools 1.0 through 1.38.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1491,7 +1527,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.38.0-GMod.zip
+extract KHDMC-Combat-Tools-1.39.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
