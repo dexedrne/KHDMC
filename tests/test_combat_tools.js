@@ -546,6 +546,49 @@ async function test() {
     for (const invalid of [{presses:[]},{presses:[{frame:0},{frame:0}]},{presses:[{frame:0,hit:1}]},
       {presses:[{frame:0,expect:-1}]},{presses:Array(65).fill({frame:0})},{gear:[265]},{extraItems:[480]},
       {player:1},{target:"bad"},{cos:2},{ability:93}]) assert.throws(()=>run(invalid));
+    assert.throws(()=>run({contact:{}}),/W_EX010/);
+    const table=Buffer.alloc(8+4*48);
+    table.writeUInt32LE(4,4);
+    for (const [i,id,sub,power,interval] of [[0,7,2,4,2],[1,7,0,12,3],[2,8,0,10,0],[3,7,0,99,1]]) {
+      const at=8+i*48;
+      table.writeUInt16LE(sub,at);
+      table.writeUInt16LE(id,at+2);
+      table.writeUInt16LE(power,at+6);
+      table.writeUInt16LE(interval,at+38);
+      table[at+41]=1;
+      table[at+42]=2;
+    }
+    const raw=bar([["plrp",player],["bons",bonus],["lvup",level],["fmlv",form],["ptya",routes],["atkp",table]]);
+    const view=new DataView(Uint8Array.from(raw).buffer);
+    function weapon(events) {
+      const bytes=Buffer.from([events.length,0,4+10*events.length,0,
+        ...events.flatMap(([a,b,id])=>[a,0,b,0,10,2,id,0,1,0])]);
+      const anim=bar([["mot",motion,9],["trig",bytes,16]]);
+      const file=bar(Array.from({length:9},(_,i)=>["test",i===8 ? anim : Buffer.alloc(0),17]));
+      chainScenes.set(catalog.chainWeapon,catalog.encounter(catalog.chainWeapon,new DataView(Uint8Array.from(file).buffer)));
+    }
+    weapon([[2,9,7],[9,15,8]]);
+    const simulate=(contact={},edits=[],times=[0])=>catalog.runChain(view,chainScenes,{...p,edits},
+      {contact,presses:times.map(frame=>({frame}))});
+    const result=simulate({expectHits:5,expectPower:40}).contact;
+    assert.deepEqual(result.hits.map(h=>[h.frame,h.sub,h.copy]),[[2,0,1],[5,2,1],[7,2,1],[9,0,1],[10,0,2]]);
+    assert.deepEqual([result.drive,result.revenge,result.failed],[5,10,[]]);
+    assert.deepEqual(simulate({from:3,until:9}).contact.hits.map(h=>h.frame),[3,6,8]);
+    assert.deepEqual(simulate({expectHits:2,expectPower:1}).contact.failed,["hits","power"]);
+    assert.equal(simulate({},[["atkp","1","Interval",0]]).contact.power,32);
+    assert.equal(simulate({},[[catalog.chainWeapon,"8/range/1","Param1",7]]).contact.windows[1].twin,false);
+    const miss=simulate({from:5},[],[0,5,6]);
+    assert.deepEqual(miss.steps.map(s=>s.gate),["Start","Miss","Combo"]);
+    assert.equal(miss.contact.windows[0].stop,6);
+    assert.equal(simulate({from:5,link:false},[],[0,5]).steps[1].gate,"Combo");
+    assert.equal(simulate({from:5},[["atkp","1","Power",0]], [0,6]).steps[1].gate,"Miss");
+    for (const bad of [{from:-1},{until:0},{link:1},{expectPower:-1},{expectHits:2.5},{unknown:true}])
+      assert.throws(()=>simulate(bad));
+    weapon(Array(5).fill([0,8,7]));
+    const full=simulate().contact.hits;
+    assert.equal(full.filter(h=>h.full).length,1);
+    assert.equal(full.filter(h=>h.window===4).length,1);
+    assert.equal(full.length,17);
   }
   {
     const section=Buffer.alloc(24+5*68);

@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.37
+KHDMC Combat Tools 1.38
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -140,6 +140,51 @@ jumping route switches to air for the rest of the test. The tester
 does not simulate landing, movement, collisions, input buffering or
 form overrides. Use a separate case for a new starting stance. Gear
 and ability IDs let you test combinations without AP or slot limits.
+
+Preview repeat hits
+-------------------
+
+1. Include obj/W_EX010.mset alongside the files for Combo chains.
+   Use Open chain for examples/repeat-hits.json. The hit timeline
+   projects weapon attack 1882 at frames 8, 16, 24, 32 and 40. The
+   original sums to 150 power and fails the expected 180.
+2. Open recipe with examples/attack.json. The first hit uses 60 power
+   and the next four use 30 each. Both checks now pass. Switch between
+   Original and Edited. The totals add Power, DriveDrain and
+   RevengeDamage from each selected battle row. Actual HP loss and
+   gauge changes depend on gameplay.
+3. Try examples/rapid-hits.json. The shorter intervals produce eight
+   hits with 150 total power. Both previous expectations now fail.
+   Choose Use edited results and Save chain for a new test. Both
+   recipes affect all uses of the edited attack rows.
+4. Click a timeline bar for Motion scripts or an attack ID for Attack
+   links. Choose power or interval to edit the current battle row.
+   Set End frame to 24 to stop before frame 24. Clear the end to
+   continue through the last swing. Turning off Preview hits restores
+   your manual inputs.
+
+Preview hits assumes one enemy stays within reach of every damaging
+window in the contact span. It uses body and weapon ranges 10 and 33.
+A swing stops at its body motion end or the next accepted press.
+A hit on the press frame cannot enable that press. Clear Use projected
+hits for follow-ups to drive the chain with manual Hit choices while
+still seeing the projection. No collision geometry is tested.
+
+The first row for each SubId is used in ascending SubId order. The
+last row repeats. Windows without SubId 0 or with zero initial power
+are omitted from the hit count. Every window has its own hit counter.
+An interval of zero prevents a repeat. Four timers are shared across
+swings. If all are busy, the hit lands once. Adjacent attacks on the
+same group in one file can start a second copy one frame later when
+the attack ID changes and the new window lasts at least two frames.
+
+In chain JSON, add a contact object to enable this preview. Its fields
+are from (first frame, default 0), until (exclusive end or null),
+link (use projected hits, default true), expectHits and expectPower
+(optional totals). Omit contact for the original three-file test.
+The --chain report lists failed motion frames in failed and failed
+totals in contact.failed. Either kind of mismatch returns code 2.
+Each hit uses a zero-based window index into contact.windows.
 
 Test combo priority
 -------------------
@@ -715,6 +760,7 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --edit-ability 265 "plrp/0/Items[9]" 266 preview start.json
     node combat.js "/path/to/mod" --edit-ability 265 bons 266 preview
     node combat.js "/path/to/mod" --edit-ability 265 all 266 preview
+    node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/ground-chain.json ../examples/loadout.json
     node combat.js "/path/to/mod" --chain ../examples/air-chain.json ../examples/timing.json
     node combat.js "/path/to/mod" --routes
@@ -949,7 +995,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.36.
+Open project reads projects saved by Tools 1.0 through 1.37.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1445,7 +1491,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.37.0-GMod.zip
+extract KHDMC-Combat-Tools-1.38.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

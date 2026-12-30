@@ -1,0 +1,7 @@
+{
+  "player": 1,
+  "air": true,
+  "extraItems": [270],
+  "presses": [{"frame": 0, "expect": 192}],
+  "contact": {"expectHits": 5, "expectPower": 180}
+}

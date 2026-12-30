@@ -831,14 +831,96 @@
     remove.onclick=()=>{tr.remove();runPresses();};
     tr.insertCell().append(remove);
   }
+  let contactSide="edited";
+  function contactInput() {
+    const number=id=>!$(id).value && !$(id).validity.badInput ? null : $(id).valueAsNumber;
+    return $("contactOn").checked ? {contact:{link:$("contactLink").checked,from:number("contactFrom"),
+      until:number("contactUntil"),expectHits:number("expectHits"),expectPower:number("expectPower")}} : {};
+  }
+  function paintContacts() {
+    const {original,edited,input}=chainRun, report=chainRun[contactSide].contact;
+    const format=q=>units(q.hits.length,"hit")+" · "+q.power+" power · "+q.drive+" drive · "+q.revenge+" revenge";
+    const totals=$("contactTotals");
+    totals.replaceChildren(node("div","Original · "+format(original.contact)),node("strong","Edited · "+format(edited.contact)));
+    const {expectHits,expectPower,from}=input.contact;
+    if (expectHits!==null || expectPower!==null) {
+      const err=edited.contact.failed;
+      totals.append(node("div",err.length ? "Failed expectations · "+err.join(", ") : "Hit expectations passed",err.length ? "warn" : "accent"));
+    }
+    $("contactOriginal").setAttribute("aria-pressed",contactSide==="original");
+    $("contactEdited").setAttribute("aria-pressed",contactSide==="edited");
+    const bars=$("contactBars"), body=$("contactHits");
+    bars.replaceChildren();
+    body.replaceChildren();
+    const start=chainRun.input.presses[0].frame;
+    const extent=Math.max(1,...report.windows.map(w=>w.end-start));
+    const tracks=[];
+    function mark(track,a,b,cls) {
+      if (b<=a) return;
+      const marker=node("i",undefined,cls);
+      marker.style.left=(a-start)*100/extent+"%";
+      marker.style.width=(b-a)*100/extent+"%";
+      track.append(marker);
+    }
+    if (!report.windows.length) bars.append(node("small","No hit windows found for these slots."));
+    for (const w of report.windows) {
+      const a=Math.max(w.start,from), b=w.stop;
+      const info=w.reason || (b<=a ? "Outside contact or cut short" : a+"–"+b+(w.twin ? " · Two copies" : ""));
+      const button=node("button",(w.path===Combat.chainWeapon ? "Weapon" : "Body")+" · "+w.attack+" · Group "+w.group+" · "+info);
+      const track=node("span",undefined,"track");
+      mark(track,w.start,w.end,"unused");
+      if (!w.reason) mark(track,a,b);
+      tracks.push(track);
+      button.append(track);
+      button.onclick=()=>openWindow(w.path,w.slot,w.row);
+      bars.append(button);
+    }
+    for (const hit of report.hits) {
+      const w=report.windows[hit.window], tr=body.insertRow();
+      const button=(label,fn)=>{
+        const b=node("button",label);
+        b.onclick=fn;
+        tr.insertCell().append(b);
+      };
+      mark(tracks[hit.window],hit.frame,hit.frame+1,"land");
+      tr.insertCell().textContent=hit.frame;
+      button(w.attack,()=>{
+        const id=recipe.edits.find(([path,row,k])=>path===w.path && row===w.row && k==="Param1")?.[3] ??
+          scenes.get(w.path).get(w.row).field("Param1");
+        goToAttack(String(id),w.path+"#"+w.row);
+      });
+      tr.insertCell().textContent=hit.sub;
+      button(hit.power,()=>goToBattle("atkp",hit.row,"Power"));
+      button(hit.interval,()=>goToBattle("atkp",hit.row,"Interval"));
+      tr.insertCell().textContent=hit.drive;
+      tr.insertCell().textContent=hit.revenge;
+    }
+    if (report.hits.some(h=>h.full)) totals.append(node("div","All four timers were busy. Some windows could not repeat.","warn"));
+  }
+  function openWindow(path,slot,row) {
+    $("scriptFile").value=path;
+    show("scriptPage",String(slot));
+    $("record").value=row;
+    recordFields();
+    $("record").focus();
+  }
+  $("contactOriginal").onclick=()=>{contactSide="original";paintContacts();};
+  $("contactEdited").onclick=()=>{contactSide="edited";paintContacts();};
   function chainInput() {
     const ids=id=>$(id).value.trim().split(/[\s,]+/).filter(Boolean).map(x=>/^\d+$/.test(x) ? Number(x) : NaN);
     const presses=Array.from($("chainInputs").rows,tr=>Object.fromEntries(Array.from(tr.querySelectorAll("input"),el=>
       [el.name,el.name==="hit" ? el.checked : el.name==="expect" && !el.value && !el.validity.badInput ? null : el.valueAsNumber])));
     return Combat.chainCase({player:Number($("chainPlayer").value),air:$("chainAir").value==="air",target:$("chainTarget").value,
-      cos:$("chainCos").valueAsNumber,gear:ids("chainGear"),extraItems:ids("chainExtras"),presses});
+      cos:$("chainCos").valueAsNumber,gear:ids("chainGear"),extraItems:ids("chainExtras"),presses,...contactInput()});
   }
   function setChain(c) {
+    $("contactOn").checked=!!c.contact;
+    $("contactLink").checked=c.contact?.link ?? true;
+    $("contactFrom").value=c.contact?.from ?? 0;
+    $("contactUntil").value=c.contact?.until ?? "";
+    $("expectHits").value=c.contact?.expectHits ?? "";
+    $("expectPower").value=c.contact?.expectPower ?? "";
+    contactSide="edited";
     $("chainPlayer").value=c.player;
     $("chainGear").value=c.gear.join(" ");
     $("chainExtras").value=c.extraItems.join(" ");
@@ -855,6 +937,7 @@
     $("noChain").hidden=ready;
     $("chainPanel").hidden=!ready;
     if (!ready) return;
+    $("contactHelp").hidden=scenes.has(Combat.chainWeapon);
     const select=$("chainPlayer"), last=select.value;
     select.replaceChildren(...edited.plrp.ids.map(id=>new Option("Row "+id+" · Character "+edited.plrp.field(id,"Character"),id,false,id===last)));
     if (!$("chainInputs").rows.length) setChain(Combat.chainCase({presses:[0,21,22,48,78,108].map(frame=>({frame}))}));
@@ -863,12 +946,18 @@
   function runPresses() {
     const body=$("chainResults"), list=$("chainInputs"), message=$("chainStatus");
     body.replaceChildren();
+    $("contactPanel").hidden=true;
+    $("contactControls").hidden=!$("contactOn").checked;
+    const auto=$("contactOn").checked && $("contactLink").checked;
     $("chainStep").hidden=true;
     $("chainLimits").textContent="";
     $("addPress").disabled=list.rows.length>=64;
     for (const tr of list.rows) {
       tr.querySelector("button").disabled=list.rows.length===1;
-      tr.querySelector("[name=hit]").disabled=tr.sectionRowIndex===0;
+      const hit=tr.querySelector("[name=hit]");
+      hit.disabled=auto || tr.sectionRowIndex===0;
+      hit.hidden=auto;
+      hit.nextElementSibling?.remove();
     }
     chainRun=null;
     try {
@@ -882,6 +971,7 @@
       let changed=0;
       for (const [i,step] of after.steps.entries()) {
         const old=before.steps[i], tr=body.insertRow(), link=node("button",step.frame);
+        if (auto) list.rows[i].cells[1].append(node("span",step.connected ? "Yes" : "—"));
         link.onclick=()=>inspectPress(i);
         tr.insertCell().append(link);
         tr.insertCell().textContent=old.selected?.motion ?? "—";
@@ -899,6 +989,14 @@
       message.className=after.failed.length ? "warn" : "";
       message.textContent=changed+(changed===1 ? " changed press" : " changed presses")+" · "+
         (checks ? (checks-after.failed.length)+" of "+checks+" checks passed" : "No expectations set")+". Select a frame for details.";
+      if (after.contact) {
+        $("contactPanel").hidden=false;
+        paintContacts();
+        if (after.contact.failed.length) {
+          message.className="warn";
+          message.textContent+=" Check hit totals below.";
+        }
+      }
       inspectPress(Math.min(chainStep,after.steps.length-1));
     } catch(e) {
       message.className="warn";
@@ -930,13 +1028,7 @@
       for (const w of clip.windows) {
         const label=w.type===11 ? "Combo" : w.type===50 ? "Finisher" : "Free";
         const b=node("button",label+" "+(from+w.start)+"–"+(from+w.end));
-        b.onclick=()=>{
-          $("scriptFile").value=Combat.chainMotion;
-          show("scriptPage",String(slot));
-          $("record").value=w.id;
-          recordFields();
-          $("record").focus();
-        };
+        b.onclick=()=>openWindow(Combat.chainMotion,slot,w.id);
         windows.append(b);
       }
     }
@@ -948,7 +1040,7 @@
     };
     $("chainAttacks").onclick=()=>goToAttack("route "+selected.row);
   }
-  $("chainInputs").oninput=runPresses;
+  $("chainInputs").oninput=$("contactControls").oninput=$("contactOn").oninput=runPresses;
   for (const id of ["chainCos","chainGear","chainExtras","chainTarget","chainPlayer","chainAir"]) $(id).oninput=runPresses;
   $("addPress").onclick=()=>{
     const last=$("chainInputs").rows[$("chainInputs").rows.length-1];
@@ -958,6 +1050,10 @@
     $("chainInputs").lastChild.querySelector("input").focus();
   };
   for (const id of ["clearRun","pinRun"]) $(id).onclick=()=>{
+    if ($("contactOn").checked) {
+      $("expectHits").value=id==="clearRun" ? "" : chainRun.edited.contact.hits.length;
+      $("expectPower").value=id==="clearRun" ? "" : chainRun.edited.contact.power;
+    }
     for (const tr of $("chainInputs").rows)
       tr.querySelector("[name=expect]").value=id==="clearRun" ? "" : chainRun.edited.steps[tr.sectionRowIndex].selected?.motion ?? 0;
     runPresses();
@@ -1203,13 +1299,7 @@
     for (const w of windows) {
       const title=w.path+" · "+w.row, details=node("div",undefined,"actions");
       const open=node("button",w.names.join(" / ")+" · "+w.start+" – "+(w.end===-1 ? "end" : w.end)+" · group "+w.group);
-      open.onclick=()=>{
-        $("scriptFile").value=w.path;
-        show("scriptPage",w.slots[0]);
-        $("record").value=w.row;
-        recordFields();
-        $("record").focus();
-      };
+      open.onclick=()=>openWindow(w.path,w.slots[0],w.row);
       details.append(open);
       for (const route of w.routes) {
         const b=node("button","Route "+route);

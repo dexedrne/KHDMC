@@ -99,6 +99,27 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #chainResults .pass{color:var(--green)}
 #chainWindows button{font-weight:500}
 @media(max-width:600px){#chainPanel .fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#contactPanel{margin-top:16px}
+#contactPanel .grid{margin-top:14px}
+#contactPanel .grid>div{min-width:0}
+#contactControls .fields{grid-template-columns:repeat(auto-fit,minmax(144px,1fr))}
+#contactTotals{font-size:14px;font-variant-numeric:tabular-nums}
+#contactTotals strong{color:var(--green)}
+#contactBars{display:grid;gap:5px}
+#contactBars button{text-align:left;font-size:13px}
+#contactBars .track{background:#11151b;height:13px;margin-top:6px}
+#contactBars .track:after{display:none}
+#contactBars .track i{top:3px;height:7px}
+#contactBars .track .unused{background:#637080}
+#contactBars .track .land{top:0;height:13px;background:var(--green);width:3px}
+#contactHits tr:nth-child(even){background:#14181e}
+#contactPanel td,#contactPanel th{padding:5px;font-size:13px;white-space:nowrap}
+#contactHits button{white-space:nowrap;max-width:none}
+@media(max-width:520px){
+#contactPanel td,#contactPanel th{padding:5px 2px;font-size:12px}
+#contactPanel .list button{padding:6px 4px}
+#contactHits button{font-size:12px}
+}
 #routePage .fields{margin:10px 0}
 #routePage .fields>*{min-width:0}
 #routePage details{margin-top:12px}
@@ -254,6 +275,19 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Facing cosine<input id="chainCos" type="number" value="1" min="-1" max="1" step="any"></label>
 </div>
 <div id="chainLimits"></div>
+<hr>
+<div class="actions"><label><input id="contactOn" type="checkbox"> Preview hits on one enemy</label><small id="contactHelp">Requires obj/W_EX010.mset</small></div>
+<div id="contactControls" hidden>
+<p>Assume the enemy stays within reach between the two frames. The end is excluded. Leave it blank to continue through the last swing.</p>
+<div class="fields">
+<label>First contact frame<input id="contactFrom" type="number" min="0" value="0"></label>
+<label>End frame<input id="contactUntil" type="number" min="1" placeholder="Motion end"></label>
+<label>Expected hits<input id="expectHits" type="number" min="0" placeholder="Optional"></label>
+<label>Expected raw power<input id="expectPower" type="number" min="0" placeholder="Optional"></label>
+</div>
+<label><input id="contactLink" type="checkbox" checked> Use projected hits for follow-ups</label>
+<p>Only hits before a press count toward that link. Combo Master can still allow a miss. Clear this option to set Hit manually.</p>
+</div>
 </section>
 <div class="grid">
 <section>
@@ -274,6 +308,23 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </div>
 </section>
 </div>
+<section id="contactPanel" hidden>
+<div class="row"><h2>Hit timeline</h2><div class="actions"><button id="contactOriginal">Original</button><button id="contactEdited">Edited</button></div></div>
+<p>Each positive-power attack window assumes continuous overlap during contact. Power, DriveDrain and RevengeDamage are sums of battle fields. Actual damage and collision depend on gameplay.</p>
+<div id="contactTotals" role="status"></div>
+<div class="grid">
+<div>
+<h3>Attack windows</h3>
+<small>Choose a window to edit timing. Blue shows the active span, gray shows unused frames and green marks a hit.</small>
+<div id="contactBars" class="list"></div>
+</div>
+<div>
+<h3>Projected hits</h3>
+<small>Choose an ID to trace its window. Power and interval open the current battle row.</small>
+<div class="list"><table><thead><tr><th>Frame</th><th>ID</th><th>Sub</th><th>Power</th><th>Interval</th><th>Drive</th><th>Revenge</th></tr></thead><tbody id="contactHits"></tbody></table></div>
+</div>
+</div>
+</section>
 </div>
 </div>
 <div id="routePage" class="grid" hidden>
@@ -589,7 +640,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.37 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.38 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

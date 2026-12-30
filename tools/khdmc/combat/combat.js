@@ -1098,14 +1098,110 @@ function createCombatTools(data) {
     return {path,...motion,triggers};
   }
   const chainMotion="obj/P_EX100.mset";
+  const chainWeapon="obj/W_EX010.mset";
+  // One target stays in reach over [from, until). Follow core/rehit.lua's timers,
+  // per-window copies and first row per SubId. No collision or damage calculation.
+  function contactPreview(scenes,p,atkp,config) {
+    const weapon=scenes.get(chainWeapon);
+    check(weapon,"Hit preview needs "+chainWeapon+".");
+    checkMotionEdits(chainWeapon,weapon,p);
+    const weaponSlots=new Set();
+    for (const t of weapon.values()) for (const slot of t.motion.slots) weaponSlots.add(slot);
+    const variants=new Map(), slots=[], cache=new Map(), windows=[], hits=[];
+    for (const row of atkp.ids) {
+      const id=atkp.field(row,"Id"), sub=atkp.field(row,"SubId");
+      if (!variants.has(id)) variants.set(id,new Map());
+      const rows=variants.get(id);
+      if (!rows.has(sub)) rows.set(sub,row);
+    }
+    function sources(slot,body) {
+      if (cache.has(slot)) return cache.get(slot);
+      const tracks=[];
+      if (weaponSlots.has(String(slot)))
+        tracks.push(motionReport(chainWeapon,weapon,p,String(slot)));
+      tracks.push(body);
+      const out=[];
+      for (const m of tracks) {
+        const triggers=m.triggers.filter(t=>isHit(scenes.get(m.path).get(t.id)));
+        for (const {id,fields:f} of triggers) {
+          const rows=variants.get(f.Param1);
+          const order=rows?.has(0) ? [...rows.keys()].sort((a,b)=>a-b).map(n=>rows.get(n)) : [];
+          const twin=(f.End<0 || f.End-f.Start>1) && triggers.some(({fields:g})=>
+            g.End===f.Start && g.Param2===f.Param2 && g.Param1!==f.Param1);
+          out.push({path:m.path,row:id,attack:f.Param1,group:f.Param2,twin,order,
+            start:Math.max(0,f.Start),end:f.End===-1 ? m.length : Math.min(m.length,f.End)});
+        }
+      }
+      cache.set(slot,out);
+      return out;
+    }
+    let active=[], cursor=0, stop=0, connected=false, power=0, drive=0, revenge=0;
+    function start(frame,slot,body) {
+      for (const w of active) windows[w.index].stop=Math.min(w.end,frame);
+      connected=false;
+      cursor=Math.max(frame,config.from);
+      stop=Math.min(frame+body.length,config.until ?? Infinity);
+      active=sources(slot,body).map(({order,...w})=>{
+        const index=windows.length;
+        const reason=!order.length ? "Missing SubId 0" : !atkp.field(order[0],"Power") ? "Zero power" : "";
+        windows.push({...w,slot,swing:frame,start:frame+w.start,end:frame+w.end,stop:Math.min(stop,frame+w.end),reason});
+        const copies=reason ? [] : Array.from({length:w.twin ? 2 : 1},(_,i)=>({next:frame+w.start+i,n:0}));
+        return {index,order,copies,end:Math.min(stop,frame+w.end)};
+      });
+    }
+    function advance(before) {
+      // The next accepted press takes over on its frame. A refused press keeps this swing.
+      const end=Math.min(before,stop);
+      for (;cursor<end;cursor++) for (const w of active) {
+        if (cursor>=w.end) continue;
+        for (const [i,copy] of w.copies.entries()) {
+          if (cursor<copy.next) continue;
+          const row=w.order[Math.min(copy.n++,w.order.length-1)];
+          const field=k=>atkp.field(row,k), interval=field("Interval");
+          copy.next=Infinity;
+          if (interval>0) {
+            const free=slots.findIndex(until=>cursor>=until);
+            if (free!==-1 || slots.length<4) {
+              copy.next=cursor+interval;
+              slots[free===-1 ? slots.length : free]=copy.next;
+            }
+          }
+          const hit={frame:cursor,window:w.index,copy:i+1,row,sub:field("SubId"),power:field("Power"),
+            drive:field("DriveDrain"),revenge:field("RevengeDamage"),interval,full:interval>0 && copy.next===Infinity};
+          hits.push(hit);
+          power+=hit.power;
+          drive+=hit.drive;
+          revenge+=hit.revenge;
+          if (hit.power) connected=true;
+        }
+      }
+      return connected;
+    }
+    function finish() {
+      advance(Infinity);
+      const failed=[];
+      if (config.expectHits!==null && hits.length!==config.expectHits) failed.push("hits");
+      if (config.expectPower!==null && power!==config.expectPower) failed.push("power");
+      return {windows,hits,power,drive,revenge,failed};
+    }
+    return {start,advance,finish};
+  }
   function chainCase(input) {
-    const defaults={player:0,air:false,target:"locked",cos:1,gear:[],extraItems:[],presses:[]};
+    const defaults={player:0,air:false,target:"locked",cos:1,gear:[],extraItems:[],presses:[],contact:undefined};
     function options(obj,base) {
       check(obj && typeof obj==="object" && !Array.isArray(obj) && Object.keys(obj).every(k=>Object.hasOwn(base,k)),
         "Unknown chain setting.");
       return {...base,...obj};
     }
     const c=options(input,defaults);
+    if (c.contact!==undefined) {
+      const v=options(c.contact,{from:0,until:null,link:true,expectHits:null,expectPower:null});
+      check(Number.isSafeInteger(v.from) && v.from>=0 && (v.until===null || Number.isSafeInteger(v.until) && v.until>v.from),
+        "Use a nonnegative first contact frame and a later end frame or leave the end blank.");
+      check(typeof v.link==="boolean" && [v.expectHits,v.expectPower].every(x=>x===null || Number.isSafeInteger(x) && x>=0),
+        "Check hit mode and use nonnegative whole hit and power totals or leave them blank.");
+      c.contact=v;
+    } else delete c.contact;
     check(Number.isSafeInteger(c.player) && c.player>=0 && typeof c.air==="boolean","Choose a player row and starting stance.");
     check(["locked","free","none"].includes(c.target) && Number.isFinite(c.cos) && Math.abs(c.cos)<=1,
       "Choose a target and a facing cosine from −1 to 1.");
@@ -1156,8 +1252,10 @@ function createCombatTools(data) {
     const copies=id=>items.filter(n=>n===id).length;
     const limits={ground:Math.max(1,3+copies(162)-copies(394)),air:Math.max(1,3+copies(163)-copies(394)),
       finishers:1+copies(393),master:items.includes(539)};
-    const groups=routeGroups(tune(new DataView(original.buffer.slice(0)),p).ptya);
-    const clips=new Map(), steps=[];
+    const grid=tune(new DataView(original.buffer.slice(0)),p);
+    const groups=routeGroups(grid.ptya);
+    const preview=c.contact && contactPreview(scenes,p,grid.atkp,c.contact);
+    const clips=new Map(), bodies=new Map(), steps=[];
     function clip(slot) {
       if (clips.has(slot)) return clips.get(slot);
       const m=motionReport(chainMotion,records,p,String(slot));
@@ -1168,11 +1266,14 @@ function createCombatTools(data) {
         if (end>start) windows.push({id,type,start,end});
       }
       const result={slot,names:m.names,length:m.length,windows};
+      if (preview) bodies.set(slot,m);
       clips.set(slot,result);
       return result;
     }
     let swing=0,finisher=0,air=c.air,active;
-    for (const {frame,hit,distance,dy,expect} of c.presses) {
+    for (const {frame,hit:manual,distance,dy,expect} of c.presses) {
+      const connected=preview?.advance(frame);
+      const hit=c.contact?.link ? connected : manual;
       const local=active && frame-active.frame;
       const previous=active && clip(active.selected.slot);
       const running=previous && local<previous.length;
@@ -1180,6 +1281,7 @@ function createCombatTools(data) {
       const combo=windows.some(w=>w.type===11), window=windows.some(w=>w.type===50);
       const free=!running || windows.some(w=>w.type<=2);
       const step={frame,local:running ? local : null,previous:running ? previous.slot : null,expect,selected:null};
+      if (preview) step.connected=connected;
       let accepted=true;
       // As in Combo.gate, a finisher link takes precedence over combo and free movement.
       if (window && (hit || limits.master) && finisher<limits.finishers) {
@@ -1199,6 +1301,7 @@ function createCombatTools(data) {
         const selected=picked.selected;
         check(selected?.motion,"No playable route at frame "+frame+".");
         clip(selected.slot);
+        preview?.start(frame,selected.slot,bodies.get(selected.slot));
         step.selected=selected;
         step.scenario=picked.scenario;
         active=step;
@@ -1209,6 +1312,7 @@ function createCombatTools(data) {
       steps.push(step);
     }
     return {items,stats:[...stats],limits,clips:[...clips.values()],steps,
+      ...(preview && {contact:preview.finish()}),
       failed:steps.filter(s=>s.matches===false).map(s=>s.frame)};
   }
   function shiftMotion(scenes,p,path,slot,group,offset) {
@@ -1589,7 +1693,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainCase,runChain,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -1656,11 +1760,12 @@ if (typeof require === "function" && require.main===module) {
     }
     if (recipe==="--chain") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
-      const path=Combat.chainMotion;
-      scenes.set(path,Combat.encounter(path,await Combat.source(read,path)));
-      const result=Combat.runChain(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),readRecipe(out));
+      const test=Combat.chainCase(readRecipe(out));
+      const required=test.contact ? [Combat.chainMotion,Combat.chainWeapon] : [Combat.chainMotion];
+      for (const path of required) scenes.set(path,Combat.encounter(path,await Combat.source(read,path)));
+      const result=Combat.runChain(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),test);
       console.log(JSON.stringify(result,null,2));
-      if (result.failed.length) process.exitCode=2;
+      if (result.failed.length || result.contact?.failed.length) process.exitCode=2;
     } else if (recipe==="--abilities" || recipe==="--edit-ability") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
       const input=recipe==="--abilities" ? out : extra[3], p=input ? readRecipe(input) : Combat.blank();
