@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.66
+KHDMC Combat Tools 1.67
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -204,6 +204,31 @@ Full hit and damage totals still show the uninterrupted combo.
 Actual bosses can change reactions, block escapes or lack a revenge
 action. This test assumes a single target that can retaliate.
 
+To keep the finisher in the combo, return to Combo chains after
+loading the recipe. In Boss breakout, select Edited and choose row
+154. Preview revenge edit lowers RevengeDamage from 24 to 23. Apply
+the edit to delay the breakout to frame 91. The target loses 65 HP
+instead of 31. Undo restores the previous recipe. The old frame
+check still expects 62. Use edited results to update your test.
+
+The preview finds the largest value below the current one that
+keeps all hits through the last contact or KO. Each use of the row
+shares the change, including hits in other combos. If zero still
+allows an early escape, try a different row. The preview appears
+when an escape cuts the edited combo short and a hit adds revenge.
+
+Landed hits and power stop at the first escape or KO. HP lost counts
+only the HP removed from the selected enemy, including the KO hit.
+In contact.breakout set expectDamage to check that amount. The
+separate contact.enemy.expectDamage still checks projected damage
+for the entire combo. In a timing CSV, compare OriginalLandedDamage
+and EditedLandedDamage. Without an enemy the HP columns stay blank.
+
+From scripts, preview the change and save it to a new recipe.
+
+    node combat.js "/path/to/mod" --fit-breakout ../examples/breakout-chain.json 154 preview ../examples/breakout-tuning.json
+    node combat.js "/path/to/mod" --fit-breakout ../examples/breakout-chain.json 154 fitted.json ../examples/breakout-tuning.json
+
 Use a fixed delay or select a loaded motion and slot to read its
 first frame trigger 28. Edit trigger 28 opens the shared motion.
 In contact.breakout use start, limit, drain, delay and expect.
@@ -220,10 +245,15 @@ Run from scripts with your own mod folder.
 Try the included breakout.lua in the Lua pack. A controller with
 breakout enabled exposes actor.meter and a separate meter factory.
 Use whole frames in order and pass a third argument of true for KO.
+Each scan trial has the same landed totals as its replay. In timeline
+and controller exports with breakout enabled, hit.landed marks hits
+through the KO and excludes hits at or after an escape.
 
     local Boss = dofile("breakout.lua")
     local _, failed, actor = Boss.replay()
     assert(#failed == 0 and actor.meter.frame == 62)
+    assert(actor.landed.damage == 31 and actor.damage == 65)
+    assert(actor.landed.hits == 2 and actor.landed.power == 180)
     local meter = Boss.meter()
     meter:hit(16, 8)
     meter:hit(42, 24)
@@ -3031,7 +3061,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.66.0-GMod.zip
+extract KHDMC-Combat-Tools-1.67.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

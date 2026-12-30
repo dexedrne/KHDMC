@@ -508,6 +508,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Limit<input id="breakLimit" type="number" min="1" max="65535" value="100"></label>
 <label>Reaction<select id="breakSource"><option value="">Fixed delay</option></select></label>
 <label id="delayLabel">Delay in frames<input id="breakDelay" type="number" min="1" max="65535" value="20"></label>
+<label>Expected HP lost before escape<input id="expectLanded" type="number" min="0" placeholder="Optional"></label>
 <label>Expected escape frame<input id="expectBreak" type="number" min="0" placeholder="0 for none"></label>
 </div>
 <label><input type="checkbox" id="breakDrain"> Drain one point per frame from frame 0</label>
@@ -586,7 +587,12 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="row"><h3>Boss breakout</h3><button id="breakTrigger">Edit trigger 28</button></div>
 <p id="breakSummary" role="status"></p>
 <div class="list"><table><thead><tr><th>Frame</th><th>Event</th><th>Revenge added</th><th>Meter</th><th>Limit</th></tr></thead><tbody id="breakRows"></tbody></table></div>
-<small>Choose an added value to edit RevengeDamage for every use of that attack row.</small>
+<div id="breakFit" hidden>
+<p>Keep the combo going through its last hit or KO. Preview the smallest reduction to one attack row. Every use of the row shares the change.</p>
+<div class="actions"><label>Attack row<select id="breakRow"></select></label><button id="fitBreak">Preview revenge edit</button></div>
+<p class="warn" id="fitError" role="status"></p>
+</div>
+<small>Choose an added value to edit RevengeDamage. Landed totals stop at the first escape or KO. The hit timeline below shows the full combo.</small>
 </div>
 <div id="damageStats" class="actions" hidden></div>
 <div id="bladeInspector" hidden>

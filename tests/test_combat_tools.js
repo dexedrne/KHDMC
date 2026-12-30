@@ -1070,6 +1070,43 @@ assert(a:step(7,"wait").hits[1].frame==7)
       assert.throws(()=>simulate(c),/slot 8/);
       for (const key of [blade,catalog.chainModel,catalog.chainPose]) chainScenes.delete(key);
     }
+    {
+      const trial=breakout=>({...controller,contact:{...controller.contact,breakout}});
+      const run=breakout=>catalog.runChain(view,chainScenes,strength,trial(breakout));
+      const fit=(b,row)=>catalog.fitBreakout(view,chainScenes,strength,trial(b),row);
+      const early={limit:4,delay:2,expectDamage:6};
+      const trace=run(early);
+      assert.equal(trace.contact.breakout.frame,7);
+      assert.deepEqual(trace.contact.breakout.landed,{hits:2,power:16,damage:6});
+      assert.deepEqual(trace.contact.failed,[]);
+      const edit=fit(early,"0");
+      assert.deepEqual(edit.changes,[["atkp/0","RevengeDamage",2,0]]);
+      assert.equal(edit.uses,2);
+      assert.equal(edit.through,9);
+      assert.deepEqual(edit.after.landed,{hits:4,power:30,damage:10});
+      assert.deepEqual(edit.after.failed,["landed"]);
+      assert.deepEqual(edit.recipe.edits.slice(0,-1),strength.edits);
+      assert.equal(run({limit:10,delay:2}).contact.breakout.landed.damage,10);
+      assert.throws(()=>fit(early,"2"),/Choose a row/);
+      assert.throws(()=>fit({...early,start:4},"1"),/Even zero/);
+      assert.throws(()=>fit({...early,drain:true},"0"),/already land/);
+      assert.throws(()=>simulate({breakout:early}),/Choose an enemy/);
+      const scan=catalog.pressScan(view,chainScenes,strength,trial(early),1,0,1);
+      assert.deepEqual(scan[1].after.landed,trace.contact.breakout.landed);
+      assert.match(catalog.pressCsv(scan),/EditedLandedDamage/);
+      luaCheck(catalog.controllerLua(view,chainScenes,strength,trial(early)),`
+local _,failed,actor,hits=M.replay()
+assert(#failed==0 and actor.landed.damage==6 and actor.landed.power==16)
+assert(hits[2].landed and hits[3].landed==false)
+assert(M.scan(1,0,1)[2].landed.hits==2)`);
+      luaCheck(catalog.controllerLua(view,chainScenes,edit.recipe,trial(early)),`
+local _,failed,actor,hits=M.replay()
+assert(failed[1]=="landed" and actor.landed.damage==10 and actor.damage==14)
+assert(hits[4].landed and hits[5].landed==false)`);
+      luaCheck(catalog.chainLua(trace),`
+local events=M.replay()
+assert(events[4].landed and events[5].kind=="breakout" and events[6].landed==false)`);
+    }
     const away={...controller,presses:[{frame:0,touching:false},{frame:5},{frame:6}]};
     const back=catalog.runChain(view,chainScenes,strength,away);
     assert.deepEqual(back.steps.map(s=>s.gate),["Start","Miss","Combo"]);
