@@ -51,6 +51,18 @@ header.writeUInt16LE(4,30); // Only three parameters fit.
 add(room,[["test",spawn,12]]);
 files[room][2]="rooms";
 add(mission,[["test",header,2]]);
+const system="03system.bin", cmds=Buffer.alloc(8+48), items=Buffer.alloc(8+2*24+8+16);
+cmds.writeUInt32LE(1,4);
+cmds.writeUInt16LE(37,8);
+items.writeUInt32LE(2,4);
+items.writeUInt16LE(480,8);
+items[10]=2;
+items.writeUInt16LE(123,14);
+items.writeUInt16LE(433,32);
+items[34]=19;
+items.writeUInt32LE(1,60);
+items.writeUInt16LE(123,64);
+add(system,[["cmd",cmds,2],["item",items,2]]);
 const tools=createCombatTools({
   files, actors:{"obj/test.mdlx":{ordinal:0,helper:2,branches:[[10],[22]]}},style:"obj/style.mdlx",
   ranks:[1000,2500,4000,5500,7000,8500],recovery:[500,1500,3000,4500,6000,7500,9000],
@@ -130,6 +142,36 @@ async function test() {
   assert.deepEqual(tools.targets(scene),[room,mission]);
   const records=new Map();
   for (const path of [room,mission]) records.set(path,tools.encounter(path,await tools.source(read,path)));
+  {
+    const sys=tools.encounter(system,await tools.source(read,system));
+    records.set(system,sys);
+    assert.deepEqual([...sys.keys()],["cmd/37","item/480","item/433","stat/123"]);
+    assert.equal(sys.get("item/480").field("Stat"),123);
+    const stats=tools.importCsv(null,scene,"Row,Ability,Attack\nstat/123,433,9",records).recipe;
+    const tuned=tools.importCsv(null,stats,"Row,Range,Cost\ncmd/37,12.5,8",records).recipe;
+    const mixed=tools.importCsv(null,tuned,"Row,ShopBuy,Command\nitem/480,200,37",records).recipe;
+    for (const name of ["cmd","item","stat"]) {
+      const sheet=tools.exportCsv(null,mixed,name,records);
+      assert.deepEqual(tools.importCsv(null,mixed,sheet,records).changes,[]);
+    }
+    for (const [id,key,v] of [["stat/123","Ability",480],["stat/123","Attack",256],
+      ["cmd/37","Cost",-1],["item/480","Command",38],["item/480","Stat",99],["item/480","Id",2]])
+      assert.throws(()=>tools.importCsv(null,scene,"Row,"+key+"\n"+id+","+v,records));
+    const changed=(await tools.build(read,mixed)).get("installed/"+system);
+    const expected=Buffer.from(read(system));
+    expected.writeFloatLE(12.5,48+8+16);
+    expected[48+8+28]=8;
+    expected.writeUInt16LE(200,104+8+12);
+    expected.writeUInt16LE(37,104+8+16);
+    expected.writeUInt16LE(433,104+64+2);
+    expected[104+64+4]=9;
+    assert.deepEqual(Buffer.from(changed),expected);
+    const restored=await tools.recover(read,[system],()=>changed);
+    assert.deepEqual((await tools.build(read,restored)).get("installed/"+system),changed);
+    changed[104+4]=255;
+    await assert.rejects(tools.recover(read,[system],()=>changed),/outside supported/);
+    assert.equal(sys.get("stat/123").field("Attack"),0);
+  }
   const tracker=createCombatTools({...tools.data,actors:{
     "obj/a.mdlx":{ids:"7"},"obj/us/a.mdlx":{ids:"7"},"obj/b.mdlx":{ids:"8"}
   }});

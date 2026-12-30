@@ -70,7 +70,7 @@
         if (!view) throw Error("Open the matching 00battle.bin before loading battle edits.");
       } else {
         const row=records.get(name)?.get(id);
-        if (!row) throw Error("Missing encounter row "+id+" in "+name+". Choose the matching folder.");
+        if (!row) throw Error("Missing row "+id+" in "+name+". Choose the matching folder.");
         row.field(key,value,true);
       }
     }
@@ -92,9 +92,9 @@
       const key=relative(f);
       if (Object.hasOwn(files,key)) map.set(key,f);
     }
-    if (!map.size) throw Error("Choose 00battle.bin or the folder containing it.");
+    if (!map.size) throw Error("Choose 00battle.bin, 03system.bin or your compatible mod folder.");
     const view=map.has(Combat.battle) ? await Combat.source(reader(map),Combat.battle) : null;
-    status("Verifying rooms and missions…");
+    status("Verifying system, room and mission files…");
     const records=new Map(), skipped=[];
     for (const path of Combat.archivePaths) {
       if (!map.has(path)) continue;
@@ -102,11 +102,13 @@
         records.set(path,Combat.encounter(path,await Combat.source(reader(map),path)));
       } catch(e) {skipped.push(path);}
     }
+    if (map.size===1 && skipped.length) throw Error("Incompatible file — "+skipped[0]);
     edited=grid(recipe,view,records);
     scenes=records;
     $("archive").replaceChildren();
     $("enemyRoom").replaceChildren(new Option("All scripts",""));
     for (const [path,rows] of scenes) {
+      if (path===Combat.system) continue;
       $("archive").add(new Option(path+" · "+rows.size,path));
       if (path.startsWith("ard/")) $("enemyRoom").add(new Option(path,path));
     }
@@ -118,18 +120,22 @@
     $("sceneSheet").replaceChildren();
     const counts={spawns:0,missions:0,commands:0};
     for (const [path,rows] of scenes) {
+      if (path===Combat.system) continue;
       for (const id of rows.keys()) counts[Combat.encounterSheet(path,id)]++;
     }
     for (const [group,title] of Object.entries({spawns:"Room spawns",missions:"Mission settings",commands:"Mission commands"})) {
       if (counts[group]) $("sceneSheet").add(new Option(title+" · "+counts[group]+" rows",group));
     }
-    $("sceneSheet").disabled=$("exportSceneCsv").disabled=$("importSceneCsv").disabled=!$("sceneSheet").length;
+    $("sceneSheet").disabled=!$("sceneSheet").length;
     local=map;
     $("recover").disabled=false;
-    $("source").textContent=map.size.toLocaleString("en-US")+" of 4,861 files found";
-    status((view ? "Battle archive verified. " : "")+scenes.size+" encounter files verified."+
+    $("source").textContent=map.size.toLocaleString("en-US")+" of "+paths.length.toLocaleString("en-US")+" files found";
+    status((view ? "Battle archive verified. " : "")+
+      (scenes.has(Combat.system) ? "System tables verified. " : "")+$("archive").length+" encounter files verified."+
       (skipped.length ? " Skipped "+skipped.length+" incompatible files including "+skipped[0] : ""),skipped.length>0);
-    refresh();
+    if (map.size===1 && scenes.has(Combat.system)) show("systemPage");
+    else if (map.size===1 && view) show("battlePage");
+    else refresh();
   }
   input("folderBtn","folder",load);
   input("battleBtn","binary",load);
@@ -233,7 +239,9 @@
     finally {$("build").disabled=false;}
   };
   function show(id) {
+    if (id!==page && (id==="systemPage" || page==="systemPage")) $("findRow").value="";
     page=id;
+    $("recordPage").hidden=page!=="systemPage" && page!=="encounterPage";
     for (const b of document.querySelectorAll("[data-page]")) {
       const active=b.dataset.page===id;
       b.setAttribute("aria-pressed",active);
@@ -260,7 +268,7 @@
   function refresh() {
     updateCount();
     if (page==="battlePage") listRows();
-    if (page==="encounterPage") listRecords();
+    if (page==="encounterPage" || page==="systemPage") listRecords();
     if (page==="enemyPage") {
       matches=Combat.enemySpawns(scenes,recipe);
       listEnemies();
@@ -292,7 +300,7 @@
     } catch(e) {status(e.message,true);}
   }
   $("exportCsv").onclick=()=>exportSheet(table());
-  $("exportSceneCsv").onclick=()=>exportSheet($("sceneSheet").value);
+  $("exportSceneCsv").onclick=()=>exportSheet(page==="systemPage" ? $("systemTable").value : $("sceneSheet").value);
   $("importSceneCsv").onclick=()=>$("sheet").click();
   $("cancelCsv").onclick=()=>$("csvPreview").close();
   input("importCsv","sheet",async ([file])=>{
@@ -384,17 +392,104 @@
   function spawnLabel(id,row) {
     return overrides?.has(id) ? "Object "+overrides.get(id) : row.label;
   }
+  const recordPath=()=>page==="systemPage" ? Combat.system : $("archive").value;
+  function systemIndex() {
+    const rows=scenes.get(Combat.system), links=new Map(), names=new Map();
+    const edits=new Map(recipe.edits.filter(e=>e[0]===Combat.system).map(([,id,k,v])=>[id+"/"+k,v]));
+    function connect(from,to) {
+      if (!rows.has(to)) return;
+      if (!links.has(from)) links.set(from,[]);
+      links.get(from).push(to);
+    }
+    for (const [id,row] of rows || []) {
+      const get=k=>edits.get(id+"/"+k) ?? row.field(k);
+      if (row.itemType!==undefined) {
+        if (row.itemType>=2 && row.itemType<=13) {
+          const stat="stat/"+get("Stat");
+          connect(id,stat);
+          connect(stat,id);
+          const name=bladeItems.get(id);
+          if (name) {
+            names.set(id,name);
+            names.set(stat,[names.get(stat),name].filter(Boolean).join(", "));
+          }
+        }
+        if (get("Command")) {
+          connect(id,"cmd/"+get("Command"));
+          connect("cmd/"+get("Command"),id);
+        }
+      } else if (id.startsWith("stat/") && get("Ability")) {
+        connect(id,"item/"+get("Ability"));
+        connect("item/"+get("Ability"),id);
+      }
+    }
+    return {links,names};
+  }
+  let systemRows;
+  function goToSystem(id) {
+    $("systemTable").value=id.split("/")[0];
+    $("findRow").value="";
+    show("systemPage");
+    $("record").value=id;
+    recordFields();
+    $("record").focus();
+  }
+  function relatedRecords(id,row) {
+    const links=$("systemLinks"), note=$("systemNote");
+    links.replaceChildren();
+    links.hidden=note.hidden=page!=="systemPage" || !row;
+    if (note.hidden) return;
+    const related=systemRows.links.get(id) || [];
+    for (const target of related) {
+      const label=systemRows.names.get(target) || scenes.get(Combat.system).get(target).label;
+      const b=node("button",label+" · "+target);
+      b.onclick=()=>{
+        if (pendingRow()) return status("Apply or revert your pending row edits first.",true);
+        goToSystem(target);
+      };
+      links.append(b);
+    }
+    if (id.startsWith("stat/")) {
+      const count=related.filter(k=>k.startsWith("item/") && scenes.get(Combat.system).get(k).itemType!==19).length;
+      note.textContent=count+" equipment "+(count===1 ? "item uses" : "items use")+" this stat record. Set Ability to an ability item ID or 0 for none.";
+      const copy=node("select");
+      copy.setAttribute("aria-label","Copy ability from Keyblade");
+      copy.add(new Option("Copy ability from Keyblade…",""));
+      for (const [key,name] of systemRows.names) {
+        if (!key.startsWith("stat/")) continue;
+        const ability=systemRows.links.get(key)?.find(k=>scenes.get(Combat.system).get(k).itemType===19);
+        const value=ability ? ability.slice(5) : "0";
+        copy.add(new Option(name+" · "+value,value));
+      }
+      copy.onchange=()=>{
+        if (copy.value) $("recordForm").elements.Ability.value=copy.value;
+        copy.value="";
+      };
+      links.append(copy);
+    } else if (id.startsWith("cmd/")) {
+      note.textContent="Command edits apply to every use. Linked items only show references from the item table.";
+    } else {
+      note.textContent="Item type "+row.itemType+". Stat links to equipment stats for types 2 through 13. Other types use this field differently.";
+    }
+  }
   function listRecords() {
-    const path=$("archive").value, rows=scenes.get(path), filter=$("findRow").value.trim().toLowerCase();
+    const system=page==="systemPage";
+    if (system) systemRows=systemIndex();
+    $("encounterSheet").hidden=system;
+    $("exportSceneCsv").disabled=$("importSceneCsv").disabled=system ? !scenes.has(Combat.system) : !$("sceneSheet").length;
+    $("findRow").placeholder=system ? "ID or Keyblade name" : "Object ID or command";
+    const path=recordPath(), rows=scenes.get(path), filter=$("findRow").value.trim().toLowerCase();
     overrides=Combat.spawnOverrides(scenes,recipe).get(path);
     const select=$("record"), current=select.value;
     select.replaceChildren();
     for (const [id,row] of rows || []) {
-      const name=spawnLabel(id,row), label=id+" · "+name;
+      if (system && !id.startsWith($("systemTable").value+"/")) continue;
+      const name=(system && systemRows.names.get(id)) || spawnLabel(id,row), label=id+" · "+name;
+      if (system && /^\d+$/.test(filter) && id!==$("systemTable").value+"/"+filter) continue;
       const found=/^object [0-9]+$/.test(filter) ? name.toLowerCase()===filter : label.toLowerCase().includes(filter);
       if (found) select.add(new Option(label,id,false,id===current));
     }
-    $("matches").textContent=rows ? select.length+" matching rows" : "Choose a folder to load encounters.";
+    $("matches").textContent=rows ? select.length+" matching rows" : system ? "Open a compatible 03system.bin." : "Choose a folder to load encounters.";
     recordFields();
   }
   for (const key of Combat.spawnFields) $("batchField").add(new Option(key,key));
@@ -411,6 +506,9 @@
     $("batchValue").value="";
     $("batchStatus").textContent="";
   };
+  function pendingRow() {
+    return [...$("recordFields").querySelectorAll("input")].some(box=>box.value!==box.defaultValue);
+  }
   function batchForm(path,id,object) {
     $("batchForm").hidden=object===null;
     if (object===null) return;
@@ -425,7 +523,7 @@
       const message=$("batchStatus");
       message.className="warn";
       try {
-        if ([...$("recordFields").querySelectorAll("input")].some(box=>box.value!==box.defaultValue))
+        if (pendingRow())
           throw Error("Apply or revert your pending row edits first.");
         const scope=$("batchScope"), mode=$("batchField").value;
         const result=Combat.editSpawns(scenes,recipe,scope.value,object,mode,$("batchValue").valueAsNumber,
@@ -438,10 +536,11 @@
     };
   }
   function recordFields() {
-    const path=$("archive").value, id=$("record").value, row=scenes.get(path)?.get(id);
+    const path=recordPath(), id=$("record").value, row=scenes.get(path)?.get(id);
     const body=$("recordFields");
     body.replaceChildren();
-    $("recordTitle").textContent=row ? spawnLabel(id,row)+" · "+id : "Encounter fields";
+    relatedRecords(id,row);
+    $("recordTitle").textContent=row ? $("record").selectedOptions[0].textContent : "Select a row";
     const object=row && path.startsWith("ard/") ? overrides?.get(id) ?? row.field("Object") : null;
     batchForm(path,id,object);
     $("toScripts").hidden=object===null || !Object.values(actors).some(a=>Number(a.ids)===object);
@@ -463,7 +562,7 @@
       }
       const filter=$("findRow").value;
       if (object!==null && body.querySelector('[name="Object"]').valueAsNumber!==object) $("findRow").value="";
-      if (!change({...recipe,edits:next},"encounter edit")) $("findRow").value=filter;
+      if (!change({...recipe,edits:next},path===Combat.system ? id+" edit" : "encounter edit")) $("findRow").value=filter;
     };
     for (const k of row.fields) {
       const tr=body.insertRow(), old=row.field(k);
@@ -478,7 +577,7 @@
       tr.insertCell().append(box);
     }
   }
-  $("archive").onchange=()=>{$("findRow").value="";listRecords();};
+  $("systemTable").onchange=$("archive").onchange=()=>{$("findRow").value="";listRecords();};
   $("findRow").oninput=listRecords;
   $("record").onchange=recordFields;
   $("table").onchange=fields;
@@ -694,37 +793,49 @@
   for (const a of new Set(paths.map(k=>files[k][2]))) $("area").add(new Option(a,a));
   // Original equipment names identify the slot, even when a mod renames the item.
   const bladeNames={
-    W_EX010:"Kingdom Key",
-    W_EX010_10:"Oathkeeper",
-    W_EX010_20:"Oblivion",
-    W_EX010_30:"Star Seeker",
-    W_EX010_40:"Hidden Dragon",
-    W_EX010_50:"Hero's Crest",
-    W_EX010_60:"Monochrome",
-    W_EX010_70:"Follow the Wind",
-    W_EX010_80:"Circle of Life",
-    W_EX010_90:"Photon Debugger",
-    W_EX010_A0:"Gull Wing",
-    W_EX010_B0:"Rumbling Rose",
-    W_EX010_C0:"Guardian Soul",
-    W_EX010_D0:"Wishing Lamp",
-    W_EX010_E0:"Decisive Pumpkin",
-    W_EX010_F0:"Sleeping Lion",
-    W_EX010_G0:"Sweet Memories",
-    W_EX010_H0:"Mysterious Abyss",
-    W_EX010_J0:"Fatal Crest",
-    W_EX010_K0:"Bond of Flame",
-    W_EX010_M0:"Fenrir",
-    W_EX010_N0:"Ultima Weapon",
-    W_EX010_R0:"Winner's Proof",
+    W_EX010:["Kingdom Key",41],
+    W_EX010_10:["Oathkeeper",42],
+    W_EX010_20:["Oblivion",43],
+    W_EX010_30:["Star Seeker",480],
+    W_EX010_40:["Hidden Dragon",481],
+    W_EX010_50:["Hero's Crest",484],
+    W_EX010_60:["Monochrome",485],
+    W_EX010_70:["Follow the Wind",486],
+    W_EX010_80:["Circle of Life",487],
+    W_EX010_90:["Photon Debugger",488],
+    W_EX010_A0:["Gull Wing",489],
+    W_EX010_B0:["Rumbling Rose",490],
+    W_EX010_C0:["Guardian Soul",491],
+    W_EX010_D0:["Wishing Lamp",492],
+    W_EX010_E0:["Decisive Pumpkin",493],
+    W_EX010_F0:["Sleeping Lion",494],
+    W_EX010_G0:["Sweet Memories",495],
+    W_EX010_H0:["Mysterious Abyss",496],
+    W_EX010_J0:["Fatal Crest",497],
+    W_EX010_K0:["Bond of Flame",498],
+    W_EX010_M0:["Fenrir",499],
+    W_EX010_N0:["Ultima Weapon",500],
+    W_EX010_P0:["Two Become One",543],
+    W_EX010_R0:["Winner's Proof",544],
   };
-  const bladeLabel=key=>bladeNames[key] ? bladeNames[key]+" · "+key : key;
+  const bladeItems=new Map(Object.values(bladeNames).map(([name,id])=>["item/"+id,name]));
+  const bladeLabel=key=>bladeNames[key] ? bladeNames[key][0]+" · "+key : key;
   for (const slot of Combat.keyblades) $("bladeSlot").add(new Option(bladeLabel(slot),slot));
   $("bladeSlot").onchange=()=>{$("bladeTarget").replaceChildren();listBlades();};
   $("bladeMode").onchange=listBlades;
   $("bladeReview").onclick=()=>show("reviewPage");
+  function linkStats(slot) {
+    const item=bladeNames[slot], button=$("bladeStatsLink");
+    button.hidden=!item;
+    if (!item) return;
+    const stat=systemIndex().links.get("item/"+item[1])?.find(id=>id.startsWith("stat/"));
+    button.disabled=!stat;
+    button.textContent=stat ? "Edit "+item[0]+" stats" : "Choose a folder with 03system.bin to edit "+item[0]+" stats";
+    button.onclick=()=>goToSystem(stat);
+  }
   function previewBlade() {
     const look=$("bladeSlot").value, slot=$("bladeTarget").value;
+    linkStats(slot);
     const result=Combat.assignKeyblade(recipe,look,slot);
     const missing=result.inputs.filter(path=>local.get(path)?.size!==files[path][0]);
     const notes=[result.outputs.length+" output files."];
@@ -773,7 +884,8 @@
     const report=Combat.keybladeIndex(slot,mode), body=$("bladeFiles"), total=report.entries.length;
     body.replaceChildren();
     $("bladeSetup").hidden=mode!=="modified" || !total;
-    if (!$("bladeSetup").hidden) {
+    if ($("bladeSetup").hidden) linkStats(slot);
+    else {
       const target=$("bladeTarget");
       if (!target.length) {
         if (slot==="all") target.add(new Option("All 18 original slots","all"));

@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.28
+KHDMC Combat Tools 1.29
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -7,13 +7,13 @@ Battle Lab.html to try combat scripts. Both run offline in a desktop browser.
 Combat editor
 -------------
 
-Use your own unmodified PC mod files at revision
-79a23a6d05b79553cac901345a6fe4ace1a60918. No game or mod assets are
-included. The editor checks the SHA-256 of every build input.
+Use untouched PC mod files from the supported revision (79a23a6d).
+The editor verifies each build input locally. The optional modified
+Keyblades pack is a separate download.
 
 1. Choose the folder containing 00battle.bin and obj. If you have a
    reconstructed OpenKH mod, select installed. For table edits alone,
-   use Open 00battle.bin. Keep an untouched original.
+   choose Open .bin file and select 00battle.bin or 03system.bin.
 2. Try Open recipe and select examples/combat-recipe.json. Review changes
    shows double EXP, the first rank at 1,100, glow above 6,000 and
    Standard using the harder behavior for one enemy. Clear all edits
@@ -32,7 +32,7 @@ included. The editor checks the SHA-256 of every build input.
    Experience edits. Enemy scripts shows the affected actions per file.
    Checked enemies use Less Than Nothing behavior on Standard too.
 6. In Encounters, choose an archive from ard or msn. The editor lists
-   files that match the expected SHA-256. Filter by object ID or command.
+   files that match the supported revision. Filter by object ID or command.
    Room rows use member/group/spawn indices starting at zero. Change X,
    Y, Z or Delay to move a spawn or adjust its timing. Mission headers
    include BonusReward. Command rows expose stored timer, counter, gauge
@@ -48,6 +48,45 @@ included. The editor checks the SHA-256 of every build input.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Tune equipment and commands
+---------------------------
+
+1. Use Open .bin file to select 03system.bin, or choose your source
+   folder to work with stats and models in the same recipe. The optional
+   model pack alone does not contain the system tables.
+2. Open examples/equipment.json. This sets Attack to 5 and Magic to 3
+   for the Star Seeker slot, copies the ability from Hero's Crest and
+   sets command 7's Cost to 2. The command change applies globally.
+   Remove it in Review changes to keep just the equipment edits.
+3. In Equipment & commands, choose Equipment stats. Search for Star
+   Seeker or enter 123. Names identify the original Keyblade slots.
+   Check the linked items before editing. All equipment pointing to
+   the same stat ID shares its stats. From Keyblades you can jump to
+   the selected destination's stats. Swapping models alone leaves
+   equipment values untouched.
+4. Choose Copy ability from Keyblade, enter an ability item ID directly
+   or use 0 to clear it. Choose Apply row before following a link.
+   Links and the ability list reflect all applied edits. Restore row
+   removes changes to that row. Undo also works across tables.
+5. Items & abilities shows shop prices, numeric text references,
+   flags and commands. For equipment types 2 through 13, Stat links
+   to equipment stats. Other types use Stat differently. Follow a
+   linked command to edit its cost, timing, range or flags. Command
+   links only show references from the item table.
+6. Export CSV includes the whole selected table. Keep the Row column
+   and only the fields to change. Import CSV previews the changes.
+   System row keys use stored IDs, not row positions. For example,
+   these two lines change one stat record.
+
+       Row,Attack,Magic
+       stat/123,5,3
+
+Use 1.29 or later for system recipes. A system edit looks like
+["03system.bin","cmd/7","Cost",2]. IDs and item types are read-only.
+Values use the original units. Check your build in game, especially
+when changing flags, command behavior or ability combinations. Keep
+the generated ZIP and spreadsheets local. Share the JSON recipe.
 
 Edit one enemy action
 ---------------------
@@ -276,9 +315,10 @@ Recover a recipe from a local build
 3. Review the recovered changes. If you have unsaved edits, the editor
    asks before replacing them. Choose Save recipe to keep the JSON.
 
-Recovery accepts battle tables, room and mission fields, style settings
-and supported enemy script switches. It skips identical files and checks
-each changed file by rebuilding it byte for byte. Unknown files, other
+Recovery accepts battle and system tables, room and mission fields,
+Keyblade assignments, style settings and supported enemy script switches.
+It skips identical files and checks each changed file by rebuilding it
+byte for byte. Unknown files, other
 script changes and edits outside the supported fields stop recovery.
 Your current recipe stays intact on error. The editor reads replacement
 files only. It does not import mod.yml, file order or installation rules.
@@ -290,18 +330,24 @@ exceeded, split the files into smaller sets and keep their relative paths.
 To reuse a single edited battle file, load the untouched battle file.
 Choose Compare edited file and select your modified copy. It replaces
 the current battle edits and EXP multiplier after confirmation. Room,
-mission, style and enemy changes stay intact. The editor only imports
-changes it can reproduce byte for byte.
+mission, system, Keyblade, style and enemy changes stay intact. The editor
+only imports changes it can reproduce byte for byte.
 
 The inventory checks paths and sizes for all 4,861 files. Direct editing
-covers 12 battle tables, the style controller, 83 enemy scripts, 254
-room archives and 118 mission archives. Models, native code and music
-are inventory only. Use a recipe with the combat editor and a fighter
-project with Battle Lab. Neither file is a Garry's Mod profile.
+covers 12 battle tables, 3 system tables, the style controller, 83 enemy
+scripts, 254 room archives, 118 mission archives and supported Keyblade
+swaps. Native code and music are inventory only. Use a recipe with the
+combat editor and a fighter project with Battle Lab. Neither file is a Garry's Mod profile.
 
 Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/mod" --inspect 03system.bin
+    node combat.js "/path/to/mod" ../examples/equipment.json equipment.zip
+    node combat.js "/path/to/mod" --export-csv stat stats.csv
+    node combat.js "/path/to/mod" --export-csv item items.csv
+    node combat.js "/path/to/mod" --export-csv cmd battle-commands.csv
+    node combat.js "/path/to/mod" --import-csv stats.csv equipment.json
     node combat.js "/path/to/mod" --inspect obj/B_CA020.mdlx
     node combat.js "/path/to/mod" ../examples/behavior.json behavior.zip
     node combat.js "/path/to/pack" --assign-keyblade W_EX010_50 W_EX010_30 preview
@@ -367,6 +413,9 @@ for every conflict. Separate edits from both recipes are kept. The CLI
 checks the combined build against your source files before writing a new
 recipe. Use the editor to pick different sides for individual conflicts.
 
+Use cmd for battle commands in 03system.bin and commands for mission
+parameters. The item and stat sheets also use 03system.bin.
+
 Append a recipe filename to either CSV command to use its values as
 the starting point. Use the same recipe for both commands. The CLI writes
 a new file without a preview. Open the JSON in the editor for review.
@@ -416,7 +465,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.27.
+Open project reads projects saved by Tools 1.0 through 1.28.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -912,7 +961,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.28.0-GMod.zip
+extract KHDMC-Combat-Tools-1.29.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
