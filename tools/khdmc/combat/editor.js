@@ -75,6 +75,7 @@
         row.field(key,value,true);
       }
     }
+    for (const [path,rows] of records) if (Combat.isMotion(path)) Combat.checkMotionEdits(path,rows,p);
     if (records.has(Combat.objectFile)) Combat.checkObjectSpawns(records.get(Combat.objectFile),p);
     return view && Combat.tune(new DataView(view.buffer.slice(0)),p);
   }
@@ -91,12 +92,12 @@
   async function load(list) {
     const map=new Map();
     for (const f of list) {
-      const key=relative(f);
+      const key=!f.webkitRelativePath && f.name.endsWith(".mset") ? "obj/"+f.name : relative(f);
       if (Object.hasOwn(files,key)) map.set(key,f);
     }
-    if (!map.size) throw Error("Choose a supported .bin file or your compatible mod folder.");
+    if (!map.size) throw Error("Choose a supported .bin, .mset or compatible mod folder.");
     const view=map.has(Combat.battle) ? await Combat.source(reader(map),Combat.battle) : null;
-    status("Verifying objects, system tables, rooms and missions…");
+    status("Verifying motion scripts, objects, system tables, rooms and missions…");
     const records=new Map(), skipped=[];
     for (const path of Combat.archivePaths) {
       if (!map.has(path)) continue;
@@ -110,9 +111,14 @@
     $("objectSource").value="";
     scenes=records;
     $("archive").replaceChildren();
+    $("scriptFile").replaceChildren();
     $("enemyRoom").replaceChildren(new Option("All scripts",""));
     for (const [path,rows] of scenes) {
       if (path===Combat.system || path===Combat.objectFile) continue;
+      if (Combat.isMotion(path)) {
+        $("scriptFile").add(new Option(path+" · "+rows.size,path,false,path==="obj/P_EX100.mset"));
+        continue;
+      }
       $("archive").add(new Option(path+" · "+rows.size,path));
       if (path.startsWith("ard/")) $("enemyRoom").add(new Option(path,path));
     }
@@ -125,6 +131,7 @@
     const counts={spawns:0,missions:0,commands:0};
     for (const [path,rows] of scenes) {
       if (path===Combat.system || path===Combat.objectFile) continue;
+      if (Combat.isMotion(path)) continue;
       for (const id of rows.keys()) counts[Combat.encounterSheet(path,id)]++;
     }
     for (const [group,title] of Object.entries({spawns:"Room spawns",missions:"Mission settings",commands:"Mission commands"})) {
@@ -135,16 +142,19 @@
     $("recover").disabled=false;
     $("source").textContent=map.size.toLocaleString("en-US")+" of "+paths.length.toLocaleString("en-US")+" files found";
     status((view ? "Battle archive verified. " : "")+
+      ($("scriptFile").length ? $("scriptFile").length+" motion file"+($("scriptFile").length===1 ? "" : "s")+" verified. " : "")+
       (scenes.has(Combat.objectFile) ? "Object table verified. " : "")+
       (scenes.has(Combat.system) ? "System tables verified. " : "")+$("archive").length+" encounter files verified."+
       (skipped.length ? " Skipped "+skipped.length+" incompatible files including "+skipped[0] : ""),skipped.length>0);
-    if (map.size===1 && scenes.has(Combat.objectFile)) show("objectPage");
+    if (map.size===1 && $("scriptFile").length) show("scriptPage");
+    else if (map.size===1 && scenes.has(Combat.objectFile)) show("objectPage");
     else if (map.size===1 && scenes.has(Combat.system)) show("systemPage");
     else if (map.size===1 && view) show("battlePage");
     else refresh();
   }
   input("folderBtn","folder",load);
   input("battleBtn","binary",load);
+  input("openMotion","mset",load);
   input("diff","modified",async ([file])=>{
     if (!original || file.size!==original.byteLength) throw Error("Choose a matching edited copy of 00battle.bin.");
     const edits=Combat.compare(original,new Uint8Array(await file.arrayBuffer()));
@@ -248,6 +258,11 @@
     if (id!==page && (usesTableFile(id) || usesTableFile(page))) $("findRow").value="";
     if (filter!==undefined) $("findRow").value=filter;
     page=id;
+    if (page==="scriptPage") $("scriptSheets").append($("sheets"));
+    else if ($("scriptSheets").children.length) $("batchForm").after($("sheets"));
+    $("recordHint").textContent=page==="scriptPage" ?
+      "Use whole frames. Keep Start before End, or use −1 for motion end. Parameters are signed 16-bit values." :
+      "Values use the original file units. Check IDs and flags before building.";
     $("recordPage").hidden=!usesTableFile(page) && page!=="encounterPage";
     for (const b of document.querySelectorAll("[data-page]")) {
       const active=b.dataset.page===id;
@@ -316,8 +331,8 @@
     } catch(e) {status(e.message,true);}
   }
   $("exportCsv").onclick=()=>exportSheet(table());
-  const usesTableFile=id=>id==="systemPage" || id==="movementPage" || id==="objectPage";
-  const recordTable=()=>page==="objectPage" ? "objects" : page==="movementPage" ? $("movementTable").value :
+  const usesTableFile=id=>id==="scriptPage" || id==="systemPage" || id==="movementPage" || id==="objectPage";
+  const recordTable=()=>page==="scriptPage" ? $("scriptSheet").value : page==="objectPage" ? "objects" : page==="movementPage" ? $("movementTable").value :
     page==="systemPage" ? $("systemTable").value : $("sceneSheet").value;
   $("exportSceneCsv").onclick=()=>exportSheet(recordTable());
   $("importSceneCsv").onclick=()=>$("sheet").click();
@@ -411,7 +426,7 @@
   function spawnLabel(id,row) {
     return overrides?.has(id) ? "Object "+overrides.get(id) : row.label;
   }
-  const recordPath=()=>page==="objectPage" ? Combat.objectFile : usesTableFile(page) ? Combat.system : $("archive").value;
+  const recordPath=()=>page==="scriptPage" ? $("scriptFile").value : page==="objectPage" ? Combat.objectFile : usesTableFile(page) ? Combat.system : $("archive").value;
   function systemIndex() {
     const rows=scenes.get(Combat.system), links=new Map(), names=new Map();
     const edits=new Map(recipe.edits.filter(e=>e[0]===Combat.system).map(([,id,k,v])=>[id+"/"+k,v]));
@@ -513,6 +528,11 @@
     const describe=o=>o.model+" · "+(o.animation || "No animation")+" · moveset "+o.slot;
     $("objectInfo").textContent=describe(obj)+" · "+objectReport.roomsScanned+" rooms checked.";
     links.replaceChildren();
+    const motion="obj/"+obj.animation;
+    if (Combat.isMotion(motion) && scenes.get(motion)?.size) links.append(objectButton("Motion scripts",()=>{
+      $("scriptFile").value=motion;
+      show("scriptPage");
+    }));
     if (obj.movement) links.append(objectButton("Movement · "+obj.movement,()=>{
       $("movementTable").value="prty";
       show("movementPage",obj.movement.split("/")[1]);
@@ -582,17 +602,97 @@
       } catch(e) {message.className="warn";message.textContent=e.message;}
     };
   }
+  for (const [key,title] of Object.entries(Combat.motionGroups)) $("shiftGroup").add(new Option(title,key));
+  let activeClip;
+  function triggerPanel(path,id,row) {
+    $("scriptBatch").hidden=$("scriptPanel").hidden=page!=="scriptPage" || !row;
+    if ($("scriptPanel").hidden) return;
+    const slot=row.motion.slots[0], report=Combat.motionReport(path,scenes.get(path),recipe,slot);
+    const title=report.names.join(" / ")+" · "+report.length+" frames", slots=report.slots.join(", ");
+    $("clipTitle").textContent=title;
+    $("clipScope").textContent=report.slots.length>1 ? "Shared slots "+slots+". Every edit affects all these slots." : "Slot "+slot;
+    const timeline=$("timeline"), cursor=$("playhead"), clip=path+"#"+slot;
+    const scroll=activeClip===clip ? timeline.scrollTop : 0;
+    activeClip=clip;
+    timeline.replaceChildren();
+    const selected=report.triggers.find(t=>t.id===id);
+    const end=t=>t.kind==="frame" ? t.fields.Frame+1 : t.fields.End===-1 ? report.length : t.fields.End;
+    const extent=Math.max(report.length,...report.triggers.map(t=>Math.max(end(t),(t.fields.Start ?? 0)+1)));
+    if (extent>report.length) $("clipScope").textContent+=" Some original timings extend past the listed motion length.";
+    cursor.max=extent-1;
+    cursor.value=selected.fields.Start ?? selected.fields.Frame;
+    const bars=report.triggers.map(t=>{
+      const start=t.fields.Start ?? t.fields.Frame, stop=end(t), event=t.kind==="frame";
+      const button=node("button",t.label);
+      button.setAttribute("aria-pressed",String(t===selected));
+      button.append(node("small",event ? "f "+start : start+" – "+(t.fields.End===-1 ? "end" : stop)));
+      const track=node("span",undefined,"track"), marker=node("i",undefined,event ? "event" : "");
+      marker.style.left=start*100/extent+"%";
+      marker.style.width=Math.max(0,stop-start)*100/extent+"%";
+      track.append(marker);
+      button.append(track);
+      button.onclick=()=>{
+        if (pendingRow()) return status("Apply or revert your pending row edits first.",true);
+        if (![...$("record").options].some(o=>o.value===t.id)) {
+          $("findRow").value=slot;
+          listRecords();
+        }
+        $("record").value=t.id;
+        recordFields();
+        $("timeline").querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+      };
+      timeline.append(button);
+      return {button,start,stop,label:t.label};
+    });
+    timeline.scrollTop=scroll;
+    const current=timeline.querySelector('[aria-pressed="true"]');
+    const top=current.getBoundingClientRect().top-timeline.getBoundingClientRect().top;
+    if (top<0 || top+current.offsetHeight>timeline.clientHeight)
+      timeline.scrollTop+=top-(timeline.clientHeight-current.offsetHeight)/2;
+    cursor.oninput=()=>{
+      const frame=cursor.valueAsNumber, labels=[];
+      $("frameNumber").textContent=frame;
+      timeline.style.setProperty("--play",frame*100/extent+"%");
+      for (const {button,start,stop,label} of bars) {
+        const active=frame>=start && frame<stop;
+        button.classList.toggle("active",active);
+        if (active) labels.push(label);
+      }
+      $("frameEvents").textContent=labels.join(", ") || "No active triggers";
+    };
+    cursor.oninput();
+    const notice=$("shiftNotice");
+    notice.textContent="";
+    $("shiftPreview").onclick=()=>{
+      try {
+        if (pendingRow()) throw Error("Apply or revert your pending row edits first.");
+        const result=Combat.shiftMotion(scenes,recipe,path,slot,$("shiftGroup").value,$("shiftBy").valueAsNumber);
+        notice.className="";
+        if (!result.changes.length) return notice.textContent="No matching timing changes.";
+        notice.textContent="";
+        previewChanges(result,"Shift "+title,path+" · slots "+slots+". The group includes all matching triggers in this motion.");
+      } catch(e) {notice.className="warn";notice.textContent=e.message;}
+    };
+  }
   function listRecords() {
     const system=usesTableFile(page), motion=page==="movementPage";
     if (page==="systemPage") systemRows=systemIndex();
     $("encounterSheet").hidden=system;
+    $("triggerSheet").hidden=page!=="scriptPage";
     $("exportSceneCsv").disabled=$("importSceneCsv").disabled=system ? !scenes.has(recordPath()) : !$("sceneSheet").length;
-    $("findRow").placeholder=page==="objectPage" ? "ID, model or animation" : motion ? "Row, model or object 84" : system ? "ID or Keyblade name" : "Object ID or command";
+    $("findRow").placeholder=page==="scriptPage" ? "Slot, motion name or trigger" : page==="objectPage" ? "ID, model or animation" : motion ? "Row, model or object 84" : system ? "ID or Keyblade name" : "Object ID or command";
     const path=recordPath(), rows=scenes.get(path), filter=$("findRow").value.trim().toLowerCase();
     overrides=Combat.spawnOverrides(scenes,recipe).get(path);
     const select=$("record"), current=select.value;
     select.replaceChildren();
     for (const [id,row] of rows || []) {
+      if (page==="scriptPage") {
+        const {slots,names}=row.motion, label=slots[0]+" · "+names[0]+" · "+row.label+" #"+id.split("/").at(-1);
+        const found=/^\d+(\.\d+)?$/.test(filter) ? slots.includes(filter) :
+          [label,id,...names].some(v=>v.toLowerCase().includes(filter));
+        if (found) select.add(new Option(label,id,false,id===current));
+        continue;
+      }
       if (page==="objectPage") {
         const obj=objectReport.objects[row.object], label=id+" · "+obj.model;
         const found=/^(object )?\d+$/.test(filter) ? String(row.object)===filter.replace("object ","") :
@@ -615,7 +715,8 @@
       const found=/^object [0-9]+$/.test(filter) ? name.toLowerCase()===filter : label.toLowerCase().includes(filter);
       if (found) select.add(new Option(label,id,false,id===current));
     }
-    $("matches").textContent=rows ? select.length+" matching rows" : system ? "Open a compatible "+path+"." : "Choose a folder to load encounters.";
+    $("matches").textContent=page==="scriptPage" && !rows ? "Open a compatible .mset or mod folder." :
+      page==="scriptPage" && !rows.size ? "This file contains no editable triggers." : rows ? select.length+" matching rows" : system ? "Open a compatible "+path+"." : "Choose a folder to load encounters.";
     recordFields();
   }
   for (const key of Combat.spawnFields) $("batchField").add(new Option(key,key));
@@ -665,6 +766,7 @@
     const path=recordPath(), id=$("record").value, row=scenes.get(path)?.get(id);
     const body=$("recordFields");
     body.replaceChildren();
+    triggerPanel(path,id,row);
     relatedRecords(id,row);
     motionCopy(id,row);
     $("recordTitle").textContent=row ? $("record").selectedOptions[0].textContent : "Select a row";
@@ -705,7 +807,7 @@
       tr.insertCell().append(box);
     }
   }
-  $("movementTable").onchange=$("systemTable").onchange=$("archive").onchange=()=>{$("findRow").value="";listRecords();};
+  $("scriptFile").onchange=$("movementTable").onchange=$("systemTable").onchange=$("archive").onchange=()=>{$("findRow").value="";listRecords();};
   $("findRow").oninput=listRecords;
   $("record").onchange=recordFields;
   $("table").onchange=fields;

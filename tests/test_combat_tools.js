@@ -275,6 +275,48 @@ async function test() {
     changed[16]=0xff;
     await assert.rejects(api.recover(()=>raw,[path],()=>changed),/unsupported|Unknown/i);
   }
+  {
+    const path="obj/P_TEST.mset", motion=Buffer.alloc(320);
+    motion.writeInt32LE(60,164);
+    const triggers=Buffer.from([2,1,18,0, 10,0,20,0,11,1,0,0, 15,0,255,255,50,0, 22,0,17,1,8,0]);
+    const clip=bar([["hit",motion,9],["hit",triggers,16]]);
+    const file=bar([["A",clip,17],["B",Buffer.alloc(0),17],["C",bar([["D",clip,17]]),20]]);
+    // Two slots point at one block, whose trigger tail exceeds the listed slot size.
+    file.writeUInt32LE(clip.length-8,28);
+    file.writeUInt32LE(64,40);
+    file.writeUInt32LE(clip.length,44);
+    const api=createCombatTools({...tools.data,files:{...files,[path]:[file.length,createHash("sha256").update(file).digest("hex")]}});
+    const rows=api.encounter(path,await api.source(()=>file,path)), scenes=new Map([[path,rows]]);
+    assert.equal(rows.size,6);
+    assert.deepEqual(rows.get("0/range/0").motion.slots,["0","1"]);
+    assert.equal(rows.get("2.0/frame/0").field("Param1"),8);
+    const shifted=api.shiftMotion(scenes,api.blank(),path,"1","combo",-4);
+    assert.equal(shifted.changes.length,3);
+    const p=api.importCsv(null,shifted.recipe,"Row,Frame,Param1\nevents/"+path+"#2.0/frame/0,31,-12",scenes).recipe;
+    for (const name of ["windows","events"])
+      assert.deepEqual(api.importCsv(null,p,api.exportCsv(null,p,name,scenes),scenes).changes,[]);
+    const bytes=(await api.build(()=>file,p)).get("installed/"+path);
+    const expected=Buffer.from(file), start=64+48+320;
+    expected.writeInt16LE(6,start+4);
+    expected.writeInt16LE(16,start+6);
+    expected.writeInt16LE(11,start+12);
+    expected.writeInt16LE(31,file.length-6);
+    expected.writeInt16LE(-12,file.length-2);
+    assert.deepEqual(Buffer.from(bytes),expected);
+    const restored=await api.recover(()=>file,[path],()=>bytes);
+    assert.deepEqual((await api.build(()=>file,restored)).get("installed/"+path),bytes);
+    assert.equal(rows.get("0/range/0").field("Start"),10);
+    assert.throws(()=>api.shiftMotion(scenes,p,path,"0","all",-7));
+    assert.throws(()=>api.shiftMotion(scenes,p,path,"2.0","frames",42));
+    assert.throws(()=>api.importCsv(null,p,"Row,End\nwindows/"+path+"#0/range/0,5",scenes));
+    for (const [id,k,v] of [["0/range/0","End",6],["0/frame/0","Frame",61],["1/range/0","Start",6],["0/frame/0","Param2",1]])
+      await assert.rejects(api.build(()=>file,{...p,edits:[...p.edits.filter(e=>e[1]!==id || e[2]!==k),[path,id,k,v]]}));
+    bytes[start+8]=50;
+    await assert.rejects(api.recover(()=>file,[path],()=>bytes),/outside supported/);
+    const malformed=Buffer.from(file);
+    malformed.writeUInt32LE(triggers.length+1,64+44);
+    assert.throws(()=>api.encounter(path,new DataView(Uint8Array.from(malformed).buffer)));
+  }
   const tracker=createCombatTools({...tools.data,actors:{
     "obj/a.mdlx":{ids:"7"},"obj/us/a.mdlx":{ids:"7"},"obj/b.mdlx":{ids:"8"}
   }});

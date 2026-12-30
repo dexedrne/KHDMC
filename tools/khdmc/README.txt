@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.31
+KHDMC Combat Tools 1.32
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -48,6 +48,42 @@ Keyblades pack is a separate download.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Edit motion timing
+------------------
+
+1. Choose Open .mset and select obj/P_EX100.mset from the supported PC
+   mod. Keep the original filename. With the full folder loaded, you
+   can also jump from Objects to an available animation in Motion scripts.
+2. Open examples/timing.json with Open recipe. In Motion scripts, search
+   for 724 and choose Combo, range 11, row #8. On Air1 the combo window
+   now opens at frame 14 and closes at 36, four frames earlier than
+   before. Hit timing and animation data stay unchanged.
+3. Drag Inspect frame to see active windows and individual frame events.
+   Select a bar to edit it. Start is inclusive and End is exclusive.
+   New Start and Frame values run from zero to the last frame. End must
+   follow Start and can equal the motion length. Use -1 for motion end.
+   Some original times exceed the listed length. They can stay as is.
+   Choose Apply row before changing rows.
+4. To make the same edit by hand, start without the example recipe.
+   Under Shift trigger times choose Combo and finisher, enter -4 and
+   preview the shift. It covers the entire selected motion, even rows
+   hidden by a search. The shift keeps -1 ends and stops if any new
+   timing is invalid. Apply the preview to make one undoable change.
+5. Review changes, save your recipe and build a local ZIP. Tools 1.32
+   supports merging and recovering motion edits. Test timing in game.
+
+Search by name, trigger or slot. Nested slots use dots, such as 252.2.
+When several slots share a trigger block, an edit affects every listed
+slot. Recipes and spreadsheets use the first slot as the row key.
+
+Param1 through Param4 are signed 16-bit integers where present. Their
+meaning depends on the trigger and the motion. Check the original script
+before changing them. Trigger types and parameter counts stay fixed.
+
+For spreadsheet edits, choose Timing windows or Frame events. Both
+sheets cover all loaded motion files. Keep keys such as
+windows/obj/P_EX100.mset#724/range/8 intact and leave NA cells alone.
 
 Assign models, animations and movesets
 --------------------------------------
@@ -386,7 +422,8 @@ Recover a recipe from a local build
    asks before replacing them. Choose Save recipe to keep the JSON.
 
 Recovery accepts battle, system and object tables, room and mission fields,
-Keyblade assignments, style settings and supported enemy script switches.
+motion triggers, Keyblade assignments, style settings and supported
+enemy script switches.
 It skips identical files and checks each changed file by rebuilding it
 byte for byte. Unknown files, other
 script changes and edits outside the supported fields stop recovery.
@@ -412,6 +449,14 @@ combat editor and a fighter project with Battle Lab. Neither file is a Garry's M
 Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/mod" --inspect obj/P_EX100.mset
+    node combat.js "/path/to/mod" --motion obj/P_EX100.mset 724
+    node combat.js "/path/to/mod" --shift-motion obj/P_EX100.mset 724 combo -4 preview
+    node combat.js "/path/to/mod" --shift-motion obj/P_EX100.mset 724 combo -4 earlier.json
+    node combat.js "/path/to/mod" --motion obj/P_EX100.mset 724 earlier.json
+    node combat.js "/path/to/mod" --export-csv windows windows.csv
+    node combat.js "/path/to/mod" --export-csv events events.csv
+    node combat.js "/path/to/mod" --import-csv windows.csv timing.json
     node combat.js "/path/to/mod" --inspect 00objentry.bin
     node combat.js "/path/to/mod" --objects
     node combat.js "/path/to/mod" --objects ../examples/objects.json
@@ -466,6 +511,18 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+Use --motion with a file and slot to print the motion length, shared
+slots and triggers as JSON. For --shift-motion, add a group, a signed
+frame offset and either preview or a fresh JSON filename. Both commands
+accept a final recipe filename to start from your current edits.
+
+    combo    Combo and finisher windows (11, 50)
+    hit      Hit windows (10, 33)
+    follow   Follow-up windows (16, 17)
+    ranges   All timing windows
+    frames   All single-frame events
+    all      Both windows and events
 
 Use --objects for a local JSON report of object references, movement
 rows and matching room spawns. An optional recipe includes your applied
@@ -578,7 +635,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.30.
+Open project reads projects saved by Tools 1.0 through 1.31.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1074,7 +1131,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.31.0-GMod.zip
+extract KHDMC-Combat-Tools-1.32.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

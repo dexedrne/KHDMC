@@ -68,7 +68,21 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #bladeFiles .item{display:block}
 #bladeFiles button{margin-top:6px}
 #bladeFiles canvas{display:block;max-width:min(100%,420px);height:auto;background:#101318;margin:8px 0}
-#objectPanel,#batchStatus,#motionStatus,#motionUsers{overflow-wrap:anywhere}#objectRooms{margin-top:12px}#objectRooms .actions{max-height:185px;overflow:auto;margin-top:8px}#motionUsers{color:var(--blue);font-size:14px}
+#objectPanel,#shiftNotice,#frameEvents,#clipScope,#batchStatus,#motionStatus,#motionUsers{overflow-wrap:anywhere}#objectRooms{margin-top:12px}#objectRooms .actions{max-height:185px;overflow:auto;margin-top:8px}#motionUsers{color:var(--blue);font-size:14px}
+#timeline{display:grid;gap:4px;margin-bottom:10px}
+#timeline button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;text-align:left;padding:7px 10px;font-size:13px;width:100%}
+#timeline button.active{background:#243945}
+#timeline small{font-variant-numeric:tabular-nums;font-size:13px}
+.track{display:block;grid-column:1/-1;height:9px;background:#101318;border-radius:3px;position:relative;overflow:hidden}
+.track i{position:absolute;top:2px;height:5px;min-width:2px;background:var(--blue);border-radius:2px}
+.track i.event{background:#ffbc88;min-width:4px}
+.track:after{content:"";position:absolute;background:white;height:100%;width:1px;left:var(--play,0%)}
+#clipTitle{margin-top:12px;overflow-wrap:anywhere}
+@media(min-width:980px),(min-width:540px) and (max-width:800px){
+#timeline button{grid-template-columns:160px 1fr 65px;align-items:center;padding:6px 9px}
+#timeline .track{grid-column:2;grid-row:1}
+#timeline small{grid-column:3;text-align:right}
+}
 dialog::backdrop{background:#000a}
 dialog .list{max-height:50vh;margin-bottom:16px}
 summary{cursor:pointer;color:var(--blue)}
@@ -101,7 +115,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </div></div>
 <section class="source">
 <div class="row"><h2 id="source">Choose your PC mod files</h2>
-<div class="actions"><button id="folderBtn">Choose folder</button><button id="battleBtn">Open .bin file</button><button id="recover" disabled>Recover recipe</button></div></div>
+<div class="actions"><button id="folderBtn">Choose folder</button><button id="battleBtn">Open .bin file</button><button id="openMotion">Open .mset</button><input id="mset" type="file" accept=".mset" hidden><button id="recover" disabled>Recover recipe</button></div></div>
 <p>Use the folder containing <code>00battle.bin</code> and <code>obj</code>, or open <code>00battle.bin</code>, <code>03system.bin</code> or <code>00objentry.bin</code> on its own. Everything stays on this device. You can design style and enemy recipes without game files.</p>
 <p>Lost a recipe? Choose the untouched source files first. Use <b>Recover recipe</b> to read the <code>installed</code> folder from an extracted local build.</p>
 <input type="file" id="overlay" webkitdirectory multiple hidden>
@@ -109,7 +123,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -144,6 +158,11 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p>Open <code>03system.bin</code> to edit stats, items and battle commands. Search by ID or original Keyblade name. Apply a row before following a link.</p>
 <label>Table<select id="systemTable"><option value="stat">Equipment stats</option><option value="item">Items &amp; abilities</option><option value="cmd">Battle commands</option></select></label>
 </div>
+<div id="scriptPage" hidden>
+<h2>Motion scripts</h2>
+<p>Choose an <code>obj</code> motion file or open an individual <code>.mset</code>. Find a slot, motion name or trigger such as Combo.</p>
+<label>File<select id="scriptFile"></select></label>
+</div>
 <div id="objectPage" hidden>
 <h2>Objects</h2>
 <p>Open <code>00objentry.bin</code> or choose your mod folder to include room and movement links. Search by object ID, model or animation.</p>
@@ -164,6 +183,15 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="actions" style="margin-top:12px"><button id="toObject" hidden>View object</button><button id="toScripts" hidden>View enemy scripts</button></div>
 <div id="systemLinks" class="actions"></div>
 <p id="systemNote" hidden></p>
+<div id="scriptPanel" hidden>
+<h3 id="clipTitle"></h3>
+<p id="clipScope"></p>
+<div class="row"><label for="playhead">Inspect frame</label><output id="frameNumber"></output></div>
+<input type="range" id="playhead" min="0" value="0">
+<small id="frameEvents"></small>
+<div class="list" id="timeline"></div>
+<p>Choose a bar to edit its trigger. The end frame is excluded. An end of −1 runs to the end of the motion.</p>
+</div>
 <div id="objectPanel" hidden>
 <p id="objectInfo"></p>
 <div class="actions" id="objectLinks"></div>
@@ -206,19 +234,31 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <button id="batchPreview">Preview spawn edits</button>
 <p id="batchStatus" role="status"></p>
 </form>
+<div id="sheets">
 <hr>
 <h3>Spreadsheet editing</h3>
 <p>Export all rows for the selected table or sheet, including your applied edits. Keep the Row keys and any NA cells intact. You can remove rows or columns before import. Keep CSVs private.</p>
+<label id="triggerSheet" hidden>All loaded motion files<select id="scriptSheet"><option value="windows">Timing windows</option><option value="events">Frame events</option></select></label>
 <label id="encounterSheet">Encounter sheet<select id="sceneSheet" disabled></select></label>
 <div class="actions" style="margin-top:12px"><button id="exportSceneCsv" disabled>Export CSV</button><button id="importSceneCsv" disabled>Import CSV</button></div>
+</div>
 </section>
 <section>
 <h2 id="recordTitle">Encounter fields</h2>
-<p>Values use the original file units. Check IDs and flags before building.</p>
+<p id="recordHint">Values use the original file units. Check IDs and flags before building.</p>
 <form id="recordForm" hidden>
 <div class="actions"><button class="primary">Apply row</button><button id="undoRow" type="button">Restore row</button></div>
 <table><thead><tr><th>Field</th><th>Base</th><th>Edited</th></tr></thead><tbody id="recordFields"></tbody></table>
 </form>
+<div id="scriptBatch" hidden>
+<hr>
+<h3>Shift trigger times</h3>
+<div class="fields"><label>Group<select id="shiftGroup"></select></label>
+<label>Frame offset<input type="number" id="shiftBy" step="1" value="-2"></label></div>
+<button id="shiftPreview">Preview shift</button>
+<p id="shiftNotice" role="status"></p>
+</div>
+<div id="scriptSheets"></div>
 </section>
 </div>
 <div id="stylePage" class="grid" hidden>
@@ -304,7 +344,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.31 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.32 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>
