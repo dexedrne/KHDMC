@@ -317,6 +317,67 @@ async function test() {
     malformed.writeUInt32LE(triggers.length+1,64+44);
     assert.throws(()=>api.encounter(path,new DataView(Uint8Array.from(malformed).buffer)));
   }
+  {
+    const actor="obj/mixed.mdlx", blade="obj/W_EX010_50.mdlx";
+    const shapes=Buffer.alloc(64+4*20);
+    shapes.writeUInt32LE(4);
+    for (let i=0;i<4;i++) {
+      const at=64+i*20;
+      shapes[at]=i===3 ? 2 : 1;
+      shapes[at+4]=i===2 ? 2 : 6;
+      shapes[at+5]=3;
+      shapes[at+6]=i+1;
+      shapes.writeInt16LE(-45,at+8);
+      shapes.writeInt16LE(20,at+16);
+      shapes.writeInt16LE(20,at+18);
+    }
+    const models={
+      [actor]:bar([["ai",script,3],["coll",shapes,23]]),
+      [blade]:bar([["old",Buffer.alloc(8,1),4],["tim_",Buffer.alloc(4,2),7],["coll",shapes,23]])
+    };
+    const lookup=k=>models[k] || read(k);
+    const meta=Object.fromEntries(Object.entries(models).map(([k,b])=>[k,[b.length,createHash("sha256").update(b).digest("hex")]]));
+    const api=createCombatTools({...tools.data,files:{...files,...meta},actors:{[actor]:tools.data.actors["obj/test.mdlx"]}});
+    for (const path of [actor,blade]) {
+      const rows=api.encounter(path,await api.source(lookup,path)), scenes=new Map([[path,rows]]);
+      const {recipe,changes}=api.scaleHitboxes(scenes,api.blank(),path,"shape/0",125);
+      assert.equal(changes.length,4);
+      assert.deepEqual(api.enemyFiles(recipe),[]);
+      const csv="Row,X,PositionHeight\nhitboxes/"+path+"#shape/0,-70,12";
+      const edited=api.importCsv(null,recipe,csv,scenes).recipe;
+      const report=api.hitboxes(path,rows,edited);
+      assert.deepEqual(report.map(s=>s.fields.Radius),[25,25,20,20]);
+      assert.equal(report[0].fields.X,-70);
+      assert.equal(report[0].fields.PositionHeight,12);
+      assert.deepEqual(api.importCsv(null,edited,api.exportCsv(null,edited,"hitboxes",scenes),scenes).changes,[]);
+      const shared=path===actor ? {...api.blank(),enemies:[path],edits:[[path,"10","Harder",1]]} :
+        {...api.blank(),blades:{W_EX010_50:"W_EX010_40"}};
+      for (const p of [edited,api.merge(edited,shared)]) {
+        const result=await api.build(lookup,p), output=k=>result.get("installed/"+k);
+        const names=[...result.keys()].filter(k=>k.startsWith("installed/")).map(k=>k.slice(10));
+        assert.equal(api.targets(p).length,names.length);
+        const bytes=Buffer.from(output(path)), start=bytes.readUInt32LE(path===actor ? 40 : 56)+64;
+        assert.equal(bytes.readInt16LE(start+8),-70);
+        assert.equal(bytes.readInt16LE(start+16),25);
+        assert.equal(bytes.readInt16LE(start+20+18),25);
+        assert.equal(bytes.readInt16LE(start+40+16),20);
+        const recovered=await api.recover(lookup,names,output);
+        const rebuilt=await api.build(lookup,recovered);
+        for (const key of names) assert.deepEqual(rebuilt.get("installed/"+key),output(key));
+        bytes[start+4]=9;
+        await assert.rejects(api.recover(lookup,names,k=>k===path ? bytes : output(k)));
+      }
+      for (const [key,v] of [["Radius",-1],["Height",32768],["X",1.5],["Bone",2]])
+        await assert.rejects(api.build(lookup,{...api.blank(),edits:[[path,"shape/1",key,v]]}));
+      for (const scale of [0,-1,1.2,1001]) assert.throws(()=>api.scaleHitboxes(scenes,recipe,path,"shape/0",scale));
+      const large={...api.blank(),edits:[[path,"shape/0","Radius",32000]]};
+      assert.throws(()=>api.scaleHitboxes(scenes,large,path,"shape/0",150));
+      assert.equal(rows.get("shape/0").field("Radius"),20);
+      const malformed=Buffer.from(models[path]);
+      malformed.writeUInt32LE(5,malformed.readUInt32LE(path===actor ? 40 : 56));
+      assert.throws(()=>api.encounter(path,new DataView(Uint8Array.from(malformed).buffer)));
+    }
+  }
   const tracker=createCombatTools({...tools.data,actors:{
     "obj/a.mdlx":{ids:"7"},"obj/us/a.mdlx":{ids:"7"},"obj/b.mdlx":{ids:"8"}
   }});

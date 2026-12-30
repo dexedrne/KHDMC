@@ -69,6 +69,8 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #bladeFiles button{margin-top:6px}
 #bladeFiles canvas{display:block;max-width:min(100%,420px);height:auto;background:#101318;margin:8px 0}
 #objectPanel,#shiftNotice,#frameEvents,#clipScope,#batchStatus,#motionStatus,#motionUsers{overflow-wrap:anywhere}#objectRooms{margin-top:12px}#objectRooms .actions{max-height:185px;overflow:auto;margin-top:8px}#motionUsers{color:var(--blue);font-size:14px}
+#shapeView{width:100%;height:auto;display:block;border-radius:8px;background:var(--bg);margin:8px 0}
+#hitLinks{max-height:145px;overflow:auto}
 #timeline{display:grid;gap:4px;margin-bottom:10px}
 #timeline button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;text-align:left;padding:7px 10px;font-size:13px;width:100%}
 #timeline button.active{background:#243945}
@@ -115,7 +117,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </div></div>
 <section class="source">
 <div class="row"><h2 id="source">Choose your PC mod files</h2>
-<div class="actions"><button id="folderBtn">Choose folder</button><button id="battleBtn">Open .bin file</button><button id="openMotion">Open .mset</button><input id="mset" type="file" accept=".mset" hidden><button id="recover" disabled>Recover recipe</button></div></div>
+<div class="actions"><button id="folderBtn">Choose folder</button><button id="battleBtn">Open .bin file</button><button id="openMotion">Open .mset</button><input id="mset" type="file" accept=".mset" hidden><button id="openModel">Open .mdlx</button><input id="model" type="file" accept=".mdlx" hidden><button id="recover" disabled>Recover recipe</button></div></div>
 <p>Use the folder containing <code>00battle.bin</code> and <code>obj</code>, or open <code>00battle.bin</code>, <code>03system.bin</code> or <code>00objentry.bin</code> on its own. Everything stays on this device. You can design style and enemy recipes without game files.</p>
 <p>Lost a recipe? Choose the untouched source files first. Use <b>Recover recipe</b> to read the <code>installed</code> folder from an extracted local build.</p>
 <input type="file" id="overlay" webkitdirectory multiple hidden>
@@ -123,7 +125,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -163,6 +165,11 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p>Choose an <code>obj</code> motion file or open an individual <code>.mset</code>. Find a slot, motion name or trigger such as Combo.</p>
 <label>File<select id="scriptFile"></select></label>
 </div>
+<div id="hitPage" hidden>
+<h2>Hitboxes</h2>
+<p>Choose a model or open an individual <code>.mdlx</code>. Search by row number, attack, hurtbox, reaction, bone or group.</p>
+<label>Model<select id="hitFile"></select></label>
+</div>
 <div id="objectPage" hidden>
 <h2>Objects</h2>
 <p>Open <code>00objentry.bin</code> or choose your mod folder to include room and movement links. Search by object ID, model or animation.</p>
@@ -183,7 +190,15 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="actions" style="margin-top:12px"><button id="toObject" hidden>View object</button><button id="toScripts" hidden>View enemy scripts</button></div>
 <div id="systemLinks" class="actions"></div>
 <p id="systemNote" hidden></p>
+<div id="hitPanel" hidden>
+<h3 id="shapeTitle"></h3>
+<canvas id="shapeView" width="960" height="420" role="img" aria-label="Local X and Z offsets with collision radii"></canvas>
+<small id="shapeLegend"></small>
+<p id="shapeInfo"></p>
+<div id="hitLinks" class="actions"></div>
+</div>
 <div id="scriptPanel" hidden>
+<div id="motionHit" class="actions"></div>
 <h3 id="clipTitle"></h3>
 <p id="clipScope"></p>
 <div class="row"><label for="playhead">Inspect frame</label><output id="frameNumber"></output></div>
@@ -250,6 +265,14 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="actions"><button class="primary">Apply row</button><button id="undoRow" type="button">Restore row</button></div>
 <table><thead><tr><th>Field</th><th>Base</th><th>Edited</th></tr></thead><tbody id="recordFields"></tbody></table>
 </form>
+<div id="hitBatch" hidden>
+<hr>
+<h3>Scale collision sizes</h3>
+<p id="scaleScope"></p>
+<label>Size in percent<input type="number" id="scaleBy" step="1" min="1" max="1000" value="125"></label>
+<button id="scalePreview" style="margin-top:12px">Preview sizes</button>
+<p id="scaleNotice" role="status"></p>
+</div>
 <div id="scriptBatch" hidden>
 <hr>
 <h3>Shift trigger times</h3>
@@ -300,6 +323,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="actions"><button id="bladeAssign">Preview assignment</button><button id="bladeReview">Review changes</button></div>
 <hr>
 </div>
+<button id="bladeHits" hidden>Edit destination hitboxes</button>
 <button id="bladeStatsLink" hidden>Edit destination stats</button>
 <div class="list" id="bladeFiles"></div>
 </section>
@@ -344,7 +368,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.32 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.33 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

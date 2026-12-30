@@ -66,7 +66,7 @@
   function grid(p,view=original,records=scenes) {
     Combat.validate(p);
     for (const [name,id,key,value] of p.edits) {
-      if (Object.hasOwn(actors,name)) continue;
+      if (key==="Harder" && Object.hasOwn(actors,name)) continue;
       if (Object.hasOwn(tables,name)) {
         if (!view) throw Error("Open the matching 00battle.bin before loading battle edits.");
       } else {
@@ -92,12 +92,12 @@
   async function load(list) {
     const map=new Map();
     for (const f of list) {
-      const key=!f.webkitRelativePath && f.name.endsWith(".mset") ? "obj/"+f.name : relative(f);
+      const key=!f.webkitRelativePath && /\.(mset|mdlx)$/.test(f.name) ? "obj/"+f.name : relative(f);
       if (Object.hasOwn(files,key)) map.set(key,f);
     }
-    if (!map.size) throw Error("Choose a supported .bin, .mset or compatible mod folder.");
+    if (!map.size) throw Error("Choose a supported .bin, .mset, .mdlx or compatible mod folder.");
     const view=map.has(Combat.battle) ? await Combat.source(reader(map),Combat.battle) : null;
-    status("Verifying motion scripts, objects, system tables, rooms and missions…");
+    status("Verifying models, motion scripts, objects, system tables, rooms and missions…");
     const records=new Map(), skipped=[];
     for (const path of Combat.archivePaths) {
       if (!map.has(path)) continue;
@@ -112,9 +112,17 @@
     scenes=records;
     $("archive").replaceChildren();
     $("scriptFile").replaceChildren();
+    $("hitFile").replaceChildren();
     $("enemyRoom").replaceChildren(new Option("All scripts",""));
     for (const [path,rows] of scenes) {
       if (path===Combat.system || path===Combat.objectFile) continue;
+      if (Combat.isModel(path)) {
+        if (rows.size) {
+          const slot=path.slice(4,-5), name=bladeNames[slot]?.[0];
+          $("hitFile").add(new Option((name ? name+" · " : "")+path+" · "+rows.size,path,false,slot==="W_EX010_30"));
+        }
+        continue;
+      }
       if (Combat.isMotion(path)) {
         $("scriptFile").add(new Option(path+" · "+rows.size,path,false,path==="obj/P_EX100.mset"));
         continue;
@@ -131,7 +139,7 @@
     const counts={spawns:0,missions:0,commands:0};
     for (const [path,rows] of scenes) {
       if (path===Combat.system || path===Combat.objectFile) continue;
-      if (Combat.isMotion(path)) continue;
+      if (Combat.isMotion(path) || Combat.isModel(path)) continue;
       for (const id of rows.keys()) counts[Combat.encounterSheet(path,id)]++;
     }
     for (const [group,title] of Object.entries({spawns:"Room spawns",missions:"Mission settings",commands:"Mission commands"})) {
@@ -142,11 +150,16 @@
     $("recover").disabled=false;
     $("source").textContent=map.size.toLocaleString("en-US")+" of "+paths.length.toLocaleString("en-US")+" files found";
     status((view ? "Battle archive verified. " : "")+
+      ($("hitFile").length ? $("hitFile").length+" model"+($("hitFile").length===1 ? "" : "s")+" with collision shapes. " : "")+
       ($("scriptFile").length ? $("scriptFile").length+" motion file"+($("scriptFile").length===1 ? "" : "s")+" verified. " : "")+
       (scenes.has(Combat.objectFile) ? "Object table verified. " : "")+
       (scenes.has(Combat.system) ? "System tables verified. " : "")+$("archive").length+" encounter files verified."+
       (skipped.length ? " Skipped "+skipped.length+" incompatible files including "+skipped[0] : ""),skipped.length>0);
-    if (map.size===1 && $("scriptFile").length) show("scriptPage");
+    if (map.size===1 && Combat.isModel(map.keys().next().value)) {
+      show("hitPage");
+      if (!$("hitFile").length) status("This model has no collision shapes.");
+    }
+    else if (map.size===1 && $("scriptFile").length) show("scriptPage");
     else if (map.size===1 && scenes.has(Combat.objectFile)) show("objectPage");
     else if (map.size===1 && scenes.has(Combat.system)) show("systemPage");
     else if (map.size===1 && view) show("battlePage");
@@ -155,6 +168,7 @@
   input("folderBtn","folder",load);
   input("battleBtn","binary",load);
   input("openMotion","mset",load);
+  input("openModel","model",load);
   input("diff","modified",async ([file])=>{
     if (!original || file.size!==original.byteLength) throw Error("Choose a matching edited copy of 00battle.bin.");
     const edits=Combat.compare(original,new Uint8Array(await file.arrayBuffer()));
@@ -258,9 +272,10 @@
     if (id!==page && (usesTableFile(id) || usesTableFile(page))) $("findRow").value="";
     if (filter!==undefined) $("findRow").value=filter;
     page=id;
-    if (page==="scriptPage") $("scriptSheets").append($("sheets"));
+    if (page==="scriptPage" || page==="hitPage") $("scriptSheets").append($("sheets"));
     else if ($("scriptSheets").children.length) $("batchForm").after($("sheets"));
-    $("recordHint").textContent=page==="scriptPage" ?
+    $("recordHint").textContent=page==="hitPage" ?
+      "Use whole model units. Position Height is a vertical offset. If Radius and Height match on a sphere, change them together." : page==="scriptPage" ?
       "Use whole frames. Keep Start before End, or use −1 for motion end. Parameters are signed 16-bit values." :
       "Values use the original file units. Check IDs and flags before building.";
     $("recordPage").hidden=!usesTableFile(page) && page!=="encounterPage";
@@ -277,7 +292,7 @@
     $("redoRecipe").disabled=!history.redoLabel;
     $("undoRecipe").title=history.undoLabel ? "Undo "+history.undoLabel : "Nothing to undo";
     $("redoRecipe").title=history.redoLabel ? "Redo "+history.redoLabel : "Nothing to redo";
-    const overrideCount=recipe.edits.filter(e=>Object.hasOwn(actors,e[0])).length;
+    const overrideCount=recipe.edits.filter(e=>e[2]==="Harder").length;
     $("overrideCount").textContent=overrideCount ? " · "+overrideCount+" overridden" : "";
     const canReview=Combat.enemyFiles(recipe).length>0 && !$("enemyRoom").disabled;
     $("selectedImpact").disabled=!canReview;
@@ -331,8 +346,8 @@
     } catch(e) {status(e.message,true);}
   }
   $("exportCsv").onclick=()=>exportSheet(table());
-  const usesTableFile=id=>id==="scriptPage" || id==="systemPage" || id==="movementPage" || id==="objectPage";
-  const recordTable=()=>page==="scriptPage" ? $("scriptSheet").value : page==="objectPage" ? "objects" : page==="movementPage" ? $("movementTable").value :
+  const usesTableFile=id=>id==="hitPage" || id==="scriptPage" || id==="systemPage" || id==="movementPage" || id==="objectPage";
+  const recordTable=()=>page==="hitPage" ? "hitboxes" : page==="scriptPage" ? $("scriptSheet").value : page==="objectPage" ? "objects" : page==="movementPage" ? $("movementTable").value :
     page==="systemPage" ? $("systemTable").value : $("sceneSheet").value;
   $("exportSceneCsv").onclick=()=>exportSheet(recordTable());
   $("importSceneCsv").onclick=()=>$("sheet").click();
@@ -426,7 +441,7 @@
   function spawnLabel(id,row) {
     return overrides?.has(id) ? "Object "+overrides.get(id) : row.label;
   }
-  const recordPath=()=>page==="scriptPage" ? $("scriptFile").value : page==="objectPage" ? Combat.objectFile : usesTableFile(page) ? Combat.system : $("archive").value;
+  const recordPath=()=>page==="hitPage" ? $("hitFile").value : page==="scriptPage" ? $("scriptFile").value : page==="objectPage" ? Combat.objectFile : usesTableFile(page) ? Combat.system : $("archive").value;
   function systemIndex() {
     const rows=scenes.get(Combat.system), links=new Map(), names=new Map();
     const edits=new Map(recipe.edits.filter(e=>e[0]===Combat.system).map(([,id,k,v])=>[id+"/"+k,v]));
@@ -528,6 +543,8 @@
     const describe=o=>o.model+" · "+(o.animation || "No animation")+" · moveset "+o.slot;
     $("objectInfo").textContent=describe(obj)+" · "+objectReport.roomsScanned+" rooms checked.";
     links.replaceChildren();
+    const model="obj/"+obj.model+".mdlx";
+    if (scenes.get(model)?.size) links.append(objectButton("Hitboxes",()=>goToHits(model)));
     const motion="obj/"+obj.animation;
     if (Combat.isMotion(motion) && scenes.get(motion)?.size) links.append(objectButton("Motion scripts",()=>{
       $("scriptFile").value=motion;
@@ -604,6 +621,84 @@
   }
   for (const [key,title] of Object.entries(Combat.motionGroups)) $("shiftGroup").add(new Option(title,key));
   let activeClip;
+  const isHit=row=>row.kind==="range" && [10,33].includes(row.type) && row.fields.includes("Param2");
+  function goToHits(path,filter="") {
+    $("hitFile").value=path;
+    show("hitPage",filter);
+    $("record").focus();
+  }
+  function hitPanel(path,id,row) {
+    $("hitPanel").hidden=$("hitBatch").hidden=page!=="hitPage" || !row;
+    if ($("hitPanel").hidden) return;
+    const shapes=Combat.hitboxes(path,scenes.get(path),recipe);
+    const group=shapes.filter(s=>s.type===row.type && s.group===row.group);
+    const onBone=group.filter(s=>s.bone===row.bone);
+    const original={X:row.field("X"),Z:row.field("Z"),Radius:row.field("Radius")};
+    const current=onBone.find(s=>s.id===id).fields;
+    $("shapeTitle").textContent=row.label;
+    $("shapeInfo").textContent="Type "+row.type+" · shape "+row.shape+(row.shape===3 ? " (sphere)" : "")+
+      " · argument "+row.argument+". The diagram shows local offsets before animation and vertical displacement.";
+    function draw() {
+      for (const input of $("recordFields").querySelectorAll("input")) {
+        if (!Number.isInteger(input.valueAsNumber) || input.valueAsNumber < -32768 || input.valueAsNumber > 32767) return;
+        current[input.name]=input.valueAsNumber;
+      }
+      const canvas=$("shapeView"), ctx=canvas.getContext("2d");
+      const points=[original,...onBone.map(s=>s.fields)];
+      const bounds=k=>[Math.min(0,...points.map(s=>s[k]-Math.max(0,s.Radius))),Math.max(0,...points.map(s=>s[k]+Math.max(0,s.Radius)))];
+      const [x0,x1]=bounds("X"),[z0,z1]=bounds("Z");
+      const scale=Math.min(852/Math.max(1,x1-x0),320/Math.max(1,z1-z0));
+      const x=v=>480+(v-(x1+x0)/2)*scale, z=v=>210-(v-(z1+z0)/2)*scale;
+      ctx.clearRect(0,0,960,420);
+      ctx.strokeStyle="#455064";ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(x(0),20);ctx.lineTo(x(0),400);ctx.moveTo(18,z(0));ctx.lineTo(940,z(0));ctx.stroke();
+      ctx.font="bold 24px system-ui";ctx.fillStyle="#b3becd";
+      ctx.fillText("+X",902,z(0)-12);ctx.fillText("+Z",x(0)+10,34);
+      function circle(s,color,dash) {
+        ctx.strokeStyle=color;ctx.lineWidth=4;ctx.setLineDash(dash);
+        ctx.beginPath();ctx.arc(x(s.X),z(s.Z),Math.max(0,s.Radius)*scale,0,2*Math.PI);
+        ctx.fillStyle=color+"17";ctx.fill();ctx.stroke();
+        ctx.fillStyle=color;ctx.fillRect(x(s.X)-5,z(s.Z)-5,10,10);
+      }
+      for (const s of onBone) if (s.id!==id) circle(s.fields,"#88c9ff",[]);
+      circle(current,"#bcf662",[]);
+      const moved=Object.keys(original).some(k=>original[k]!==current[k]);
+      if (moved) circle(original,"#ffbc88",[9,8]);
+      ctx.setLineDash([]);
+      $("shapeLegend").textContent="Green selection · X "+current.X+" · Z "+current.Z+" · radius "+current.Radius+
+        (onBone.length>1 ? ". Blue shows the other radii on this bone in the same group and type." : ".")+
+        (moved ? " Dashed outline shows the original radius and position." : "");
+    }
+    draw();
+    $("recordFields").oninput=draw;
+    const links=$("hitLinks"), motion=path.replace(/\.mdlx$/,".mset");
+    links.replaceChildren();
+    if (row.type===6 && scenes.has(motion)) {
+      const edits=new Map(recipe.edits.filter(e=>e[0]===motion && e[2]==="Param2").map(e=>[e[1],e[3]]));
+      for (const [key,t] of scenes.get(motion)) {
+        if (!isHit(t) || (edits.get(key) ?? t.field("Param2"))!==row.group) continue;
+        const slot=t.motion.slots[0];
+        links.append(objectButton(t.motion.names[0]+" · "+slot+" #"+key.split("/").at(-1),()=>{
+          $("scriptFile").value=motion;
+          show("scriptPage",slot);
+          $("record").value=key;
+          recordFields();
+        }));
+      }
+      if (links.childElementCount) links.prepend(node("small","Matching hit windows in "+motion));
+    }
+    $("scaleScope").textContent="Scale positive Radius and Height values on "+group.length+
+      (group.length===1 ? " shape" : " shapes")+" of type "+row.type+" in group "+row.group+" across all bones in this model.";
+    $("scaleNotice").textContent="";
+    $("scalePreview").onclick=()=>{
+      try {
+        if (pendingRow()) throw Error("Apply or revert your pending row edits first.");
+        const result=Combat.scaleHitboxes(scenes,recipe,path,id,$("scaleBy").valueAsNumber);
+        if (!result.changes.length) throw Error("No size changes.");
+        previewChanges(result,"Scale collision sizes",path+" · "+$("scaleScope").textContent);
+      } catch(e) {$("scaleNotice").textContent=e.message;}
+    };
+  }
   function triggerPanel(path,id,row) {
     $("scriptBatch").hidden=$("scriptPanel").hidden=page!=="scriptPage" || !row;
     if ($("scriptPanel").hidden) return;
@@ -616,6 +711,10 @@
     activeClip=clip;
     timeline.replaceChildren();
     const selected=report.triggers.find(t=>t.id===id);
+    const model=path.replace(/\.mset$/,".mdlx"), group=selected.fields.Param2;
+    $("motionHit").replaceChildren();
+    if (isHit(row) && [...scenes.get(model)?.values() || []].some(s=>s.type===6 && s.group===group))
+      $("motionHit").append(objectButton("Attack shapes · group "+group,()=>goToHits(model,"Attack · group "+group+" ·")));
     const end=t=>t.kind==="frame" ? t.fields.Frame+1 : t.fields.End===-1 ? report.length : t.fields.End;
     const extent=Math.max(report.length,...report.triggers.map(t=>Math.max(end(t),(t.fields.Start ?? 0)+1)));
     if (extent>report.length) $("clipScope").textContent+=" Some original timings extend past the listed motion length.";
@@ -680,12 +779,20 @@
     $("encounterSheet").hidden=system;
     $("triggerSheet").hidden=page!=="scriptPage";
     $("exportSceneCsv").disabled=$("importSceneCsv").disabled=system ? !scenes.has(recordPath()) : !$("sceneSheet").length;
-    $("findRow").placeholder=page==="scriptPage" ? "Slot, motion name or trigger" : page==="objectPage" ? "ID, model or animation" : motion ? "Row, model or object 84" : system ? "ID or Keyblade name" : "Object ID or command";
+    $("findRow").placeholder=page==="hitPage" ? "Attack, group 1 or bone 2" : page==="scriptPage" ? "Slot, motion name or trigger" : page==="objectPage" ? "ID, model or animation" : motion ? "Row, model or object 84" : system ? "ID or Keyblade name" : "Object ID or command";
     const path=recordPath(), rows=scenes.get(path), filter=$("findRow").value.trim().toLowerCase();
     overrides=Combat.spawnOverrides(scenes,recipe).get(path);
     const select=$("record"), current=select.value;
     select.replaceChildren();
     for (const [id,row] of rows || []) {
+      if (page==="hitPage") {
+        const num=id.slice(6), label="#"+num+" · "+row.label;
+        const found=/^\d+$/.test(filter) ? num===filter :
+          /^(group|type|bone) \d+$/.test(filter) ? ["group "+row.group,"type "+row.type,"bone "+row.bone].includes(filter) :
+          label.toLowerCase().includes(filter);
+        if (found) select.add(new Option(label,id,false,id===current));
+        continue;
+      }
       if (page==="scriptPage") {
         const {slots,names}=row.motion, label=slots[0]+" · "+names[0]+" · "+row.label+" #"+id.split("/").at(-1);
         const found=/^\d+(\.\d+)?$/.test(filter) ? slots.includes(filter) :
@@ -715,7 +822,7 @@
       const found=/^object [0-9]+$/.test(filter) ? name.toLowerCase()===filter : label.toLowerCase().includes(filter);
       if (found) select.add(new Option(label,id,false,id===current));
     }
-    $("matches").textContent=page==="scriptPage" && !rows ? "Open a compatible .mset or mod folder." :
+    $("matches").textContent=page==="hitPage" && !rows ? "Open a compatible .mdlx or mod folder." : page==="scriptPage" && !rows ? "Open a compatible .mset or mod folder." :
       page==="scriptPage" && !rows.size ? "This file contains no editable triggers." : rows ? select.length+" matching rows" : system ? "Open a compatible "+path+"." : "Choose a folder to load encounters.";
     recordFields();
   }
@@ -766,6 +873,8 @@
     const path=recordPath(), id=$("record").value, row=scenes.get(path)?.get(id);
     const body=$("recordFields");
     body.replaceChildren();
+    body.oninput=null;
+    hitPanel(path,id,row);
     triggerPanel(path,id,row);
     relatedRecords(id,row);
     motionCopy(id,row);
@@ -797,7 +906,7 @@
     for (const k of row.fields) {
       const tr=body.insertRow(), old=row.field(k);
       const current=recipe.edits.find(([n,r,f])=>n===path && r===id && f===k);
-      tr.insertCell().textContent=row.slots ? k.replace(/([a-z])([A-Z])/g,"$1 $2") : k;
+      tr.insertCell().textContent=row.slots || page==="hitPage" ? k.replace(/([a-z])([A-Z])/g,"$1 $2") : k;
       tr.insertCell().textContent=old;
       const box=node("input");
       Object.assign(box,{name:k,type:"number",step:"any",value:current ? row.field(k,current[3],true) : old,required:true});
@@ -807,7 +916,7 @@
       tr.insertCell().append(box);
     }
   }
-  $("scriptFile").onchange=$("movementTable").onchange=$("systemTable").onchange=$("archive").onchange=()=>{$("findRow").value="";listRecords();};
+  $("hitFile").onchange=$("scriptFile").onchange=$("movementTable").onchange=$("systemTable").onchange=$("archive").onchange=()=>{$("findRow").value="";listRecords();};
   $("findRow").oninput=listRecords;
   $("record").onchange=recordFields;
   $("table").onchange=fields;
@@ -958,7 +1067,7 @@
     const detail=node("details"), summary=node("summary"), branches=actors[path].branches;
     detail.append(summary);
     function update() {
-      const count=recipe.edits.filter(e=>e[0]===path).length;
+      const count=recipe.edits.filter(e=>e[0]===path && e[2]==="Harder").length;
       summary.textContent=branches.length+" script checks"+(count ? " · "+count+" overridden" : "");
       summary.classList.toggle("accent",count>0);
     }
@@ -1009,6 +1118,11 @@
       label.append(box," "+k+" · ID "+actors[k].ids);
       const group=node("div");
       group.append(label,scriptChecks(k));
+      if (scenes.get(k)?.size) {
+        const hit=node("button","Hitboxes");
+        hit.onclick=()=>goToHits(k);
+        group.append(hit);
+      }
       if (matches.roomsScanned) group.append(spawnLinks(actors[k].ids));
       row.append(group);
       $("enemies").append(row);
@@ -1055,6 +1169,9 @@
   $("bladeMode").onchange=listBlades;
   $("bladeReview").onclick=()=>show("reviewPage");
   function linkStats(slot) {
+    const path="obj/"+slot+".mdlx";
+    $("bladeHits").hidden=!scenes.get(path)?.size;
+    $("bladeHits").onclick=()=>goToHits(path);
     const item=bladeNames[slot], button=$("bladeStatsLink");
     button.hidden=!item;
     if (!item) return;
@@ -1200,7 +1317,7 @@
     }
     recipe.edits.forEach(([n,r,k,v],i)=>{
       const remove=()=>update({edits:recipe.edits.filter((_,j)=>i!==j)});
-      if (Object.hasOwn(actors,n)) {
+      if (k==="Harder" && Object.hasOwn(actors,n)) {
         const [,action]=actors[n].branches.find(([pc])=>String(pc)===r);
         return item(n+" · "+action+" · PC "+r,v ? "Always harder" : "Always regular",remove);
       }

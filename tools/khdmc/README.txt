@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.32
+KHDMC Combat Tools 1.33
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -48,6 +48,51 @@ Keyblades pack is a separate download.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Adjust hitboxes and weapon reach
+--------------------------------
+
+1. Extract the optional modified Keyblades pack or use the supported
+   PC mod. Choose Open .mdlx and select obj/W_EX010_30.mdlx. For
+   models in subfolders such as obj/us, use Choose folder instead.
+2. Choose Open recipe and select examples/reach.json. Open Hitboxes
+   and find row 4. The four group 1 attack spheres in this Star Seeker
+   model now have radius and height 50 instead of 40. Other groups,
+   variants, damage and animation timing keep their original values.
+3. Change X to move a sphere along the blade. The diagram updates as
+   you type. Green marks your selection. The dashed outline shows its
+   original size and position. Blue circles share its type, group and
+   bone. The view shows X, Z and Radius in local coordinates. Y, height,
+   vertical displacement and the animated pose are outside this view.
+4. Click Apply row before switching rows. Save recipe to share your
+   changes. Build local ZIP to test in a separate mod folder. Check
+   actual reach and reactions in game.
+
+To recreate the example from scratch, select row 1 without loading the
+recipe. Enter 125 under Scale collision sizes and choose Preview sizes.
+Check the eight changes and apply them together. Scaling uses your
+current values and covers every bone with the selected type and group
+in this file, including filtered rows. It multiplies positive Radius and
+Height values by the percentage and rounds to whole units, minimum 1.
+Any overflow stops the batch. Undo reverses the entire batch.
+
+Search by row number, group 1, bone 2, attack, hurtbox or reaction.
+X, Y and Z position the shape relative to its attachment. Position
+Height adds a vertical offset. Use signed 16-bit integers for offsets
+and 0 through 32767 for new sizes. If a sphere has matching Height and
+Radius, keep them equal. The type, group, bone and shape stay fixed.
+
+With a full folder, use the links from Objects, Enemy scripts or
+Keyblades. Matching motion links use the same filename stem and compare
+the second parameter of hit ranges 10 and 33 with the attack group.
+These links help locate possible uses. Check the active weapon, object
+and form in game. A model edit affects every use of that file.
+
+Tools 1.33 can combine collision edits with enemy behavior or a Keyblade
+swap in the same model. Edits go on the destination weapon. To edit
+several models in a spreadsheet, export CSV from Hitboxes. The sheet
+covers all loaded models with collision shapes. Keep row keys such as
+hitboxes/obj/W_EX010_30.mdlx#shape/4 intact.
 
 Edit motion timing
 ------------------
@@ -422,8 +467,8 @@ Recover a recipe from a local build
    asks before replacing them. Choose Save recipe to keep the JSON.
 
 Recovery accepts battle, system and object tables, room and mission fields,
-motion triggers, Keyblade assignments, style settings and supported
-enemy script switches.
+motion triggers, collision shapes, Keyblade assignments, style settings
+and supported enemy script switches.
 It skips identical files and checks each changed file by rebuilding it
 byte for byte. Unknown files, other
 script changes and edits outside the supported fields stop recovery.
@@ -437,18 +482,27 @@ exceeded, split the files into smaller sets and keep their relative paths.
 To reuse a single edited battle file, load the untouched battle file.
 Choose Compare edited file and select your modified copy. It replaces
 the current battle edits and EXP multiplier after confirmation. Room,
-mission, system, object, Keyblade, style and enemy changes stay intact.
+mission, system, object, motion, collision, Keyblade, style and enemy
+changes stay intact.
 The editor only imports changes it can reproduce byte for byte.
 
 The inventory checks paths and sizes for all 4,861 files. Direct editing
 covers 12 battle tables, 5 system tables, the object table, the style
-controller, 83 enemy scripts, 254 room archives, 118 mission archives
-and supported Keyblade swaps. Native code and music are inventory only. Use a recipe with the
-combat editor and a fighter project with Battle Lab. Neither file is a Garry's Mod profile.
+controller, 83 enemy scripts, 254 room archives, 118 mission archives,
+99 motion files with triggers, 234 models with collision shapes and
+supported Keyblade swaps. Native code and music are inventory only.
+Use a recipe with the combat editor and a fighter project with Battle Lab.
+Neither file is a Garry's Mod profile.
 
 Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/pack" --hitboxes obj/W_EX010_30.mdlx
+    node combat.js "/path/to/pack" --scale-hitboxes obj/W_EX010_30.mdlx 1 125 preview
+    node combat.js "/path/to/pack" --scale-hitboxes obj/W_EX010_30.mdlx 1 125 larger.json
+    node combat.js "/path/to/pack" --hitboxes obj/W_EX010_30.mdlx larger.json
+    node combat.js "/path/to/pack" --export-csv hitboxes shapes.csv
+    node combat.js "/path/to/pack" --import-csv shapes.csv shapes.json
     node combat.js "/path/to/mod" --inspect obj/P_EX100.mset
     node combat.js "/path/to/mod" --motion obj/P_EX100.mset 724
     node combat.js "/path/to/mod" --shift-motion obj/P_EX100.mset 724 combo -4 preview
@@ -511,6 +565,11 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+Use --hitboxes to print collision rows as JSON. For --scale-hitboxes
+give the model path, zero-based row number, whole percentage from 1
+through 1000 and preview or a fresh JSON filename. The selected row
+sets the type and group. Both commands accept an optional final recipe.
 
 Use --motion with a file and slot to print the motion length, shared
 slots and triggers as JSON. For --shift-motion, add a group, a signed
@@ -635,7 +694,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.31.
+Open project reads projects saved by Tools 1.0 through 1.32.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1131,7 +1190,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.32.0-GMod.zip
+extract KHDMC-Combat-Tools-1.33.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

@@ -1,0 +1,17 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1000, 2500, 4000, 5500, 7000, 8500],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    ["obj/W_EX010_30.mdlx", "shape/1", "Radius", 50],
+    ["obj/W_EX010_30.mdlx", "shape/1", "Height", 50],
+    ["obj/W_EX010_30.mdlx", "shape/2", "Radius", 50],
+    ["obj/W_EX010_30.mdlx", "shape/2", "Height", 50],
+    ["obj/W_EX010_30.mdlx", "shape/3", "Radius", 50],
+    ["obj/W_EX010_30.mdlx", "shape/3", "Height", 50],
+    ["obj/W_EX010_30.mdlx", "shape/4", "Radius", 50],
+    ["obj/W_EX010_30.mdlx", "shape/4", "Height", 50]
+  ]
+}
