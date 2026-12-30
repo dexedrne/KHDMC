@@ -106,7 +106,9 @@
       } catch(e) {skipped.push(path);}
     }
     if (map.size===1 && skipped.length) throw Error("Incompatible file — "+skipped[0]);
+    const labels=await Combat.abilityLabels(reader(map));
     edited=grid(recipe,view,records);
+    abilityLabels=labels;
     $("objectList").replaceChildren();
     $("objectSource").value="";
     scenes=records;
@@ -307,6 +309,7 @@
     if (page==="battlePage") listRows();
     if (page==="attackPage") loadAttacks();
     if (page==="routePage") loadRoutes();
+    if (page==="abilityPage") loadAbilities();
     if (page==="objectPage") {
       objectReport=scenes.has(Combat.objectFile) ? Combat.objectReport(scenes,recipe) : null;
       if (objectReport && !$("objectList").children.length) {
@@ -477,6 +480,10 @@
     for (const [id,row] of rows || []) {
       const get=k=>edits.get(id+"/"+k) ?? row.field(k);
       if (row.itemType!==undefined) {
+        if (row.itemType===19) {
+          const label=abilityLabels.get(get("Name")&32767);
+          if (label) names.set(id,label);
+        }
         if (row.itemType>=2 && row.itemType<=13) {
           const stat="stat/"+get("Stat");
           connect(id,stat);
@@ -539,6 +546,9 @@
         copy.value="";
       };
       links.append(copy);
+    } else if (row.itemType===19) {
+      note.textContent="Ability item. Flag1 is the combo stat. Stat stores AP and category.";
+      if (original) links.append(objectButton("Edit ability",()=>findAbility(id.slice(5))));
     } else if (id.startsWith("cmd/")) {
       note.textContent="Command edits apply to every use. Linked items only show references from the item table.";
     } else {
@@ -645,6 +655,158 @@
   }
   for (const [key,title] of Object.entries(Combat.motionGroups)) $("shiftGroup").add(new Option(title,key));
   let activeClip;
+  let abilityIndex, abilityLabels=new Map();
+  const abilityName=a=>a.item+(a.name ? " · "+a.name : a.baseName ? " · "+a.baseName+" (base)" : "");
+  const abilityOption=a=>new Option(abilityName(a)+" · stat "+a.stat+" · "+a.ap+" AP",a.item);
+  const abilityById=item=>abilityIndex.abilities.find(a=>a.item===item);
+  const currentAbility=()=>abilityById(Number($("abilityId").value));
+  const playerRow=()=>abilityIndex.players[$("abilityPlayer").selectedIndex];
+  function loadAbilities() {
+    const ready=original && scenes.has(Combat.system);
+    $("noAbilities").hidden=!!ready;
+    $("abilityPanels").hidden=!ready;
+    if (!ready) return;
+    abilityIndex=Combat.abilityReport(original,scenes,recipe,abilityLabels);
+    const select=$("abilityPlayer"), last=select.value;
+    select.replaceChildren(...abilityIndex.players.map(({row,character,id})=>
+      new Option("Row "+row+" · Character "+character+" · ID "+id,row,false,row===last)));
+    loadPlayer();
+    listAbilities();
+  }
+  function findAbility(query) {
+    $("abilityFilter").value="";
+    $("abilityQuery").value=query;
+    if (page==="abilityPage") listAbilities();
+    else show("abilityPage");
+    $("abilityId").focus();
+  }
+  function listAbilities() {
+    const q=$("abilityQuery").value.trim().toLowerCase(), filter=$("abilityFilter").value;
+    const choices=abilityIndex.abilities.filter(a=>
+      (!filter || (filter==="routes" ? a.routes.length : filter==="unused" ? !a.grants.length : a.grants.some(g=>g.table===filter))) &&
+      (!q || String(a.item)===q || "stat "+a.stat===q || a.name.toLowerCase().includes(q) || a.baseName.toLowerCase().includes(q)));
+    const list=$("abilityId"), last=Number(list.value || 265);
+    list.replaceChildren(...choices.map(abilityOption));
+    if (choices.some(a=>a.item===last)) list.value=last;
+    $("abilityCount").textContent=choices.length+" of "+abilityIndex.abilities.length+" abilities"+(abilityLabels.size ? " · Local names" : " · Base names where known");
+    list.disabled=!choices.length;
+    describeAbility();
+  }
+  function describeAbility() {
+    const a=currentAbility();
+    $("abilityDetail").hidden=!a;
+    describeSlot();
+    if (!a) return;
+    $("abilityAP").value=a.ap;
+    const peers=abilityIndex.abilities.filter(b=>b!==a && b.stat===a.stat && a.stat);
+    $("abilityInfo").textContent=(a.baseName && a.name && a.name!==a.baseName ? "Base item "+a.baseName+" · " : "")+"Category "+a.category+" · "+units(a.routes.length,"combo row")+
+      (peers.length ? ". Stat shared with items "+peers.map(b=>b.item).join(", ")+".":"");
+    const item=node("button","Edit item");
+    item.onclick=()=>goToSystem("item/"+a.item);
+    $("abilityLinks").replaceChildren(item);
+    for (const row of a.routes) {
+      const button=node("button","Test "+row);
+      button.onclick=()=>{
+        show("routePage");
+        $("routeGroup").value=row.split("/")[0];
+        $("routeAbilities").value=String(a.stat);
+        routeOptions(row);
+        $("routeAbilities").focus();
+      };
+      $("abilityLinks").append(button);
+    }
+    const list=$("grantScope"), replacement=$("grantItem");
+    $("grantPanel").hidden=!a.grants.length;
+    $("grantInfo").textContent=a.grants.length ? units(a.grants.length,"grant")+". Keeps equipped flags. Equipment stats can affect several items." :
+      "No grants in these tables. You can still add this ability to a player.";
+    list.replaceChildren();
+    for (const g of a.grants) {
+      const label=g.equipment ? " · "+(g.equipment.map(id=>bladeItems.get("item/"+id) || "Item "+id).join(", ") || "No linked gear") :
+        g.table==="plrp" ? " · Character "+g.character+(g.equipped ? " equipped" : " stored") :
+        g.table==="bons" ? " · Reward "+g.reward+" · Character "+g.character : "";
+      list.add(new Option(g.key+label,g.key));
+    }
+    for (const table of new Set(a.grants.map(g=>g.table))) {
+      const count=a.grants.filter(g=>g.table===table).length;
+      if (count>1) list.add(new Option("All "+(names[table] || "equipment stats")+" · "+count,table));
+    }
+    if (a.grants.length>1) list.add(new Option("All listed grants · "+a.grants.length,"all"));
+    replacement.replaceChildren(...abilityIndex.abilities.filter(b=>b!==a).map(abilityOption));
+    if (a.item===265 && abilityById(266)) replacement.value="266";
+    list.onchange=()=>{$("openGrant").disabled=!list.value.includes("/");};
+    list.onchange();
+    $("openGrant").onclick=()=>{
+      const g=a.grants.find(g=>g.key===list.value);
+      if (g.table==="stat") goToSystem("stat/"+g.row);
+      else goToBattle(g.table,g.row,g.field);
+    };
+  }
+  function loadPlayer() {
+    const p=playerRow(), select=$("loadoutSlot"), body=$("loadoutRows");
+    $("loadoutCost").textContent=p.spent+" AP equipped · "+p.ap+" player AP"+(p.spent>p.ap ? " · Above row AP" : "");
+    $("loadoutCost").className=p.spent>p.ap ? "warn" : "accent";
+    select.replaceChildren();
+    body.replaceChildren();
+    let empty;
+    for (const [i,s] of p.slots.entries()) {
+      const a=abilityById(s.item);
+      if (!s.item && !s.equipped) {
+        select.add(new Option(i+" · Empty",i));
+        empty??=i;
+        continue;
+      }
+      const tr=body.insertRow(), label=a ? abilityName(a) : "Item "+s.item;
+      if (a) {
+        select.add(new Option(i+" · "+label,i));
+        const choose=node("button",label);
+        choose.onclick=()=>{select.value=i;findAbility(String(a.item));};
+        tr.insertCell().textContent=i;
+        tr.insertCell().append(choose);
+      } else {
+        tr.insertCell().textContent=i;
+        tr.insertCell().textContent=label;
+      }
+      tr.insertCell().textContent=!a ? "Reserved" : s.equipped ? "Equipped" : "Stored";
+      tr.insertCell().textContent=a ? a.ap : "—";
+    }
+    if (empty!==undefined) select.value=empty;
+    $("slotAction").value="equip";
+    $("tryPlayer").onclick=()=>{
+      $("routeAbilities").value=p.stats.join(" ");
+      show("routePage");
+      $("routeAbilities").focus();
+    };
+    $("playerAP").onclick=()=>goToBattle("plrp",p.row,"Ap");
+    describeSlot();
+  }
+  function describeSlot() {
+    const s=playerRow().slots[$("loadoutSlot").value], a=currentAbility(), op=$("slotAction").value;
+    const before=s?.ability ? abilityName(abilityById(s.item)) : "Empty";
+    const invalid=!s || !a || op==="clear" && s.item!==a.item;
+    $("previewSlot").disabled=invalid;
+    $("slotInfo").textContent=!s ? "No editable slots." : !a ? "Choose an ability." :
+      invalid ? "Select the current ability to clear its slot." : before+" → "+(op==="clear" ? "Empty" :
+      abilityName(a)+(op==="equip" ? " equipped" : " stored"));
+  }
+  function previewAbility(scope,value) {
+    try {
+      const a=currentAbility();
+      const result=Combat.editAbility(original,scenes,recipe,a.item,scope,value);
+      if (!result.changes.length) return status("These values already match.");
+      const costs=result.costs.map(c=>"Row "+c.row+" · "+c.before+" → "+c.after+" AP (row AP "+c.ap+")");
+      const action=scope==="ap" ? "Cost per copy · "+a.ap+" → "+value+" AP" :
+        typeof value==="string" ? $("slotInfo").textContent : "Replace "+abilityName(a)+" with "+abilityName(abilityById(value));
+      previewChanges(result,abilityName(a)+" · "+scope,action+" · "+(costs.join(". ") || "Equipped AP totals stay the same."));
+    } catch(e) {status(e.message,true);}
+  }
+  $("saveAbilities").onclick=()=>json("abilities.json",abilityIndex);
+  $("abilityQuery").oninput=$("abilityFilter").onchange=listAbilities;
+  $("abilityId").onchange=describeAbility;
+  $("abilityPlayer").onchange=loadPlayer;
+  $("slotAction").onchange=$("loadoutSlot").onchange=describeSlot;
+  $("previewAP").onclick=()=>previewAbility("ap",$("abilityAP").valueAsNumber);
+  $("previewGrant").onclick=()=>previewAbility($("grantScope").value,Number($("grantItem").value));
+  $("previewSlot").onclick=()=>previewAbility($("slotAction").value,playerRow().row+"/"+$("loadoutSlot").value);
   let routes,originalRoutes,routePick;
   const routeKeys=["group","target","swing","limit","air","window","edge","current","finisher","distance","dy","cos","height","jumpHeight","abilities"];
   const routeInput=k=>$("route"+k[0].toUpperCase()+k.slice(1));
@@ -719,6 +881,8 @@
     const dest=$("routeTo");
     if (i===dest.selectedIndex && g.rows.length>1) dest.selectedIndex=i ? i-1 : 1;
     for (const option of dest.options) option.disabled=option.index===i;
+    $("statItems").hidden=!f.Ability || !scenes.has(Combat.system);
+    $("statItems").onclick=()=>findAbility("stat "+f.Ability);
     const stat=$("toggleStat");
     stat.hidden=!f.Ability || !routePick;
     if (!stat.hidden) {

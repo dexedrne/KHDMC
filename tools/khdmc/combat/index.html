@@ -71,6 +71,11 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #objectPanel,#shiftNotice,#frameEvents,#clipScope,#batchStatus,#motionStatus,#motionUsers{overflow-wrap:anywhere}#objectRooms{margin-top:12px}#objectRooms .actions{max-height:185px;overflow:auto;margin-top:8px}#motionUsers{color:var(--blue);font-size:14px}
 #shapeView{width:100%;height:auto;display:block;border-radius:8px;background:var(--bg);margin:8px 0}
 #hitLinks{max-height:145px;overflow:auto}
+#abilityPage .fields>*{min-width:0}#abilityPage p{overflow-wrap:anywhere}
+#abilityPage .list{max-height:300px}
+#abilityPage .actions label{width:90px}
+#grantPanel label{display:block;margin-bottom:12px}
+#loadoutRows button{text-align:left}
 #routePage .fields{margin:10px 0}
 #routePage .fields>*{min-width:0}
 #routePage details{margin-top:12px}
@@ -120,7 +125,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 #preview b{color:var(--green);font-size:22px}
 [hidden]{display:none!important}
 @media(max-width:800px){.grid{grid-template-columns:1fr}nav,main{padding:14px}.panel,section{padding:14px}h1{font-size:27px}.tabs button,button{font-size:13px;padding:8px}.row{gap:8px}}
-@media(max-width:470px){#attackPage .fields,#battlePage .fields,#recordPage .fields{grid-template-columns:1fr}.list{max-height:300px}}
+@media(max-width:470px){#abilityPage .fields,#attackPage .fields,#battlePage .fields,#recordPage .fields{grid-template-columns:1fr}.list{max-height:300px}}
 </style>
 <header><nav>
 <div class="logo"><i></i>KHDMC <span>COMBAT TOOLS</span></div>
@@ -143,7 +148,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -171,6 +176,45 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p>Export the whole table with your current edits. Keep the Row keys. You can remove rows and columns to import just the cells you want. Keep CSV files private.</p>
 <div class="actions"><button id="exportCsv" disabled>Export table CSV</button><button id="importCsv" disabled>Import CSV</button></div>
 </section>
+</div>
+<div id="abilityPage" hidden>
+<section id="noAbilities">Choose a folder with <code>00battle.bin</code> and <code>03system.bin</code> to link abilities, rewards and player loadouts.</section>
+<div class="grid" id="abilityPanels" hidden>
+<section>
+<div class="row"><h2>Abilities</h2><button id="saveAbilities">Save report</button></div>
+<div class="fields"><label>Search<input type="search" id="abilityQuery" placeholder="Name, 265 or stat 93"></label>
+<label>Show<select id="abilityFilter"><option value="">All abilities</option><option value="routes">Combo stats</option><option value="plrp">Players</option><option value="bons">Bonuses</option><option value="lvup">Level ups</option><option value="fmlv">Form levels</option><option value="stat">Equipment</option><option value="unused">No listed grants</option></select></label></div>
+<label id="abilityCount" for="abilityId"></label><select id="abilityId"></select>
+<div id="abilityDetail">
+<p id="abilityInfo"></p>
+<div class="actions" id="abilityLinks"></div>
+<hr>
+<h3>Change AP cost</h3>
+<p>Applies to every copy of this ability. Keeps its menu category.</p>
+<div class="actions"><label>AP<input id="abilityAP" type="number" min="0" max="255"></label><button id="previewAP">Preview cost</button></div>
+<hr>
+<h3>Replace grants</h3>
+<p id="grantInfo"></p>
+<div id="grantPanel">
+<label>Where to replace<select id="grantScope"></select></label>
+<label>Give instead<select id="grantItem"></select></label>
+<div class="actions"><button id="previewGrant" class="primary">Preview replacement</button><button id="openGrant">Edit source row</button></div>
+</div>
+</div>
+</section>
+<section>
+<h2>Player loadout</h2>
+<p>Each row has 32 slots. Pick an ability, then choose an empty slot or an ability to replace.</p>
+<label>Player row<select id="abilityPlayer"></select></label>
+<p id="loadoutCost" role="status"></p>
+<div class="actions"><button id="tryPlayer">Test equipped stats</button><button id="playerAP">Edit player AP</button></div>
+<div class="list"><table><thead><tr><th>Slot</th><th>Item</th><th>State</th><th>AP</th></tr></thead><tbody id="loadoutRows"></tbody></table></div>
+<div class="fields"><label>Slot<select id="loadoutSlot"></select></label><label>Action<select id="slotAction"><option value="equip">Equip</option><option value="store">Store unequipped</option><option value="clear">Clear slot</option></select></label></div>
+<p id="slotInfo"></p><button id="previewSlot" class="primary">Preview slot</button>
+<hr>
+<small>AP counts equipped ability copies in this row only. Gear, other rows and runtime bonuses can change totals. Testing copies these stats to the current combo case and keeps the swing and combo limit.</small>
+</section>
+</div>
 </div>
 <div id="routePage" class="grid" hidden>
 <section>
@@ -225,7 +269,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <hr>
 <h3 id="routeTitle"></h3>
 <p id="routeSummary"></p>
-<div class="actions"><button id="editRouteField">Edit fields</button><button id="toggleStat" hidden></button><button id="routeAttacks">Attack links</button></div>
+<div class="actions"><button id="editRouteField">Edit fields</button><button id="statItems" hidden>Find ability</button><button id="toggleStat" hidden></button><button id="routeAttacks">Attack links</button></div>
 </div>
 </section>
 </div>
@@ -485,7 +529,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.35 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.36 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

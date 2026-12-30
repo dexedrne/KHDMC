@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.35
+KHDMC Combat Tools 1.36
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -48,6 +48,44 @@ Keyblades pack is a separate download.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Edit abilities and player loadouts
+----------------------------------
+
+1. Choose a folder containing 00battle.bin and 03system.bin. Include
+   msg/us/sys.bar or msg/us/sys.text for local ability names. Without
+   either file you can use item IDs and known base names. Search for
+   265, its name or stat 93. The Show filter narrows the list to a
+   particular source or to abilities used in Combo routes.
+2. Open examples/loadout.json. In Abilities, select item 265 and
+   player row 0. The example equips Event Horizon (base Guard Break)
+   in slot 9 and reduces the cost for all copies from 3 AP to 2.
+   Preview cost keeps the menu category in the low byte of Stat.
+   The AP cost is the high byte. Flag1 holds the combo stat ID.
+3. Choose Test equipped stats to try this row in Combo routes.
+   With the default case, the third swing selects motion 165.
+   The Test buttons beside Edit item instead test just one stat in
+   the linked group. Find ability goes back to every item sharing
+   that stat. Changing a test case leaves your recipe untouched.
+4. In Abilities, pick item 265 again and replace just the grant in
+   plrp/0/Items[9] with 266 (Black Hole). Preview the new cost, apply
+   and test the row again for motion 166. You can also replace a whole
+   table or all listed grants. Each replacement preserves the player
+   slot's equipped flag. A shared equipment stat affects all linked gear.
+5. To add a new ability, select the player row and an empty slot.
+   Equip sets the high bit. Store unequipped leaves it clear. Choose
+   an existing ability in the slot list to edit it or clear that
+   position. Other item types are reserved. Clearing a slot leaves
+   later slots in place. The editor counts AP once per equipped copy.
+   Some special rows have zero AP. Check gear, forms, runtime bonuses
+   and whether the game reads this row for your save before relying
+   on the totals.
+
+Save report exports local names, AP costs, combo rows, player slots
+and grants from players, bonuses, level ups, form levels and equipment
+stats. Keep that report local. Save recipe exports edits for sharing.
+Scripts can also grant abilities outside these tables. Replacing a
+grant does not change which stat a combo requires.
 
 Test combo priority
 -------------------
@@ -606,9 +644,23 @@ supported Keyblade swaps. Native code and music are inventory only.
 Use a recipe with the combat editor and a fighter project with Battle Lab.
 Neither file is a Garry's Mod profile.
 
+For --edit-ability, use ap with a cost from 0 through 255, or equip,
+store or clear with a zero-based row/slot pair. To replace grants,
+use a key from --abilities, a table (plrp, bons, lvup, fmlv, stat)
+or all followed by the new item ID. Quote keys with brackets. Use
+preview to check changes or a fresh JSON filename to save them.
+Add a recipe as the final argument to work from earlier edits.
+
 Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/mod" --abilities
+    node combat.js "/path/to/mod" --edit-ability 265 ap 2 cheaper.json
+    node combat.js "/path/to/mod" --edit-ability 265 equip 0/9 start.json cheaper.json
+    node combat.js "/path/to/mod" --abilities start.json
+    node combat.js "/path/to/mod" --edit-ability 265 "plrp/0/Items[9]" 266 preview start.json
+    node combat.js "/path/to/mod" --edit-ability 265 bons 266 preview
+    node combat.js "/path/to/mod" --edit-ability 265 all 266 preview
     node combat.js "/path/to/mod" --routes
     node combat.js "/path/to/mod" --pick-route ../examples/finisher-case.json
     node combat.js "/path/to/mod" --edit-route 1/7 1/6 move preview
@@ -841,7 +893,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.34.
+Open project reads projects saved by Tools 1.0 through 1.35.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1337,7 +1389,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.35.0-GMod.zip
+extract KHDMC-Combat-Tools-1.36.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

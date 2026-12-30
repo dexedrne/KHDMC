@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.35.0"
+RELEASE = "KHDMC-Combat-Tools-1.36.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -67,6 +67,7 @@ def packages():
         "scripts/combat.js": editor["combat.js"],
         "examples/combat-recipe.json": tool("combat/example.json"),
         "examples/behavior.json": tool("combat/behavior.json"),
+        "examples/loadout.json": tool("combat/loadout.json"),
         "examples/priority.json": tool("combat/priority.json"),
         "examples/finisher-case.json": tool("combat/finisher-case.json"),
         "examples/attack.json": tool("combat/attack.json"),

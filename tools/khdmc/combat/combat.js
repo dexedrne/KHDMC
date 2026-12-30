@@ -736,6 +736,126 @@ function createCombatTools(data) {
     for (const [path,rows] of scenes || []) if (isMotion(path)) checkMotionEdits(path,rows,recipe);
     return {recipe,changes};
   }
+  // Type 19 packs the menu category and AP price into Stat. Flag1 gates combo rows.
+  const abilityNames={
+    137:"Upper Slash",138:"Scan",158:"Aerial Recovery",162:"Combo Plus",163:"Air Combo Plus",
+    262:"Slapshot",263:"Dodge Slash",264:"Slide Dash",265:"Guard Break",266:"Explosion",
+    267:"Finishing Leap",268:"Counterguard",269:"Aerial Sweep",270:"Aerial Spiral",271:"Horizontal Slash",
+    272:"Aerial Finish",273:"Retaliating Slash",390:"Combo Boost",391:"Air Combo Boost",393:"Finishing Plus",
+    394:"Negative Combo",395:"Berserk Charge",402:"Leaf Bracer",405:"Draw",408:"Fire Boost",409:"Blizzard Boost",
+    410:"Thunder Boost",411:"Item Boost",412:"MP Rage",413:"MP Haste",414:"Defender",415:"Second Chance",
+    416:"Once More",421:"MP Hastera",422:"MP Hastega",539:"Combo Master",542:"Damage Control",
+    559:"Flash Step",560:"Aerial Dive",561:"Magnet Burst",562:"Vicinity Break"
+  };
+  async function abilityLabels(read) {
+    // Only verified local messages supply display text. Missing labels leave IDs usable.
+    for (const key of ["msg/us/sys.bar","msg/us/sys.text"]) {
+      if (!Object.hasOwn(files,key)) continue;
+      const bytes=await read(key);
+      if (!bytes || !await matches(bytes,key)) continue;
+      const part=member(new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),0);
+      const labels=new Map(), n=part.getUint32(4,true);
+      check(part.getUint32(0,true)===1 && 8+8*n<=part.byteLength,"Invalid message table.");
+      const punctuation={1:" ",2:" ",43:"+",72:"!",79:".",80:",",102:"-",134:"&",236:"’",238:"'"};
+      for (let i=0;i<n;i++) {
+        const id=part.getUint32(8+8*i,true);
+        let pos=part.getUint32(12+8*i,true), label="";
+        // Read short labels only. Skip one-byte button/icon operands and omit complex text.
+        for (let j=0;j<80 && pos<part.byteLength;j++) {
+          const c=part.getUint8(pos++);
+          if (!c) {if (label.trim()) labels.set(id,label.trim());break;}
+          if (c===9 || c===11) {pos++;continue;}
+          if (c>=46 && c<=71) label+=String.fromCharCode(c+19);
+          else if (c>=144 && c<=153) label+=String(c-144);
+          else if (c>=154 && c<=179) label+=String.fromCharCode(c-57);
+          else if (punctuation[c]) label+=punctuation[c];
+          else break;
+        }
+      }
+      return labels;
+    }
+    return new Map();
+  }
+  function abilityReport(original,scenes,p,labels=new Map()) {
+    validate(p);
+    const records=scenes.get(system);
+    check(original && records,"Open a folder containing 00battle.bin and 03system.bin.");
+    const grid=tune(new DataView(original.buffer.slice(0)),p);
+    const edits=new Map(p.edits.filter(e=>e[0]===system).map(([,id,k,v])=>[id+"/"+k,v]));
+    const get=(id,k)=>records.get(id).field(k,edits.get(id+"/"+k),true);
+    const abilities=new Map(), players=[], gear=new Map();
+    for (const [id,r] of records) {
+      const item=Number(id.split("/")[1]);
+      if (r.itemType>=2 && r.itemType<=13) {
+        const key="stat/"+get(id,"Stat");
+        if (!gear.has(key)) gear.set(key,[]);
+        gear.get(key).push(item);
+      }
+      if (r.itemType!==19) continue;
+      const stat=get(id,"Flag1"), price=get(id,"Stat");
+      const routes=stat ? grid.ptya.ids.filter(row=>grid.ptya.field(row,"Ability")===stat) : [];
+      const name=labels.get(get(id,"Name")&32767) || "", baseName=abilityNames[item] || "";
+      abilities.set(item,{item,name,baseName,stat,category:price&255,ap:price>>>8,routes,grants:[]});
+    }
+    function grant(item,table,row,field,info) {
+      abilities.get(item)?.grants.push({table,row,field,key:[table,row,field].join("/"),...info});
+    }
+    for (const [key] of records) if (key.startsWith("stat/"))
+      grant(get(key,"Ability"),"stat",key.slice(5),"Ability",{equipment:gear.get(key) || []});
+    const t=grid.plrp;
+    for (const row of t.ids) {
+      const character=t.field(row,"Character"), id=t.field(row,"Id");
+      const player={row,character,id,ap:t.field(row,"Ap"),spent:0,stats:[],slots:[]};
+      for (let i=0;i<32;i++) {
+        const field="Items["+i+"]", raw=t.field(row,field), item=raw&32767, equipped=!!(raw&32768);
+        const ability=abilities.get(item);
+        player.slots.push({item,equipped,ability:!!ability});
+        if (!ability) continue;
+        grant(item,"plrp",row,field,{character,id,equipped});
+        if (!equipped) continue;
+        player.spent+=ability.ap;
+        if (ability.stat && !player.stats.includes(ability.stat)) player.stats.push(ability.stat);
+      }
+      players.push(player);
+    }
+    for (const [name,fields] of Object.entries({bons:["BonusItem1","BonusItem2"],lvup:["SwordAbility","ShieldAbility","StaffAbility"],fmlv:["Ability"]})) {
+      const table=grid[name];
+      for (const row of table.ids) for (const field of fields)
+        grant(table.field(row,field),name,row,field,name==="bons" ?
+          {reward:table.field(row,"RewardId"),character:table.field(row,"CharacterId")} : {});
+    }
+    return {abilities:[...abilities.values()].sort((a,b)=>a.item-b.item),players};
+  }
+  function editAbility(original,scenes,p,item,scope,value) {
+    const {abilities,players}=abilityReport(original,scenes,p);
+    const source=abilities.find(a=>a.item===item);
+    check(source && item>0 && item<32768,"Choose an ability item ID.");
+    const edits=new Map(p.edits.map(e=>[editKey(...e),e])),changes=[],tables=new Map();
+    function write(table,row,field,value) {
+      if (!tables.has(table)) tables.set(table,csvTable(original,p,table,scenes).records);
+      const key=table+"/"+row, record=tables.get(table).get(key), before=record.field(field);
+      if (value!==before) setCell(edits,changes,key,record,field,before,record.field(field,value));
+    }
+    if (scope==="ap") {
+      check(Number.isInteger(value) && value>=0 && value<=255,"Use a whole AP cost from 0 through 255.");
+      write("item",item,"Stat",value*256+source.category);
+    } else if (["equip","store","clear"].includes(scope)) {
+      check(typeof value==="string" && /^(0|[1-9]\d*)\/(0|[1-9]\d*)$/.test(value),"Choose a player row and slot.");
+      const [row,index]=value.split("/"), slot=players.find(a=>a.row===row)?.slots[index];
+      check(slot && (slot.ability || !slot.item && !slot.equipped),"Choose an empty slot or an ability.");
+      check(scope!=="clear" || slot.item===item,"Choose the ability currently in this slot to clear it.");
+      write("plrp",row,"Items["+index+"]",scope==="clear" ? 0 : item+(scope==="equip" ? 32768 : 0));
+    } else {
+      check(value>0 && value<32768 && abilities.some(a=>a.item===value),"Choose a replacement ability item ID.");
+      const grants=source.grants.filter(g=>scope==="all" || g.key===scope || g.table===scope);
+      check(grants.length,"No matching ability grants.");
+      for (const g of grants) write(g.table,g.row,g.field,value+(g.equipped ? 32768 : 0));
+    }
+    const result=finishEdits(p,scenes,edits,changes);
+    const after=abilityReport(original,scenes,result.recipe).players;
+    result.costs=players.flatMap(({row,spent,ap},i)=>spent===after[i].spent ? [] : [{row,ap,before:spent,after:after[i].spent}]);
+    return result;
+  }
   function routeGroups(table) {
     return table.groups.map(aliases=>({
       group:aliases[0],aliases,
@@ -1355,7 +1475,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -1380,8 +1500,8 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--motion" ? out && (extra.length===1 || extra.length===2 && extra[1].endsWith(".json")) :
       recipe==="--shift-motion" ? out && (extra.length===4 || extra.length===5 && extra[4].endsWith(".json")) &&
         /^-?\d+$/.test(extra[2]) && (extra[3]==="preview" || extra[3].endsWith(".json")) :
-      (recipe==="--routes" || recipe==="--attacks" || recipe==="--movement" || recipe==="--objects") ? !extra.length && (!out || out.endsWith(".json")) :
-      (recipe==="--edit-route" || recipe==="--copy-movement" || objectEdit) ? out && (extra.length===3 || extra.length===4 && extra[3].endsWith(".json")) &&
+      (recipe==="--abilities" || recipe==="--routes" || recipe==="--attacks" || recipe==="--movement" || recipe==="--objects") ? !extra.length && (!out || out.endsWith(".json")) :
+      ((recipe==="--edit-ability" && /^\d+$/.test(out)) || recipe==="--edit-route" || recipe==="--copy-movement" || objectEdit) ? out && (extra.length===3 || extra.length===4 && extra[3].endsWith(".json")) &&
       (extra[2]==="preview" || extra[2].endsWith(".json")) :
       recipe==="--assign-keyblade" ? (extra.length===2 || extra.length===3 && extra[2].endsWith(".json")) &&
       (extra[1]==="preview" || extra[1].endsWith(".json")) :
@@ -1396,7 +1516,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -1420,7 +1540,22 @@ if (typeof require === "function" && require.main===module) {
     async function objectScenes() {
       return new Map([...await loadScenes("objects"),...await loadScenes("prty"),...await loadScenes("spawns")]);
     }
-    if (recipe==="--routes" || recipe==="--pick-route" || recipe==="--edit-route") {
+    if (recipe==="--abilities" || recipe==="--edit-ability") {
+      const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
+      const input=recipe==="--abilities" ? out : extra[3], p=input ? readRecipe(input) : Combat.blank();
+      if (recipe==="--abilities") console.log(JSON.stringify(Combat.abilityReport(original,scenes,p,await Combat.abilityLabels(read)),null,2));
+      else {
+        const [scope,arg,output]=extra, value=/^\d+$/.test(arg) ? Number(arg) : arg;
+        const {recipe:next,...report}=Combat.editAbility(original,scenes,p,Number(out),scope,value);
+        if (output==="preview") console.log(JSON.stringify(report,null,2));
+        else {
+          if (!report.changes.length) throw Error("No ability changes. No file written.");
+          if (Combat.targets(next).length) await Combat.build(read,next);
+          fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
+          console.log("Saved",report.changes.length,"ability changes to",output);
+        }
+      }
+    } else if (recipe==="--routes" || recipe==="--pick-route" || recipe==="--edit-route") {
       const view=await Combat.source(read,Combat.battle);
       const input=recipe==="--routes" ? out : recipe==="--pick-route" ? extra[0] : extra[3];
       const p=input ? Combat.validate(readRecipe(input)) : Combat.blank();

@@ -440,6 +440,78 @@ async function test() {
       assert.throws(()=>edit(base,...args));
   }
   {
+    const player=Buffer.alloc(8+128), bonus=Buffer.alloc(8+16), form=Buffer.alloc(8+8);
+    for (const part of [player,bonus,form]) part.writeUInt32LE(1,4);
+    player[13]=5;
+    player.writeUInt16LE(32768+265,20);
+    player.writeUInt16LE(265,22);
+    player.writeUInt16LE(480,24);
+    bonus.writeUInt16LE(265,16);
+    bonus.writeUInt16LE(480,18);
+    form.writeUInt16LE(265,10);
+    const sys=Buffer.alloc(8+3*24+8+16);
+    sys.writeUInt32LE(3,4);
+    for (const [at,id,type,stat] of [[8,480,2,123],[32,265,19,770],[56,266,19,512]]) {
+      sys.writeUInt16LE(id,at);
+      sys[at+2]=type;
+      sys[at+4]=93;
+      sys.writeUInt16LE(stat,at+6);
+    }
+    sys.writeUInt16LE(32775,40);
+    sys.writeUInt32LE(1,84);
+    sys.writeUInt16LE(123,88);
+    sys.writeUInt16LE(265,90);
+    const message=Buffer.alloc(22);
+    message.writeUInt32LE(1);
+    message.writeUInt32LE(1,4);
+    message.writeUInt32LE(7,8);
+    message.writeUInt32LE(16,12);
+    message.set([11,34,46,154,146,0],16);
+    const testCombo=Buffer.alloc(16+68);
+    testCombo.writeUInt32LE(1,4);
+    testCombo.writeUInt32LE(12,8);
+    testCombo.writeUInt32LE(1,12);
+    testCombo.writeUInt16LE(93,80);
+    const level=Buffer.alloc(16+16);
+    level.writeUInt32LE(1,4);
+    level.writeUInt32LE(3,8);
+    level.writeUInt32LE(1,12);
+    level.writeUInt16LE(265,24);
+    const data={"00battle.bin":bar([["plrp",player],["bons",bonus],["lvup",level],["fmlv",form],["ptya",testCombo]]),
+      [system]:bar([["item",sys]]),"msg/us/sys.bar":bar([["sys",message]])};
+    const meta=Object.fromEntries(Object.entries(data).map(([key,b])=>[key,[b.length,createHash("sha256").update(b).digest("hex")]]));
+    const api=createCombatTools({...catalog.data,files:meta}), input=k=>data[k], p=api.blank();
+    const original=await api.source(input,api.battle), scenes=new Map([[system,api.encounter(system,await api.source(input,system))]]);
+    const labels=await api.abilityLabels(input);
+    assert.equal((await api.abilityLabels(k=>Buffer.alloc(data[k].length))).size,0);
+    const report=p=>api.abilityReport(original,scenes,p,labels);
+    const edit=(p,scope,value)=>api.editAbility(original,scenes,p,265,scope,value);
+    const {abilities,players}=report(p);
+    assert.equal(abilities[0].name,"Aa2");
+    assert.equal(abilities[0].grants.length,6);
+    assert.deepEqual(abilities[0].grants[0].equipment,[480]);
+    assert.deepEqual(abilities.map(a=>a.routes),[["0/0"],["0/0"]]);
+    assert.deepEqual(players[0].stats,[93]);
+    const cost=edit(p,"ap",1);
+    assert.deepEqual(cost.costs,[{row:"0",ap:5,before:3,after:1}]);
+    assert.deepEqual(cost.changes,[["item/265","Stat",770,258]]);
+    const equip=edit(cost.recipe,"equip","0/3").recipe;
+    assert.equal(report(equip).players[0].spent,2);
+    assert.equal(report(edit(equip,"store","0/3").recipe).players[0].spent,1);
+    assert.deepEqual(edit(equip,"clear","0/3").recipe,cost.recipe);
+    const swapped=edit(equip,"all",266);
+    assert.equal(swapped.changes.length,7);
+    assert.equal(report(swapped.recipe).players[0].spent,4);
+    assert.deepEqual(edit(p,"plrp",266).changes,[["plrp/0","Items[0]",33033,33034],["plrp/0","Items[1]",265,266]]);
+    assert.deepEqual(edit(p,"lvup/0/0/SwordAbility",266).changes,[["lvup/0/0","SwordAbility",265,266]]);
+    for (const [scope,value] of [["ap",256],["ap",1.5],["ap",-1],["equip","0/2"],["store","0/32"],
+      ["clear","0/4"],["all",480],["bons/0/BonusItem2",266],["bad",266]]) assert.throws(()=>edit(p,scope,value));
+    const output=await api.build(input,swapped.recipe);
+    const parsed=await api.recover(input,[api.battle,system],k=>output.get("installed/"+k));
+    assert.deepEqual(await api.build(input,parsed),output);
+    assert.deepEqual(report(p).players,players);
+  }
+  {
     const section=Buffer.alloc(24+5*68);
     section.writeUInt32LE(3,4);
     section.writeUInt32LE(20,12);
