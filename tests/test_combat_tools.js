@@ -219,6 +219,26 @@ async function test() {
       assert.throws(()=>parse(make()),/spell record/);
     }
     assert.throws(()=>api.copySpell(scenes,recipe,"magi/0","magi/2","ice"));
+    const cast=(slot,params={},interval=0)=>{
+      const attack={Id:248,SubId:slot*256,Power:100,Interval:interval,Switch:0};
+      const atkp={ids:["1","2"],field:(id,k)=>id==="1" ? attack[k] :
+        ({...attack,SubId:attack.SubId+1,Power:50,Switch:1})[k]};
+      return api.volley(k=>k==="BlizzardTurn" ? .1 : field(k),atkp,{id:"magi/"+slot,x:200,z:0,...params},true);
+    };
+    assert.deepEqual(cast(0).actual,[[3,1,0,100]]);
+    assert.deepEqual(cast(0,{},2).actual,[[3,1,0,100],[5,1,1,50],[7,1,0,100]]);
+    assert.equal(cast(0,{wall:120}).shards[0].stop,"wall");
+    assert.deepEqual(cast(0,{wall:120,expect:[]}).failed,[]);
+    assert.deepEqual(cast(0,{expect:[]}).failed,["hits"]);
+    assert.deepEqual(cast(0,{expect:[[3,1,0,99]]}).mismatch,{hit:1,expected:[3,1,0,99],actual:[3,1,0,100]});
+    assert.equal(cast(11,{x:1000,z:350}).hits.length,5);
+    assert.equal(cast(11,{x:1000,z:350,lock:false}).hits.length,0);
+    assert.equal(cast(20,{x:0}).hits.length,7);
+    assert.equal(cast(20,{x:0,player:true}).hits.length,1);
+    assert.equal(cast(31,{shot:2}).shards[0].path[0][2],-40);
+    assert.equal(cast(31,{shot:5}).hits.length,2);
+    for (const bad of [{shot:0},{wall:-1},{id:"magi/21"},{r:-1},{expect:[1]},{lock:1},{drift:NaN},{extra:true}])
+      assert.throws(()=>api.volleyCase(bad));
     const effect=(s,f,x=0,y=0,hits=0)=>api.spellEffect("magi/0",s,field,f,hits,{x,y,r:30,h:80});
     assert.equal(effect("fire",42).phase,"ended");
     assert.equal(effect("blizzard",20,910).overlap,true);

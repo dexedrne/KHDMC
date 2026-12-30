@@ -221,7 +221,13 @@ td button{padding:5px 9px}tr.active{background:#23322c}
 hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 #changes:empty:before{content:"No changes yet.";color:var(--dim)}
 #preview{padding:15px;border-radius:8px;background:#11151b;margin:12px 0}
-#spellProbe{margin:12px 0}#spellView{width:100%;display:block;background:var(--bg);border-radius:8px;margin:10px 0}
+#volleyResults strong{color:var(--green)}
+#volleyResults td,#volleyResults th{padding:6px;white-space:nowrap}
+#volleyResults table button{padding:4px 8px}
+#volleyPanel input:disabled{opacity:.45}
+#volleyPanel .fields>*{min-width:0}
+@media(min-width:801px){#volleyPanel{grid-template-columns:2fr 3fr}}
+#spellProbe{margin:12px 0}#volleyView,#spellView{width:100%;display:block;background:var(--bg);border-radius:8px;margin:10px 0}
 #spellPanel .row{gap:6px}
 #spellStats{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #spellStats strong{display:block;color:var(--green)}
@@ -256,7 +262,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="mpPage">Magic &amp; MP</button><button data-page="spellPage">Spell tuning</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="mpPage">Magic &amp; MP</button><button data-page="spellPage">Spell tuning</button><button data-page="volleyPage">Blizzard volleys</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -615,6 +621,47 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </div>
 </section>
 </div>
+<div id="volleyPage" hidden>
+<section id="noVolley">Open a folder with 00battle.bin and 03system.bin to test Blizzard volleys.</section>
+<div class="grid" id="volleyPanel" hidden>
+<section>
+<div class="row"><h2>Blizzard volleys</h2><button id="volleyTune">Tune Blizzard</button></div>
+<p>Try one shot against a moving target. Positions are in cm from the emitter. Drift moves right each frame. Use negative values to move left.</p>
+<div id="volleySetup">
+<label>Cast<select id="volleyId"></select></label>
+<div class="fields">
+<label>Forward<input id="vx" type="number" step="any"></label>
+<label>Right<input id="vz" type="number" step="any"></label>
+<label>Up<input id="vy" type="number" step="any"></label>
+<label>Drift per frame<input id="vdrift" type="number" step="any"></label>
+<label>Radius<input id="vr" type="number" min="0" step="any"></label>
+<label>Half height<input id="vh" type="number" min="0" step="any"></label>
+<label>Wall ahead<input id="vwall" type="number" step="any" placeholder="None"></label>
+<label>Final hand gap<input id="vgap" type="number" min="0" step="any"></label>
+<label>Final finisher shot<input id="vshot" type="number" min="1" max="5"></label>
+<label><input id="vlock" type="checkbox"> Wisdom lock-on</label>
+</div>
+<label><input id="vplayer" type="checkbox"> Player immunity between shards (30 frames)</label>
+</div>
+<hr>
+<div class="actions"><button id="openVolley">Open test</button><input id="volleyFile" type="file" accept=".json" hidden>
+<button id="saveVolley">Save test</button><button id="saveVolleyRun">Save results</button></div>
+<p id="volleyStatus" role="status"></p>
+<div class="actions"><button id="volleyPin">Use edited results</button><button id="volleyClear">Clear checks</button></div>
+</section>
+<section id="volleyResults">
+<div class="row"><h2>Flight paths</h2><div class="actions"><label><input id="volleyFull" type="checkbox"> Full paths</label><button id="volleyTop" aria-pressed="true">Top</button><button id="volleySide" aria-pressed="false">Side</button></div></div>
+<p id="volleySummary"></p>
+<canvas id="volleyView" width="1080" height="540" role="img" aria-label="Original and edited trajectories with target and optional wall"></canvas>
+<div class="row"><label for="volleyFrame">Frame after cast</label><output id="volleyCounter"></output></div>
+<input id="volleyFrame" type="range" value="0" min="0">
+<p>Scrub to trace each path or select Full paths to see the entire cast. Blue dashes show original paths. Green shows edited paths. Orange marks the target and wall. Forward is right on the plot.</p>
+<h3>Hits · attack 248</h3>
+<small>Choose a frame to inspect contact or power to edit an attack. Raw power excludes damage calculations.</small>
+<div class="list"><table><thead><tr><th>Run</th><th>Frame</th><th>Shard</th><th>Sub ID</th><th>Power</th></tr></thead><tbody id="volleyHits"></tbody></table></div>
+</section>
+</div>
+</div>
 <div id="recordPage" class="grid" hidden>
 <section>
 <div id="spellPage" hidden>
@@ -860,7 +907,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.44 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.45 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

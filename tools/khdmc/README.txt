@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.44
+KHDMC Combat Tools 1.45
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -260,6 +260,44 @@ enemy row order, starting at row 0 for the roster. The --chain report
 includes contact.sweep. A mismatch adds "matchups" to contact.failed
 and exits with code 2. The comparison CSV is for analysis. Use the
 lvpm table CSV for importing level edits.
+
+Replay Blizzard volleys
+------------------------
+
+Open a folder with 00battle.bin and 03system.bin. In Blizzard volleys,
+use Open test for examples/volley.json. The check fails on purpose with
+the original settings. Open examples/homing.json as a recipe and return
+to the test. Raising the turn rate to 0.1 radians per frame brings all
+five shards to the moving target. Choose frame 28 to see the first three
+contacts. Choose a power value to edit its battle row or Tune Blizzard
+to change the cast. Apply edits before switching tabs.
+
+Each test follows one shot for up to 3,600 frames. The origin is the
+emitter, midway between the hands for Final. The target is an upright
+cylinder. Forward (x), Up (y), Right (z), radius (r), half height (h),
+wall distance and hand gap use cm. Drift adds to Right every frame.
+The optional wall stops a shard before its center reaches that plane.
+The side view shows height. Contact uses all three axes in both views.
+
+- Base and normal Wisdom shots travel straight and pierce.
+- Wisdom finishers fire five shards. Lock-on enables homing.
+- Master fires seven fixed paths and always uses the normal row.
+- Final uses both hands for normal shots. Finisher shots 1 and 3
+  use the right hand, 2 and 4 the left, and 5 both. Set gap to the
+  distance between emitters. Test each shot separately.
+
+Hits use attack 248, its sub IDs, switch conditions and repeat intervals.
+Player immunity prevents different shards from landing for 30 frames
+after a hit. Power sums the raw values of accepted hits. The test skips
+defense, other targets, world geometry, caster movement and reflection.
+
+Use edited results sets an ordered list of [frame, shard, sub ID, power]
+checks. Frames begin at zero and shard numbers at one. An empty list
+requires a miss. Clear checks removes that requirement. Save test keeps
+the setup and checks separate from the recipe. Save results adds both
+runs with their paths. The command line runs one case with an optional
+recipe, skips path coordinates and returns JSON. Exit codes are 0 for
+success, 2 for a mismatch and 1 for invalid input.
 
 Tune spell effects
 ------------------
@@ -1046,6 +1084,7 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/boost-chain.json ../examples/fire-finish.json
+    node combat.js "/path/to/mod" --volley ../examples/volley.json ../examples/homing.json
     node combat.js "/path/to/mod" --spell-view magi/0 blizzard 20 0 1400 0 30 80 ../examples/frost.json
     node combat.js "/path/to/mod" --spell-view magi/0 reflect 83 10
     node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard preview
@@ -1296,7 +1335,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.43.
+Open project reads projects saved by Tools 1.0 through 1.44.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1792,7 +1831,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.44.0-GMod.zip
+extract KHDMC-Combat-Tools-1.45.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

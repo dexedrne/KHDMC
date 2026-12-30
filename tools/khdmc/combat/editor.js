@@ -313,6 +313,7 @@
     if (page==="chainPage") loadChain();
     if (page==="incomingPage") loadIncoming();
     if (page==="mpPage") loadMp();
+    if (page==="volleyPage") loadVolley();
     if (page==="objectPage") {
       objectReport=scenes.has(Combat.objectFile) ? Combat.objectReport(scenes,recipe) : null;
       if (objectReport && !$("objectList").children.length) {
@@ -1258,6 +1259,145 @@
     $("chainPlayer").focus();
   };
   let mpRun;
+  let volleyRun, volleyExpect=null, sideView=false;
+  const volleyNumbers=["x","y","z","r","h","drift","gap","shot","wall"];
+  function setVolley(c) {
+    $("volleyId").value=c.id;
+    for (const key of volleyNumbers) $("v"+key).value=c[key] ?? "";
+    $("vlock").checked=c.lock;
+    $("vplayer").checked=c.player;
+    volleyExpect=c.expect;
+    runVolley();
+    if (volleyRun) {
+      $("volleyFrame").value=volleyRun.edited.hits[0]?.frame ?? $("volleyFrame").max;
+      drawVolley();
+    }
+  }
+  function loadVolley() {
+    const ready=!!edited?.atkp && scenes.has(Combat.system);
+    $("noVolley").hidden=ready;
+    $("volleyPanel").hidden=!ready;
+    if (!ready) return;
+    const select=$("volleyId");
+    if (!select.length) {
+      for (const [id,row] of scenes.get(Combat.system)) {
+        if (id.startsWith("magi/") && !/^magi\/2[135]$/.test(id)) select.add(new Option(row.label+" · "+id,id));
+      }
+      setVolley(Combat.volleyCase({}));
+    } else runVolley();
+  }
+  function compareVolley(input) {
+    const test=p=>Combat.runVolley(original,scenes,p,input,true);
+    return {input,original:test(Combat.blank()),edited:test(recipe)};
+  }
+  function runVolley() {
+    const id=$("volleyId").value,msg=$("volleyStatus");
+    $("vlock").disabled=!/^magi\/1[135]$/.test(id);
+    $("vgap").disabled=!id.startsWith("magi/3");
+    $("vshot").disabled=!/^magi\/3[135]$/.test(id);
+    volleyRun=null;
+    try {
+      const params={id,lock:$("vlock").checked,player:$("vplayer").checked,expect:volleyExpect};
+      for (const k of volleyNumbers) {
+        const field=$("v"+k);
+        if (field.disabled && (!field.validity.valid || !field.value || field.valueAsNumber>100000)) field.value=Combat.volleyCase({})[k];
+        params[k]=optional("v"+k);
+      }
+      volleyRun=compareVolley(Combat.volleyCase(params));
+      const {original:a,edited:b}=volleyRun;
+      msg.className=b.failed.length ? "warn" : "accent";
+      const describe=h=>h ? "frame "+h[0]+", shard "+h[1]+", sub ID "+h[2]+", power "+h[3] : "no hit";
+      const diff=b.mismatch;
+      msg.textContent=diff ? "Hit "+diff.hit+" check failed. Expected "+describe(diff.expected)+". Got "+describe(diff.actual)+"." :
+        volleyExpect ? "Edited hits match the saved test." : "Use edited results to check hits on the next run.";
+      const summary=r=>r.hits.length+(r.hits.length===1 ? " hit · " : " hits · ")+r.power+" power · "+r.shards.filter(s=>s.stop==="wall").length+" blocked";
+      $("volleySummary").replaceChildren("Original · "+summary(a),node("br"),node("strong","Edited · "+summary(b)));
+      const slider=$("volleyFrame");
+      slider.max=Math.max(0,a.length-1,b.length-1);
+      const table=$("volleyHits");
+      table.replaceChildren();
+      for (const [label,run] of [["Edited",b],["Original",a]]) {
+        for (const hit of run.hits) {
+          const tr=table.insertRow();
+          tr.insertCell().textContent=label;
+          tr.insertCell().append(objectButton(hit.frame,()=>{slider.value=hit.frame;drawVolley();}));
+          tr.insertCell().textContent=hit.part;
+          tr.insertCell().textContent=hit.sub;
+          tr.insertCell().append(objectButton(hit.power,()=>goToBattle("atkp",hit.row,"Power")));
+        }
+      }
+      drawVolley();
+    } catch(e) {
+      volleyRun=null;
+      msg.textContent=e.message;
+      msg.className="warn";
+    }
+    $("volleyResults").hidden=!volleyRun;
+    for (const id of ["saveVolley","saveVolleyRun","volleyPin"]) $(id).disabled=!volleyRun;
+  }
+  function drawVolley() {
+    const {input:c,original:a,edited:b}=volleyRun;
+    const canvas=$("volleyView"),ctx=canvas.getContext("2d"),slider=$("volleyFrame"),f=Number(slider.value);
+    const axis=sideView ? 1 : 2, sign=sideView ? -1 : 1;
+    const end=$("volleyFull").checked ? Number(slider.max) : f;
+    const z=c.z+f*c.drift, target=sideView ? c.y : z;
+    $("volleyCounter").textContent=f+" / "+slider.max+" · target "+Number(z.toFixed(2))+" cm right";
+    let lo=Math.min(0,c.x-c.r),hi=Math.max(1,c.x+c.r,c.wall ?? 0);
+    let bottom=0,top=1;
+    function bounds(y,r) { bottom=Math.min(bottom,y-r);top=Math.max(top,y+r); }
+    if (sideView) bounds(c.y,c.h);
+    else {bounds(c.z,c.r);bounds(c.z+end*c.drift,c.r);}
+    for (const run of [a,b]) for (const s of run.shards) for (const p of s.path.slice(0,end+1)) {
+      lo=Math.min(lo,p[0]-run.radius);hi=Math.max(hi,p[0]+run.radius);
+      bounds(p[axis],run.radius);
+    }
+    const scale=Math.min(1000/(hi-lo),460/(top-bottom));
+    const x=n=>540+(n-(lo+hi)/2)*scale,y=n=>270+sign*(n-(top+bottom)/2)*scale;
+    function circle(cx,cy,r) {ctx.beginPath();ctx.arc(x(cx),y(cy),Math.max(3,r*scale),0,2*Math.PI);ctx.stroke();}
+    ctx.clearRect(0,0,1080,540);
+    ctx.fillStyle="#343b47";ctx.fillRect(0,y(0),1080,2);ctx.fillRect(x(0),0,2,540);
+    ctx.lineWidth=4;
+    for (const [run,color] of [[a,"#88c9ff"],[b,"#bcf662"]]) {
+      ctx.strokeStyle=color;
+      ctx.setLineDash(run===a ? [12,10] : []);
+      for (const s of run.shards) {
+        ctx.beginPath();
+        s.path.slice(0,end+1).forEach(p=>ctx.lineTo(x(p[0]),y(p[axis])));
+        ctx.stroke();
+        if (s.path[f]) circle(s.path[f][0],s.path[f][axis],run.radius);
+      }
+    }
+    ctx.strokeStyle=ctx.fillStyle="#ffbc88";
+    if (sideView) ctx.strokeRect(x(c.x-c.r),y(target+c.h),2*c.r*scale,2*c.h*scale);
+    else circle(c.x,target,c.r);
+    ctx.fillRect(x(c.x)-8,y(target)-8,16,16);
+    if (c.wall!==null) ctx.fillRect(x(c.wall)-2,0,4,540);
+  }
+  $("volleySetup").oninput=runVolley;
+  $("volleyFull").onchange=$("volleyFrame").oninput=drawVolley;
+  for (const id of ["volleySide","volleyTop"]) $(id).onclick=()=>{
+    sideView=id==="volleySide";
+    $("volleySide").setAttribute("aria-pressed",sideView);
+    $("volleyTop").setAttribute("aria-pressed",!sideView);
+    drawVolley();
+  };
+  $("volleyTune").onclick=()=>{
+    $("spellGroup").value="blizzard";
+    show("spellPage","");
+    $("record").value=$("volleyId").value;
+    recordFields();
+  };
+  $("volleyPin").onclick=()=>{volleyExpect=volleyRun.edited.actual;runVolley();};
+  $("volleyClear").onclick=()=>{volleyExpect=null;runVolley();};
+  $("saveVolley").onclick=()=>json("volley.json",volleyRun.input);
+  $("saveVolleyRun").onclick=()=>json("volley-results.json",volleyRun);
+  input("openVolley","volleyFile",async ([file])=>{
+    if (file.size>524288) throw Error("Volley test exceeds 512 KiB.");
+    const c=Combat.volleyCase(JSON.parse(await file.text()));
+    compareVolley(c);
+    setVolley(c);
+    status("Volley test loaded. Recipe unchanged.");
+  });
   const spellKeys=Object.keys(Combat.spellGroups);
   const spellName=k=>k[0].toUpperCase()+k.slice(1);
   for (const key of spellKeys) $("spellGroup").add(new Option(spellName(key),key));
@@ -2128,6 +2268,11 @@
     const row=magc?.ids.find(r=>spellKeys[magc.field(r,"Id")]===group && magc.field(r,"Level")===level && magc.field(r,"World")===0);
     if (row===undefined) return;
     const path="obj/P_EX100"+["","_MAGF","_TRIF","_ULTF"][form]+".mset";
+    if (group==="blizzard" && !(form===2 && slot%2)) links.append(objectButton("Test volley",()=>{
+      show("volleyPage");
+      $("volleyId").value=id;
+      runVolley();
+    }));
     links.append(objectButton("Magic row "+row,()=>goToBattle("magc",row,"Command")));
     const missing=[];
     for (const kind of slot%2 ? ["Finish"] : ["Ground","Air"]) {
