@@ -321,6 +321,33 @@ function createCombatTools(data) {
     }
     return {fields,records,edits};
   }
+  function setCell(edits,changes,label,row,k,before,after) {
+    const key=editKey(row.name,row.id,k);
+    if (after===row.base(k)) edits.delete(key);
+    else edits.set(key,[row.name,row.id,k,after]);
+    changes.push([label,k,before,after]);
+  }
+  const spawnFields=["Delay","Level","Range","Reaction","Object"];
+  function editSpawns(scenes,p,scope,object,field,value) {
+    check(Number.isInteger(object) && object>=0 && object<=0xffffffff,"Invalid object ID.");
+    check(Number.isInteger(value),"Enter a whole number for the spawn value.");
+    check(spawnFields.includes(field),"Choose "+spawnFields.join(", ")+".");
+    const {records,edits}=csvTable(null,p,"spawns",scenes);
+    spawnOverrides(scenes,p); // Reject prior object edits whose rows are missing from this folder.
+    const changes=[],rooms=new Set();
+    let matched=0;
+    for (const [label,row] of records) {
+      if (scope!=="all" && scope!==row.name && scope!==row.name+"#"+row.id.slice(0,row.id.lastIndexOf("/"))) continue;
+      if (row.field("Object")!==object) continue;
+      matched++;
+      const before=row.field(field), after=row.field(field,value);
+      if (before===after) continue;
+      rooms.add(row.name);
+      setCell(edits,changes,label,row,field,before,after);
+    }
+    check(matched,"No matching spawn rows. Check the room, group and object ID.");
+    return {recipe:validate({...p,format,edits:[...edits.values()]}),changes,matched,rooms:rooms.size};
+  }
   function exportCsv(original,p,name,scenes) {
     const {fields,records}=csvTable(original,p,name,scenes);
     const lines=[["Row",...fields].join(",")];
@@ -368,10 +395,7 @@ function createCombatTools(data) {
         catch (e) { throw Error(where+" · "+e.message); }
         check(after!==0 || !/[1-9]/.test(raw.split(/[eE]/)[0]),where+" is too small for "+k+".");
         if (before===after) return;
-        const key=editKey(row.name,row.id,k);
-        if (after===row.base(k)) edits.delete(key);
-        else edits.set(key,[row.name,row.id,k,after]);
-        changes.push([label,k,before,after]);
+        setCell(edits,changes,label,row,k,before,after);
         // A full recipe can remove every old edit and add as many new ones.
         check(changes.length<=2*maxEdits,"CSV exceeds the recipe limit of 2,048 field edits.");
       });
@@ -513,7 +537,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,archivePaths,encounter,applyEncounter,spawnOverrides,enemySpawns,enemyReport,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -525,13 +549,15 @@ if (typeof require === "function" && require.main===module) {
   async function main([root,recipe,out,...extra]) {
     const csv=recipe==="--export-csv" || recipe==="--import-csv";
     const valid=recipe==="--enemy-spawns" ? !extra.length && (!out || out.endsWith(".json")) :
+      recipe==="--edit-spawns" ? (extra.length===4 || extra.length===5 && extra[4].endsWith(".json")) &&
+        (extra[3]==="preview" || extra[3].endsWith(".json")) && /^[0-9]+$/.test(extra[0]) && /^-?[0-9]+$/.test(extra[2]) :
       recipe==="--merge" ? out && extra[1]?.endsWith(".json") &&
       (extra.length===2 || extra.length===3 && ["--prefer-current","--prefer-incoming"].includes(extra[2])) :
       csv ? out && extra.length>=1 && extra.length<=2 && extra[0].endsWith(recipe==="--export-csv" ? ".csv" : ".json") :
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --enemy-spawns [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --enemy-spawns [recipe.json] | --edit-spawns scope object field value preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if (fs.existsSync(path.join(root,"installed","00battle.bin"))) root=path.join(root,"installed");
     function read(key,dir=root) {
       const file=path.join(dir,key);
@@ -555,6 +581,19 @@ if (typeof require === "function" && require.main===module) {
       const matches=Combat.enemySpawns(await loadScenes(true),p);
       if (!matches.roomsScanned) throw Error("Choose the source folder containing ard.");
       console.log(JSON.stringify(Combat.enemyReport(matches,p.enemies),null,2));
+    } else if (recipe==="--edit-spawns") {
+      const [object,field,value,output,input]=extra;
+      const scenes=await loadScenes(true);
+      const {recipe:next,changes,matched,rooms}=Combat.editSpawns(scenes,input ? readRecipe(input) : Combat.blank(),
+        out,Number(object),field,Number(value));
+      if (output==="preview") {
+        console.log(JSON.stringify({verifiedRooms:scenes.size,matched,rooms,changes},null,2));
+      } else {
+        if (!changes.length) throw Error("Matching rows already have this value. No file written.");
+        if (Combat.targets(next).length) await Combat.build(read,next);
+        fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
+        console.log(changes.length,"spawn edits across",rooms,"rooms.",scenes.size,"rooms verified. Recipe written to",output);
+      }
     } else if (recipe==="--merge") {
       const [incoming,output,preference]=extra;
       const conflicts=[];

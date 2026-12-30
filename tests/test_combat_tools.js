@@ -92,6 +92,28 @@ async function test() {
   }
   const spawnId="spawns/"+room+"#0/0/0", cmdId="commands/"+mission+"#command/0 Gauge";
   const update=text=>tools.importCsv(null,scene,text,records);
+  const secondRoom="ard/us/secondRoom.ard";
+  const batchTools=createCombatTools({...tracker.data,files:{...files,[secondRoom]:files[room]}});
+  const sourceRow=records.get(room).get("0/0/0");
+  const groups=new Map([[room,new Map(["0/0/0","0/0/1","0/1/0","0/10/0"].map(id=>[id,sourceRow]))],
+    [secondRoom,new Map([["0/0/0",sourceRow]])],[mission,records.get(mission)]]);
+  const batchEdit=(scope,object=0,key="Delay",value=12,p=swap)=>batchTools.editSpawns(groups,p,scope,object,key,value);
+  assert.deepEqual(batchEdit(room+"#0/0").changes,[["spawns/"+room+"#0/0/1","Delay",0,12]]);
+  assert.equal(batchEdit(room+"#0/1").changes.length,1);
+  assert.equal(batchEdit(room).changes.length,3);
+  assert.equal(batchEdit("all").changes.length,4);
+  assert.equal(batchEdit("all",0,"Delay",0).changes.length,0);
+  const batchResult=batchEdit(room,7,"Delay");
+  assert.deepEqual(batchResult.changes,[[spawnId,"Delay",-2,12]]);
+  assert.deepEqual(batchResult.recipe.edits,[swap.edits[0],[room,"0/0/0","Delay",12],...swap.edits.slice(2)]);
+  assert.deepEqual(batchEdit(room,7,"Object",0).recipe,{...scene,enemies:swap.enemies});
+  assert.equal(swap.edits[1][3],-2);
+  assert.equal(sourceRow.field("Delay"),0);
+  for (const args of [[mission],[""],[room+"#0"],[room,9],[room,0,"Level",256],[room,0,"Object",-1],
+    [room,0,"Delay",0.5],[room,0,"unknown"],[room,0,"Reaction",NaN]]) assert.throws(()=>batchEdit(...args));
+  const full={...scene,edits:Array.from({length:2048},(_,i)=>["atkp",String(i),"Power",1])};
+  assert.throws(()=>batchEdit(room,0,"Delay",1,full),/2,048/);
+  assert.equal(full.edits.length,2048);
   const spawnChange=update("Row,Delay,X\n"+spawnId+",0,2.5");
   assert.deepEqual(spawnChange.changes,[[spawnId,"Delay",-2,0],[spawnId,"X",1.25,2.5]]);
   assert.deepEqual(spawnChange.recipe.edits,[[room,"0/0/0","X",2.5],...scene.edits.slice(2)]);

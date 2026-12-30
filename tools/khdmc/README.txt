@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.24
+KHDMC Combat Tools 1.25
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -77,6 +77,24 @@ check the current recipe. The report counts each spawn row once even
 when two scripts share an object ID. Check how many rooms were verified
 before treating a script as unused. Save report exports the displayed
 selection and the full local index to JSON. Keep this report private.
+
+Edit matching spawns
+--------------------
+
+1. In Encounters, choose a room and a spawn row. Apply any pending row
+   edits first. The batch uses the exact object ID after recipe edits.
+2. Under Edit spawns, choose this room (default), this member and group,
+   or all verified rooms in the loaded folder. The row search only helps
+   you pick a spawn. Scope determines which matching rows can change.
+3. Set Delay, Level, Range, Reaction or Object to a whole number. Use
+   Preview spawn edits to check each changed row and its current value.
+   Rows already at the new value stay untouched. Restoring an original
+   value removes the corresponding recipe edit.
+4. Apply changes adds one undo step. Cancel leaves the recipe unchanged.
+   The 2,048 field limit applies to the entire resulting recipe.
+
+An Object change keeps existing positions, arguments and event triggers.
+Check that the replacement can use them. Script selections stay separate.
 
 Undo and redo recipe changes
 ----------------------------
@@ -196,6 +214,9 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --audit
     node combat.js "/path/to/mod" --enemy-spawns
     node combat.js "/path/to/mod" --enemy-spawns combined.json
+    node combat.js "/path/to/mod" --edit-spawns ard/us/ca05.ard 1109 Delay 12 preview
+    node combat.js "/path/to/mod" --edit-spawns ard/us/ca05.ard 1109 Delay 12 wave.json
+    node combat.js "/path/to/mod" --edit-spawns "ard/us/ca05.ard#8/0" 1109 Level 20 preview wave.json
     node combat.js "/path/to/mod"
     node combat.js "/path/to/mod" ../examples/combat-recipe.json
     node combat.js "/path/to/mod" ../examples/combat-recipe.json local.zip
@@ -218,6 +239,13 @@ recipe includes applied Object changes and lists selected scripts.
 The impact section summarizes matching rows per room, shared IDs and
 unmatched scripts for that selection. Without a recipe the selection
 is empty. Keep this report private. It contains local spawn data.
+
+For --edit-spawns, supply a room path, a quoted room#member/group or
+all, then the current object ID, field, integer value and either preview
+or a fresh .json filename. Append an existing recipe to edit its values.
+Preview prints a private report with the number of verified rooms,
+matching spawns, changed rooms and each change. It writes no files.
+A new recipe must pass a local build check if it has any targets.
 
 By default, --merge lists conflicts and writes nothing if any exist.
 Append --prefer-current or --prefer-incoming to choose the same side
@@ -256,7 +284,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.23.
+Open project reads projects saved by Tools 1.0 through 1.24.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -752,7 +780,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.24.0-GMod.zip
+extract KHDMC-Combat-Tools-1.25.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

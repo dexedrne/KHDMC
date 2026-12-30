@@ -291,11 +291,16 @@
   $("cancelCsv").onclick=()=>$("csvPreview").close();
   input("importCsv","sheet",async ([file])=>{
     if (file.size>Combat.csvLimit) throw Error("CSV exceeds 4 MiB.");
-    const text=await file.text(), source=local, snapshot=JSON.stringify(recipe);
-    const {recipe:next,changes}=Combat.importCsv(original,recipe,text,scenes);
-    if (!changes.length) return status("The CSV matches your current values.");
+    const text=await file.text();
+    const result=Combat.importCsv(original,recipe,text,scenes);
+    if (!result.changes.length) return status("The CSV matches your current values.");
+    previewChanges(result,"CSV import","These values will replace the current recipe values. Check for older edits before applying.");
+  });
+  function previewChanges({recipe:next,changes},label,notice) {
+    const source=local, snapshot=recipe;
     const dialog=$("csvPreview"), body=$("csvChanges");
-    $("csvTitle").textContent=changes.length+" CSV change"+(changes.length===1?"":"s");
+    $("csvTitle").textContent=label+" · "+changes.length+" change"+(changes.length===1?"":"s");
+    $("editNotice").textContent=notice;
     body.replaceChildren();
     for (const values of changes) {
       const tr=body.insertRow();
@@ -304,15 +309,16 @@
     }
     $("applyCsv").onclick=()=>{
       dialog.close();
-      if (source!==local || snapshot!==JSON.stringify(recipe)) return status("Settings changed. Import the CSV again.",true);
-      if (change(next,"CSV import")) {
+      if (source!==local || snapshot!==recipe) return status("Settings changed. Preview the changes again.",true);
+      if (change(next,label)) {
         show("reviewPage");
-        status("Applied "+changes.length+" CSV change"+(changes.length===1?"":"s")+". Save your recipe to keep them.");
+        status("Applied "+changes.length+" change"+(changes.length===1?"":"s")+". Save your recipe to keep them.");
       }
     };
     status();
     dialog.showModal();
-  });
+    body.closest(".list").scrollTop=0;
+  }
   function fields() {
     $("field").replaceChildren();
     for (const k of Combat.editableFields(table())) $("field").add(new Option(k,k));
@@ -375,12 +381,44 @@
     $("matches").textContent=rows ? select.length+" matching rows" : "Choose a folder to load encounters.";
     recordFields();
   }
+  for (const key of Combat.spawnFields) $("batchField").add(new Option(key,key));
+  $("batchField").onchange=()=>{
+    $("batchWarning").hidden=$("batchField").value!=="Object";
+    $("batchValue").value="";
+    $("batchStatus").textContent="";
+  };
+  function batchForm(path,id,object) {
+    $("batchForm").hidden=object===null;
+    if (object===null) return;
+    const group=id.slice(0,id.lastIndexOf("/")), verified=$("enemyRoom").length-1;
+    $("batchTitle").textContent="Edit spawns for object "+object;
+    $("batchScope").replaceChildren(new Option("This room · "+path,path),
+      new Option("This group · "+group,path+"#"+group),new Option("All verified rooms · "+verified,"all"));
+    $("batchField").onchange();
+    $("batchScope").onchange=$("batchValue").oninput=()=>{$("batchStatus").textContent="";};
+    $("batchForm").onsubmit=e=>{
+      e.preventDefault();
+      const message=$("batchStatus");
+      message.className="warn";
+      try {
+        if ([...$("recordFields").querySelectorAll("input")].some(box=>box.value!==box.defaultValue))
+          throw Error("Apply or revert your pending row edits first.");
+        const scope=$("batchScope"), field=$("batchField").value;
+        const result=Combat.editSpawns(scenes,recipe,scope.value,object,field,$("batchValue").valueAsNumber);
+        if (!result.changes.length) return message.textContent="All matching spawns already have this value.";
+        message.textContent="";
+        previewChanges(result,"Object "+object+" · "+field,scope.selectedOptions[0].textContent+" · "+
+          result.matched+" matched · "+result.rooms+" room"+(result.rooms===1?"":"s")+" changed. Check these values before applying.");
+      } catch(e) {message.textContent=e.message;}
+    };
+  }
   function recordFields() {
     const path=$("archive").value, id=$("record").value, row=scenes.get(path)?.get(id);
     const body=$("recordFields");
     body.replaceChildren();
     $("recordTitle").textContent=row ? spawnLabel(id,row)+" · "+id : "Encounter fields";
     const object=row && path.startsWith("ard/") ? overrides?.get(id) ?? row.field("Object") : null;
+    batchForm(path,id,object);
     $("toScripts").hidden=object===null || !Object.values(actors).some(a=>Number(a.ids)===object);
     $("toScripts").onclick=()=>{
       $("enemyRoom").value=path;
@@ -409,6 +447,7 @@
       tr.insertCell().textContent=old;
       const box=node("input");
       Object.assign(box,{name:k,type:"number",step:"any",value:current ? row.field(k,current[3],true) : old,required:true});
+      box.defaultValue=box.value;
       box.setAttribute("aria-label",k);
       if (current) box.className="accent";
       tr.insertCell().append(box);
