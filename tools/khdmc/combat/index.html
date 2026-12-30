@@ -93,6 +93,11 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #targetView{display:block;width:100%;background:#10151e;border-radius:10px;margin:12px 0}
 #targetResults{max-height:190px;overflow:auto;margin-top:10px}
 #targetResults p{margin:8px 0}
+#moreRanges{margin:12px 0;padding:10px 12px;background:#10151e;border-radius:10px}
+#rangeChoices{display:flex;flex-wrap:wrap;gap:6px 12px;max-height:144px;overflow:auto}
+#rangeChoices label{display:flex;gap:6px;align-items:center;font-size:13px}
+#targetLinks .actions{width:100%}
+#targetResults .refused{color:#ffd299;border-style:dashed}
 #targetResults button{font-size:13px;margin:0 6px 6px 0}
 #mpKeys input[type=number]{min-width:46px;appearance:textfield;padding:6px 3px}
 #mpKeys input{margin:0}
@@ -607,14 +612,19 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="row"><h2>Enemy hit window</h2>
 <label>Motion · slot · trigger<select id="mpWindow"></select></label>
 <button id="choosePose">Open pose</button><input id="poseFile" type="file" accept=".skrp" hidden></div>
-<small>Load a matching .mset and .mdlx to test one attack range. Moving bones also need a local SKRP pose.</small>
+<small>Load a matching .mset and .mdlx to test attacks from the same slot. Moving bones also need a local SKRP pose.</small>
 <div id="targetPath" hidden>
+<div id="moreRanges" hidden>
+<div class="row"><strong>Other attacks in this slot</strong><button id="rangeAll">Include all</button><button id="rangeSolo">Solo</button></div>
+<div id="rangeChoices"></div>
+<small>Hits in the same combo group share a hit count. Other groups usually have to wait 30 frames. Dashed results show what was suppressed.</small>
+</div>
 <div class="grid">
 <div>
 <div class="row"><h3>Target path</h3><button id="mpAddKey">Add position</button></div>
 <p>Enter feet in cm from the attacker. X points left, Y up and Z forward. Movement is linear. Guard and Dodge hold until the next position.</p>
 <div class="list"><table><thead><tr><th>Frame</th><th>X</th><th>Y</th><th>Z</th><th>Guard</th><th>Dodge</th><th></th></tr></thead><tbody id="mpKeys"></tbody></table></div>
-<p>Automatic hits resolve after your action on the same frame. Use edited results also saves contact frames.</p>
+<p>Automatic hits resolve after your action on the same frame. Choose Use edited results to save the contact frames.</p>
 <div id="targetLinks" class="actions"></div>
 </div>
 <div>
@@ -783,7 +793,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <h3>Battle rows</h3>
 <p id="variantNote"></p>
 <button id="testIncoming">Add to incoming damage test</button>
-<div class="list"><table><thead><tr><th>Row</th><th>Sub ID</th><th>Power</th><th>Reaction</th><th>Interval</th></tr></thead><tbody id="attackRows"></tbody></table></div>
+<div class="list"><table><thead><tr><th>Row</th><th>Sub ID</th><th>Power</th><th>Reaction</th><th>Interval</th><th>Combo group</th></tr></thead><tbody id="attackRows"></tbody></table></div>
 <div id="attackScale">
 <hr>
 <h3>Scale power</h3>

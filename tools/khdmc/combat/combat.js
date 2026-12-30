@@ -1101,7 +1101,7 @@ function createCombatTools(data) {
     }
     for (const row of atkp.ids) {
       const variant={row};
-      for (const k of ["SubId","Power","Element","EnemyReaction","Interval","KnockbackStrength1","KnockbackStrength2"])
+      for (const k of ["SubId","Power","Element","EnemyReaction","Interval","ComboGroup","KnockbackStrength1","KnockbackStrength2"])
         variant[k]=atkp.field(row,k);
       entry(atkp.field(row,"Id")).variants.push(variant);
     }
@@ -1974,12 +1974,17 @@ return Drive
     return {path,slot,use,free,end,length:m.length,source:"motion",trigger:spend.id,range:range?.id};
   }
   function windowCase(input) {
-    const w=options(input,{path:null,row:null,keys:[],expectFrames:undefined});
-    if (w.expectFrames!==undefined) check(Array.isArray(w.expectFrames) && w.expectFrames.length<=4096 &&
-      w.expectFrames.every((n,i,a)=>between(n,i ? a[i-1]+1 : 0,999999)),"Use increasing expected contact frames.");
+    const w=options(input,{path:null,row:null,also:[],keys:[],expectFrames:undefined});
+    check(Array.isArray(w.also) && w.also.length<=31,"Choose at most 32 attack ranges.");
+    if (w.expectFrames!==undefined) check(Array.isArray(w.expectFrames) && w.expectFrames.length<=65536 &&
+      w.expectFrames.every((n,i,a)=>between(n,i ? a[i-1] : 0,999999)),"List expected contact frames in order.");
     check(typeof w.path==="string" && archives.has(w.path) && isMotion(w.path) &&
       archives.has(w.path.replace(/\.mset$/,".mdlx")),"Choose a supported motion with a matching model.");
     check(typeof w.row==="string" && /^\d+(?:\.\d+)?\/range\/\d+$/.test(w.row),"Choose an attack range.");
+    const prefix=w.row.split("/")[0]+"/range/";
+    check(new Set([w.row,...w.also]).size===1+w.also.length && w.also.every(r=>
+      typeof r==="string" && r.startsWith(prefix) && /^\d+$/.test(r.slice(prefix.length))),
+      "Choose distinct ranges from one motion slot.");
     check(Array.isArray(w.keys) && between(w.keys.length,1,64),"Use 1 to 64 target positions.");
     let last=-1;
     w.keys=w.keys.map((key,i)=>{
@@ -2024,16 +2029,43 @@ return Drive
       return point.map((n,i)=>rounded(rounded(n,3)+(i===1 ? PositionHeight : 0),1));
     };
   }
-  function windowPlan(scenes,p,atkp,defense,{path,row,keys}) {
+  function windowPlan(scenes,p,atkp,defense,{path,row,also,keys}) {
     const records=scenes.get(path),slot=row.split("/")[0],model=path.replace(/\.mset$/,".mdlx");
     check(records && scenes.has(model),"Include "+path+" and "+model+" for the enemy window.");
-    check(records.has(row) && isHit(records.get(row)),"Choose a hit trigger in "+path+".");
-    const motion=motionReport(path,records,p,slot);
-    const {Start,End,Param1:id,Param2:group}=motion.triggers.find(t=>t.id===row).fields;
-    const start=Math.max(0,Start),end=End===-1 ? motion.length : Math.min(motion.length,End);
-    check(end>start && end-start<=4096 && end<=1000000,"Choose an active window of up to 4096 frames.");
-    const parts=hitboxes(model,scenes.get(model),p).filter(s=>s.type===6 && s.group===group);
-    check(parts.length && parts.length<=64 && parts.length*(end-start)<=65536,"Choose a group with 1–64 attack shapes and up to 65536 samples.");
+    const selected=new Set([row,...also]);
+    for (const key of selected) check(records.has(key) && isHit(records.get(key)),"Choose a hit trigger in "+path+".");
+    const motion=motionReport(path,records,p,slot),boxes=hitboxes(model,scenes.get(model),p);
+    const triggers=motion.triggers.filter(t=>selected.has(t.id)).sort((a,b)=>Math.max(0,a.fields.Start)-Math.max(0,b.fields.Start));
+    check(triggers.length===selected.size,"Missing attack range in slot "+slot+".");
+    const start=Math.max(0,triggers[0].fields.Start);
+    const resets=motion.triggers.filter(t=>t.kind==="frame" && t.type===25).map(t=>t.fields.Frame).sort((a,b)=>a-b);
+    let samples=0,end=start,serial=256,lastGroup,reset=0;
+    const ranges=triggers.map(t=>{
+      const {Start,End,Param1:id,Param2:group,Param3}=t.fields;
+      const first=Math.max(0,Start),stop=End===-1 ? motion.length : Math.min(motion.length,End);
+      end=Math.max(end,stop);
+      check(stop>first && end-start<=4096 && end<=1000000,"Choose active ranges spanning up to 4096 frames.");
+      const parts=boxes.filter(s=>s.type===6 && s.group===group);
+      samples+=parts.length*(stop-first);
+      check(parts.length && parts.length<=64 && samples<=65536,t.id+" needs 1–64 attack shapes and up to 65536 total samples.");
+      const shapes=rangeShapes(scenes,path,slot,parts,first,stop);
+      const pattern=defense.pattern({id,count:also.length ? 256 : Math.min(256,stop-first)});
+      while (pattern.length>1 && pattern.at(-1).row===pattern.at(-2).row) pattern.pop();
+      for (const hit of pattern) hit.interval=atkp.field(hit.row,"Interval");
+      check(pattern[0].power>0,"Choose a damaging attack with positive opening power for "+t.id+".");
+      // BossRun.motion_attacks assigns groups on opening, in motion table order for ties.
+      while (reset<resets.length && resets[reset]<=first) {lastGroup=++serial;reset++;}
+      const combo=atkp.field(pattern[0].row,"ComboGroup");
+      lastGroup=combo || (t.type===33 && Param3>0 && lastGroup) || ++serial;
+      return {row:t.id,start:first,end:stop,id,group,combo,hitGroup:lastGroup,shapes,pattern};
+    });
+    const window={start,end,keys,contacts:[],refused:[]};
+    if (also.length) window.ranges=ranges;
+    else Object.assign(window,ranges[0]);
+    traceWindow(window,ranges);
+    return window;
+  }
+  function rangeShapes(scenes,path,slot,parts,start,end) {
     let pose;
     const shapes=parts.map(({id,shape,bone,fields:f})=>{
       check([0,3].includes(shape) && f.Radius>=0 && (shape===3 || f.Height>=0),"Use nonnegative sphere or ellipsoid dimensions on "+id+".");
@@ -2047,34 +2079,71 @@ return Drive
       }
       return body;
     });
-    const pattern=defense.pattern({id,count:Math.min(256,end-start)});
-    for (const hit of pattern) hit.interval=atkp.field(hit.row,"Interval");
-    check(pattern[0].power>0,"Choose a damaging attack with positive opening power.");
-    const window={start,end,id,group,shapes,keys,pattern,contacts:[]};
-    let next=start;
-    for (let frame=start;frame<end;frame++) {
-      if (frame<next) continue;
-      const point=windowPoint(window,frame);
-      if (point.dodge || !point.shape) continue;
-      const index=Math.min(pattern.length-1,window.contacts.length),hit=pattern[index];
-      window.contacts.push({frame,index,shape:point.shape,guard:point.guard});
-      if (!hit.interval) break;
-      next=frame+hit.interval;
-    }
-    return window;
+    return shapes;
   }
-  function windowPoint({keys,shapes,start,end},frame) {
+  function traceWindow(window,ranges) {
+    const next=[],slots=[];
+    let group,count=0,safe=0;
+    for (let frame=window.start;frame<window.end;frame++) {
+      const point=targetPoint(window.keys,frame);
+      if (point.dodge) continue;
+      const landed=[];
+      for (const [i,w] of ranges.entries()) {
+        if (frame<next[i]) continue;
+        const shape=touchingShape(w,point,frame);
+        if (!shape) continue;
+        const allowed=w.hitGroup===group || w.hitGroup===255 || frame>=safe;
+        if (allowed) {
+          count=w.hitGroup===group ? count+1 : 0;
+          group=w.hitGroup;
+          safe=frame+30;
+        }
+        const index=Math.min(count,w.pattern.length-1),hit=w.pattern[index];
+        const contact={frame,range:i,row:w.row,id:w.id,index,shape,guard:point.guard,linked:count>0};
+        // BossRun marks refused attacks during collision detection and accepted ones after it.
+        if (allowed) {
+          window.contacts.push(contact);
+          landed.push([i,hit.interval]);
+        } else {
+          window.refused.push({...contact,untilFrame:safe});
+          mark(i,hit.interval);
+        }
+      }
+      for (const [i,delay] of landed) mark(i,delay);
+      function mark(i,delay) {
+        next[i]=Infinity;
+        if (!delay) return;
+        for (let j=0;j<4;j++) if (!slots[j] || slots[j].i===i || slots[j].until<=frame) {
+          slots[j]={i,until:frame+delay};
+          next[i]=frame+delay;
+          break;
+        }
+      }
+    }
+  }
+  function targetPoint(keys,frame) {
     const i=keys.findLastIndex(k=>k.frame<=frame),a=keys[i],b=keys[i+1];
     const pos=k=>b ? a[k]+(b[k]-a[k])*(frame-a.frame)/(b.frame-a.frame) : a[k];
-    const x=pos("x"),y=pos("y"),z=pos("z");
-    const active=frame>=start && frame<end;
+    return {x:pos("x"),y:pos("y"),z:pos("z"),guard:a.guard,dodge:a.dodge};
+  }
+  function touchingShape({shapes,start,end},{x,y,z},frame) {
+    if (frame<start || frame>=end) return;
     // BossRun.touch uses a 170 cm vertical segment with 30 cm radius. Y is up here.
-    const shape=active && shapes.find(s=>{
+    const shape=shapes.find(s=>{
       const [sx,sy,sz]=s.at ?? s.track[frame-start];
       const dy=Math.max(0,y-sy,sy-y-170);
       return ((sx-x)**2+(sz-z)**2)/(s.r+30)**2+dy**2/(s.h+30)**2<=1;
     });
-    return {x,y,z,guard:a.guard,dodge:a.dodge,active,shape:shape?.id};
+    return shape?.id;
+  }
+  function windowPoint(w,frame) {
+    const point=targetPoint(w.keys,frame),ranges=w.ranges || [w];
+    const active=ranges.some(r=>frame>=r.start && frame<r.end);
+    for (const r of ranges) {
+      const shape=touchingShape(r,point,frame);
+      if (shape) return {...point,active,shape};
+    }
+    return {...point,active};
   }
   function mpCase(input) {
     const c=options(input,{player:0,party:0,stock:undefined,health:undefined,defense:undefined,window:undefined,mp:null,maxMp:null,maxHp:null,gear:[],extraItems:[],events:[]});
@@ -2324,7 +2393,8 @@ return Drive
       while (window && cursor<window.contacts.length && window.contacts[cursor].frame<limit) {
         const contact=window.contacts[cursor++],{frame,guard,index}=contact;
         if (frame>last) settle(frame,paused);
-        const {hits,result}=strike({guard,linked:index>0},frame,[window.pattern[index]]);
+        const range=window.ranges?.[contact.range] ?? window;
+        const {hits,result}=strike({guard,linked:contact.linked},frame,[range.pattern[index]]);
         Object.assign(contact,{result,hit:hits[0],hp:hp[0],mp});
       }
     }
@@ -2397,12 +2467,18 @@ return Drive
       ...(window ? {window} : {}),...(defense ? {defense:defense.info} : {}),...(timing ? {timing,boost,stock} : {})};
   }
   function windowLua(w,literal,expected) {
-    const shapes=w.shapes.map(s=>[s.id,s.r,s.h,s.at,s.track]);
+    const ranges=(w.ranges || [w]).map(r=>{
+      const shapes=r.shapes.map(s=>[s.id,s.r,s.h,s.at,s.track]);
+      const strikes=r.pattern.map(h=>[h.sub,h.type,h.scaled,h.interval]);
+      return `    {first=${r.start}, stop=${r.end}, row=${literal(r.row)}, id=${r.id}, group=${r.hitGroup},
+     shapes=${literal(shapes)}, strikes=${literal(strikes)}},`;
+    });
     const keys=w.keys.map(k=>`    {frame = ${k.frame}, x = ${k.x}, y = ${k.y}, z = ${k.z}, guard = ${k.guard}, dodge = ${k.dodge}},`);
     return `
 local first, windowEnd = ${w.start}, ${w.end}
-local shapes = ${literal(shapes)}
-local strikes = ${literal(w.pattern.map(h=>[h.sub,h.type,h.scaled,h.interval]))}
+local ranges = {
+${ranges.join("\n")}
+}
 local expected = ${literal(expected ?? w.contacts.map(h=>h.frame))}
 local path = {
 ${keys.join("\n")}
@@ -2425,8 +2501,20 @@ function MP.trace(keys)
             assert(k[flag] == nil or type(k[flag]) == "boolean", "Invalid target flag")
         end
     end
-    local frame, i, out = first, 1, {}
-    while frame < windowEnd do
+    local out, refused, nextHit, slots = {}, {}, {}, {}
+    local i, group, count, safe = 1, nil, 0, 0
+    local function mark(k, delay, frame)
+        nextHit[k] = windowEnd
+        if delay == 0 then return end
+        for j = 1, 4 do
+            if not slots[j] or slots[j][1] == k or slots[j][2] <= frame then
+                slots[j] = {k, frame + delay}
+                nextHit[k] = frame + delay
+                break
+            end
+        end
+    end
+    for frame = first, windowEnd - 1 do
         while keys[i + 1] and keys[i + 1].frame <= frame do i = i + 1 end
         local a, b = keys[i], keys[i + 1]
         local function position(axis)
@@ -2435,31 +2523,47 @@ function MP.trace(keys)
             return v + ((b[axis] or 0) - v) * (frame - a.frame) / (b.frame - a.frame)
         end
         local x, y, z = position("x"), position("y"), position("z")
-        local delay = 1
         if not a.dodge then
-            for _, s in ipairs(shapes) do
-                local p = s[4] or s[5][frame - first + 1]
-                local dx, dz = p[1] - x, p[3] - z
-                local dy = math.max(0, y - p[2], p[2] - y - 170)
-                if (dx * dx + dz * dz) / (s[2] + 30)^2 + dy * dy / (s[3] + 30)^2 <= 1 then
-                    local j = math.min(#strikes, #out + 1)
-                    out[#out + 1] = {frame = frame, shape = s[1], guard = a.guard == true, index = j}
-                    delay = strikes[j][4]
-                    if delay <= 0 then return out end
-                    break
+            local landed = {}
+            for k, r in ipairs(ranges) do
+                if frame >= (nextHit[k] or r.first) and frame < r.stop then
+                    for _, s in ipairs(r.shapes) do
+                        local p = s[4] or s[5][frame - r.first + 1]
+                        local dx, dz = p[1] - x, p[3] - z
+                        local dy = math.max(0, y - p[2], p[2] - y - 170)
+                        if (dx * dx + dz * dz) / (s[2] + 30)^2 + dy * dy / (s[3] + 30)^2 <= 1 then
+                            local allowed = group == r.group or r.group == 255 or frame >= safe
+                            if allowed then
+                                count = group == r.group and count + 1 or 0
+                                group, safe = r.group, frame + 30
+                            end
+                            local j = math.min(#r.strikes, count + 1)
+                            local hit = {frame = frame, shape = s[1], guard = a.guard == true,
+                                range = k, row = r.row, id = r.id, index = j, linked = count > 0}
+                            if allowed then
+                                out[#out + 1] = hit
+                                landed[#landed + 1] = hit
+                            else
+                                hit.untilFrame = safe
+                                refused[#refused + 1] = hit
+                                mark(k, r.strikes[j][4], frame)
+                            end
+                            break
+                        end
+                    end
                 end
             end
+            for _, h in ipairs(landed) do mark(h.range, ranges[h.range].strikes[h.index][4], frame) end
         end
-        frame = frame + delay
     end
-    return out
+    return out, refused
 end
 `;
   }
   function mpLua(original,scenes,p,input) {
     const plan=mpPlan(original,scenes,p,input);
     const {c,maxHp,maxMp,start,duration,rate,rage,berserk,health,leaf,timing,conversion,defense,window}=plan;
-    if (window) check(window.pattern.every(h=>Number.isSafeInteger(h.scaled*defense.info.ratio)),
+    if (window) check((window.ranges || [window]).every(w=>w.pattern.every(h=>Number.isSafeInteger(h.scaled*defense.info.ratio))),
       "Damage Control exceeds the precise calculation range.");
     const {steps}=simulateMp(plan);
     const party=health?.party ?? [];
@@ -2614,9 +2718,14 @@ ${window ? windowLua(window,literal,c.window.expectFrames) : ""}function MP.new(
         advance(frame, paused)
     end
 
-${window ? `    local trace, cursor = MP.trace(keys), 1
-    actor.contacts = {}
+${window ? `    local trace, refused = MP.trace(keys)
+    local cursor, skipped = 1, 1
+    actor.contacts, actor.refused = {}, {}
     local function contactsBefore(limit, paused)
+        while refused[skipped] and refused[skipped].frame < limit do
+            actor.refused[skipped] = refused[skipped]
+            skipped = skipped + 1
+        end
         while trace[cursor] and trace[cursor].frame < limit do
             local c = trace[cursor]
             if c.frame > last then settle(c.frame, paused) end
@@ -2624,7 +2733,7 @@ ${window ? `    local trace, cursor = MP.trace(keys), 1
                 c.result, connected = hp[1] == 0 and "KO" or "Leaf Bracer", false
             else
                 local hits
-                hits, c.result = receive({strikes[c.index]}, 1, c.guard, cursor > 1)
+                hits, c.result = receive({ranges[c.range].strikes[c.index]}, 1, c.guard, c.linked)
                 c.hit = hits[1]
             end
             c.hp, c.mp = hp[1], mp
@@ -2738,7 +2847,7 @@ function MP.replay()
 ${window ? `    local ok = #actor.contacts == #expected
     for i, h in ipairs(actor.contacts) do if h.frame ~= expected[i] then ok = false end end
     if not ok then failed[#failed + 1] = "window" end
-    return rows, failed, actor.contacts` : "    return rows, failed"}
+    return rows, failed, actor.contacts, actor.refused` : "    return rows, failed"}
 end
 return MP
 `;

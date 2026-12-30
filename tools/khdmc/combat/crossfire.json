@@ -1,0 +1,22 @@
+{
+  "health": {"level": 50},
+  "maxHp": 100,
+  "mp": 0,
+  "defense": {"enemyLevel": 99},
+  "window": {
+    "path": "obj/B_EX110.mset",
+    "row": "204/range/0",
+    "also": ["204/range/2"],
+    "keys": [
+      {"frame": 0, "z": 228, "guard": true},
+      {"frame": 24, "z": 228}
+    ],
+    "expectFrames": [19, 19, 25, 25, 31, 31]
+  },
+  "events": [
+    {"frame": 19, "action": "wait", "expectHp": [100]},
+    {"frame": 25, "action": "wait", "expectHp": [85]},
+    {"frame": 31, "action": "wait", "expectHp": [17]},
+    {"frame": 80, "action": "wait", "expectHp": [17]}
+  ]
+}

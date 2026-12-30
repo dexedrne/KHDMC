@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.57
+KHDMC Combat Tools 1.58
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -995,14 +995,69 @@ after the final key. Guard and Dodge apply from a key until the next
 key and default to false. Dodge skips contact. A front-facing Guard
 can block type 0 hits and still starts the repeat timer.
 
-The preview isolates one range (trigger 10 or 33, end exclusive) and
-its attack group. It tests spheres and ellipsoids against a 170 cm
-vertical segment with a 30 cm radius. The first overlapping shape
-counts once per eligible frame. Each hit uses its SubId row's Interval
-for the next contact. Zero ends repeats. Automatic contacts follow
-the first action on the same frame. The preview uses your path and
-flags for movement and defense. It skips enemy AI, other attack
-windows, terrain and automatic invincibility frames.
+Each range uses trigger 10 or 33 with an exclusive end. The preview
+tests spheres and ellipsoids against a 170 cm vertical segment with
+a 30 cm radius. The first overlapping shape per range counts once
+per eligible frame. Automatic contacts follow the action on that
+frame. The preview uses your path and flags for movement and defense.
+It skips enemy AI, terrain, hurt animations and unselected ranges.
+
+Compare overlapping attacks
+----------------------------
+
+1. Load examples/crossfire.json with the two battle and system files
+   plus obj/B_EX110.mset and obj/B_EX110.mdlx. On frame 19 Guard
+   blocks attack 428. Attack 1618 overlaps but belongs to another
+   combo group. Dashed buttons show suppressed contacts and when
+   protection would expire. Each new accepted hit refreshes it.
+2. Load examples/crossfire-tuning.json. The opening rows for 428 and
+   1618 now use ComboGroup 6. Guard catches both on frame 19. After
+   Guard drops, pairs land on frames 25 and 31. The target ends at
+   17 HP instead of 92. Choose Solo to isolate the selected range
+   or Include all to bring the others back. Choose Combo to edit
+   the attack's group. This battle table edit affects every motion
+   that uses the attack ID.
+3. Try examples/late-hit.json with obj/B_MU100.mset and .mdlx.
+   A hit on frame 19 protects against other groups through frame
+   48. Load examples/late-hit-tuning.json to move attack 394 from
+   frame 47 to 49. The extra two frames let it deal 60 damage.
+4. To run the first test from scripts and export a standalone module,
+   use the following commands.
+
+    node combat.js "/path/to/mod" --mp ../examples/crossfire.json ../examples/crossfire-tuning.json
+    node combat.js "/path/to/mod" --mp-lua ../examples/crossfire.json crossfire.lua ../examples/crossfire-tuning.json
+
+Run this in Lua next to crossfire.lua.
+
+    local MP = dofile("crossfire.lua")
+    local rows, failed, hits, refused = MP.replay()
+    assert(#failed == 0 and #hits == 6 and #refused == 0)
+    assert(hits[1].id == 428 and hits[2].id == 1618)
+    assert(rows[#rows].hp[1] == 17)
+    local path = {{frame = 0, z = 228, dodge = true}}
+    local contacts, skipped = MP.trace(path)
+    assert(#contacts == 0 and #skipped == 0)
+
+In JSON put extra range IDs in window.also. Select up to 32 distinct
+ranges in one slot spanning up to 4096 frames and 65536 shape samples.
+The order follows opening frame, then motion table order. For two
+accepted contacts on frame 19 put 19 twice in window.expectFrames.
+Suppressed contacts go to window.refused and actor.refused. Each
+entry identifies the trigger row, attack id, shape and frame. The
+untilFrame value is the first frame another group could land if no
+accepted hit intervenes.
+
+Group on the model selects collision shapes. ComboGroup on the
+opening attack row controls which hits share a count. Zero assigns
+a fresh group, except that a type 33 range with a positive Param3
+reuses the last group when available. Frame trigger 25 starts a new
+group. Group 255 can always enter. An accepted hit starts 30 frames
+of protection against other groups, including when Guard blocks it.
+Each group uses the highest available SubId up to its consecutive
+hit count, starting at 0 and capped at 255. Each range keeps its
+own repeat timer based on that row's Interval. Suppressed contacts
+still consume a repeat. An Interval of zero or no free timer among
+the four slots means no more repeats for that range.
 
 Combine attacks, spells and recovery
 ------------------------------------
@@ -2499,7 +2554,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.57.0-GMod.zip
+extract KHDMC-Combat-Tools-1.58.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

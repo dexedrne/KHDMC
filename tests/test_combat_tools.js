@@ -1130,6 +1130,45 @@ assert(not pcall(M.trace,{{frame=1}}))
           events:[{frame:0,action:"item/1"},{frame:40,action:"item/1"}]};
         assert.equal(api.runMp(view,data,p,twice).steps[1].item.outcome,"used");
         luaCheck(api.mpLua(view,data,p,twice),"local rows=M.replay();assert(rows[2].item.outcome=='used')");
+        const second="1/range/1",also=[second];
+        const pair={...input.window,also};
+        const extra={...data.get(path).get(row),...fields({Start:3,End:9,Param1:7,Param2:4,Param3:1})};
+        data.get(path).set(second,extra);
+        const separate=simulate(pair).window;
+        assert.deepEqual(separate.refused.map(h=>[h.frame,h.row,h.untilFrame]),[[3,second,33],[7,second,37]]);
+        assert.deepEqual(separate.contacts.map(h=>[h.frame,h.row]),[[3,row],[7,row]]);
+        for (const bad of [[row],[second,second],["2/range/0"],["1/range/2"],["1/frame/1"],null])
+          assert.throws(()=>simulate({also:bad}));
+        luaCheck(api.mpLua(view,data,p,{...input,window:pair}),`
+local a=M.new()
+a:step(3,"wait")
+assert(#a.contacts==1 and #a.refused==1 and a.refused[1].untilFrame==33)
+local _,bad,h,r=M.replay()
+assert(#bad==0 and #h==2 and #r==2 and r[2].id==7 and r[2].row=="1/range/1")
+`);
+        extra.type=33;
+        const shared={...pair,expectFrames:[3,3,7,7]};
+        const together=simulate(shared);
+        assert.deepEqual(together.failed,[]);
+        assert.deepEqual(together.window.contacts.map(h=>[h.frame,h.row,h.hit.sub]),[[3,row,0],[3,second,0],[7,row,2],[7,second,2]]);
+        luaCheck(api.mpLua(view,data,p,{...input,window:shared}),`
+local _,bad,h,r=M.replay()
+assert(#bad==0 and #h==4 and #r==0 and h[2].frame==3 and h[3].hit.sub==2)
+`);
+        data.get(path).set("1/frame/0",{...extra,kind:"frame",type:25,...fields({Frame:2})});
+        assert.deepEqual(simulate(pair).window.refused,separate.refused);
+        const linked={...p,edits:[["atkp","1","ComboGroup",8]]};
+        assert.deepEqual(api.runMp(view,data,linked,{...input,window:shared}).failed,[]);
+        data.get(path).delete("1/frame/0");
+        const more=["1/range/2","1/range/3","1/range/4"];
+        for (const key of more) data.get(path).set(key,extra);
+        const crowded={...pair,also:[...also,...more],expectFrames:[3,3,3,3,3,7,7,7,7]};
+        assert.deepEqual(simulate(crowded).failed,[]);
+        luaCheck(api.mpLua(view,data,p,{...input,window:crowded}),`
+local _,bad,h=M.replay()
+assert(#bad==0 and #h==9 and h[9].row=="1/range/3")
+`);
+        for (const key of crowded.also) data.get(path).delete(key);
         volume.bone=0;
         assert.throws(()=>simulate(),/B_TEST.skrp/);
         const pose=new DataView(new ArrayBuffer(24+10*48));
