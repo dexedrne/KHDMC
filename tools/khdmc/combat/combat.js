@@ -243,6 +243,7 @@ function createCombatTools(data) {
   const system="03system.bin";
   const objectFile="00objentry.bin";
   const movementGroups={
+    plyr:{recovery:["BlowRecoveryH","BlowRecoveryV","BlowRecoveryTime"]},
     fmab:{
       jump:["HighJumpHeight"], dodge:["AirDodgeHeight","AirDodgeSpeed"],
       slide:["AirSlideTime","AirSlideSpeed","AirSlideBrake","AirSlideStopBrake","AirSlideInvulnerableFrames"],
@@ -271,6 +272,7 @@ function createCombatTools(data) {
   for (const key of ["Burst2Hits","Burst3Hits"]) spellFields[key][1]="i";
   const systemFields={
     magi:spellFields,
+    plyr:{BlowRecoveryH:[80,"f"],BlowRecoveryV:[84,"f"],BlowRecoveryTime:[88,"f"]},
     // 03system pref/sstm, 32-bit settings in builder/kh2params/tables.py order.
     sstm:{FallMax:[28,"f"],BlowBrakeXZ:[32,"f"],BlowMinXZ:[36,"f"],BlowBrakeUp:[40,"f"],
       BlowUp:[44,"f"],BlowSpeed:[48,"f"],HitBackSmall:[60,"f"],HitBackToJump:[64,"f"],
@@ -443,7 +445,7 @@ function createCombatTools(data) {
             if (objectGroups.spawns.includes(key) && stored) check(rows.has("objects/"+stored),"Unknown spawn object "+stored);
           }
           if (path===system) {
-            if (fields===spellFields || fields===systemFields.sstm) check(stored>=0,key+" must be nonnegative.");
+            if (fields===spellFields || fields===systemFields.plyr || fields===systemFields.sstm) check(stored>=0,key+" must be nonnegative.");
             if (key==="FallMax") check(stored>0,"FallMax must be positive.");
             if (["BlowBrakeXZ","BlowMinXZ","BlowBrakeUp"].includes(key)) check(stored<=1,key+" must be at most 1.");
             if (key==="Ability" && stored) check(rows.get("item/"+stored)?.itemType===19,"Choose an ability item ID or zero.");
@@ -505,13 +507,13 @@ function createCombatTools(data) {
             }
             if (!Object.hasOwn(movementGroups,table)) continue;
             const part=member(pref,j), count=part.getUint32(0,true);
-            const start=4+count*4, fields=systemFields[table], stride=Object.keys(fields).length*4;
+            const start=4+count*4, fields=systemFields[table], stride=table==="plyr" ? 116 : Object.keys(fields).length*4;
             check(start<=part.byteLength && (part.byteLength-start)%stride===0,"Incomplete "+table+" table.");
             // Physical rows have stable recipe keys even when slots are shared or out of order.
             for (let at=start;at<part.byteLength;at+=stride) {
               const index=(at-start)/stride, id=table+"/"+index;
               check(!rows.has(id),"Duplicate "+id);
-              const label=table==="prty" ? "Party movement" : index<4 ? "Growth level "+(index+1) : "Extra growth row";
+              const label=table==="plyr" ? (["Base","Valor","Wisdom","Master","Final"][index] ?? "Player recovery") : table==="prty" ? "Party movement" : index<4 ? "Growth level "+(index+1) : "Extra growth row";
               add(id,label,part,at,fields);
               rows.get(id).slots=[];
             }
@@ -2104,18 +2106,45 @@ return Drive
     const power=r===2 || r===5 ? 0 : (a===32767 ? p.HitBackSmall : a);
     return [r===1 || r===12 ? "Push" : "Flinch",r===12 || r===13 ? power/2 : power];
   }
+  const recoveryMotion=form=>form==="Master" ? chainMotion : itemMotion(form);
+  function recoveryPlan(scenes,p,form,enabled) {
+    const player=[1,3,4,5][cureForms.indexOf(form)];
+    const id=[...scenes.get(system)].find(([id,row])=>id.startsWith("plyr/") && row.slots.includes(player))?.[0];
+    check(id,"Missing player recovery settings for "+form+".");
+    const {field}=csvTable(null,p,"plyr",scenes).records.get(id);
+    const path=recoveryMotion(form),slot=form==="Final" ? "160" : "162";
+    check(scenes.has(path),"Load "+path+" to test Aerial Recovery.");
+    const m=motionReport(path,scenes.get(path),p,slot);
+    const ranges=type=>m.triggers.filter(t=>t.kind==="range" && t.type===type)
+      .map(({fields:f})=>[f.Start,f.End===-1 ? m.length : Math.min(f.End,m.length)]);
+    return {id,path,slot,enabled,after:field("BlowRecoveryTime"),height:field("BlowRecoveryH"),speed:field("BlowRecoveryV"),
+      hold:ranges(3),immune:ranges(27),free:Math.min(m.length,...ranges(1).map(r=>r[0]))};
+  }
+  const inRange=(ranges,t)=>ranges.some(([a,b])=>t>=a && t<b);
+  function recoverJump(w,step,dx,dz) {
+    const {frame}=step,r=w.recovery;
+    if (!r.enabled) return "off";
+    if (!w.launch || frame>=w.launch.land) return "mode";
+    if (frame-w.launch.frame<r.after) return "early";
+    const len=Math.sqrt(dx*dx+dz*dz);
+    w.launch.jump=step;
+    react(w,step,{y:travelPoint(w,frame).y,x:len ? dx/len : 0,z:len ? dz/len : 0},["Recover",r.height,len ? r.speed : 0]);
+    w.recoveredAt=frame;
+    return "recovered";
+  }
   // Horizontal offsets follow the authored path. Airborne motion owns Y until touchdown.
   function react(w,c,point,[kind,power,out]) {
     const p=w.physics,frame=c.frame,at=frame-w.start,track=w.travel;
     const dist=Math.sqrt(point.x**2+point.z**2),dx=dist<0.001 ? 0 : point.x/dist,dz=dist<0.001 ? 1 : point.z/dist;
-    const gravity=0.40816328,apex=Math.sqrt(100/gravity);
-    const launch=kind==="Launch",air=kind==="Flinch" && point.y>0;
-    const speed=launch ? out : power*(air ? p.HitBackToJump : 0.1);
+    const jump=kind==="Recover",launch=kind==="Launch",air=jump || kind==="Flinch" && point.y>0;
+    const gravity=0.40816328;
+    let height=jump ? power : 50,apex=Math.sqrt(2*height/gravity),baseY=point.y,age=0;
+    const speed=launch || jump ? out : power*(air ? p.HitBackToJump : 0.1);
     let v=speed,up=power,y=Math.max(0,point.y),d=0;
     const first=track[at],push=kind==="Push";
     if (!push) track.length=at+1;
-    const mode=air ? "Air flinch" : kind;
-    const free=push ? w.free : air ? frame+36 : frame+50;
+    const mode=air && !jump ? "Air flinch" : kind;
+    const free=push ? w.free : jump ? frame+w.recovery.free : air ? frame+36 : frame+50;
     const prior=push ? track.length : at+1,tail=track[prior-1];
     // Match the two-frame Hurt steps, with the midpoint visible on odd frames.
     for (let t=2;t<=2048;t+=2) {
@@ -2127,10 +2156,16 @@ return Drive
         d+=2*v;
         y=Math.max(0,y+2*up);
       } else if (air) {
-        v*=0.95;
+        if (!jump || t>2) v*=0.95;
         d+=2*v;
-        const h=t>=apex ? 50-gravity*(t-apex)**2/2 : 50*Math.sin(Math.sin(t/apex*Math.PI/2)*Math.PI/2);
-        y=Math.max(0,y-2*p.FallMax,point.y+h);
+        if (jump && inRange(w.recovery.hold,t-2)) {
+          baseY=y;
+          age=height=apex=0;
+        } else {
+          age+=2;
+          const h=age>=apex ? height-gravity*(age-apex)**2/2 : height*Math.sin(Math.sin(age/apex*Math.PI/2)*Math.PI/2);
+          y=Math.max(0,y-2*p.FallMax,baseY+h);
+        }
       } else {
         for (let j=0;j<2;j++) if (Math.abs(v)>=1) {d+=v;v*=0.9;}
       }
@@ -2144,6 +2179,10 @@ return Drive
         w.free=launch ? frame+t+40 : free;
         Object.assign(c,{reaction:mode,free:w.free,distance:d});
         if (launch || air) c.land=frame+t;
+        if (!push) {
+          if (w.recovery) w.launch=launch ? c : undefined;
+          w.recoveredAt=undefined;
+        }
         return;
       }
     }
@@ -2162,6 +2201,7 @@ return Drive
       }
       if (window.travel) window.travel[frame-window.start][3]=window.free;
       const point=travelPoint(window,frame);
+      if (window.recoveredAt===frame) safe=frame+30;
       if (point.dodge) return;
       const landed=[],before=window.refused.length;
       for (const [i,w] of ranges.entries()) {
@@ -2193,7 +2233,7 @@ return Drive
         if (hit.impulse && c.hit && !c.hit.blocked && c.hp>0) reaction={c,impulse:hit.impulse};
       }
       if (reaction) react(window,reaction.c,point,reaction.impulse);
-      if (landed.length && window.free>frame) {
+      if (landed.length && window.free>frame && window.recoveredAt===undefined) {
         safe=window.free+30;
         for (let j=before;j<window.refused.length;j++) window.refused[j].untilFrame=safe;
       }
@@ -2296,7 +2336,7 @@ return Drive
     check(Array.isArray(c.events) && c.events.length && c.events.length<=64,"Use 1 to 64 MP events.");
     let last=-1;
     c.events=c.events.map((event,i)=>{
-      const e=options(event,{frame:null,action:null,attack:undefined,lost:0,paused:false,expect:null,expectHp:undefined,expectAllyMp:undefined,expectItem:undefined});
+      const e=options(event,{frame:null,action:null,dx:undefined,dz:undefined,expectResult:undefined,attack:undefined,lost:0,paused:false,expect:null,expectHp:undefined,expectAllyMp:undefined,expectItem:undefined});
       const item=typeof e.action==="string" && Object.hasOwn(remedies,e.action);
       if (e.expectItem!==undefined) {
         const v=e.expectItem;
@@ -2312,12 +2352,17 @@ return Drive
           e.expectHp.every(n=>valid(n)),"Expected HP needs one value per party member. Clear checks after changing the party.");
       check(Number.isInteger(e.frame) && e.frame>last && e.frame<=999999,
         "Event "+(i+1)+" needs an increasing whole frame from 0 to 999999.");
+      if (e.action==="recover") {
+        check(c.window?.reactions,"Aerial Recovery needs an enemy window with hit reactions enabled.");
+        check([e.dx,e.dz].every(n=>n===undefined || Number.isFinite(n) && Math.abs(n)<=1),"Use stick axes from -1 to 1.");
+        check(e.expectResult===undefined || ["early","off","mode","KO","recovered"].includes(e.expectResult),"Check the expected jump result.");
+      } else check(e.dx===undefined && e.dz===undefined && e.expectResult===undefined,"Only recovery takes jump settings.");
       if (e.action==="attack") {
         check(c.defense,"Set up defense for enemy attacks.");
         e.attack=attackStep(e.attack,i);
       } else {
         check(e.attack===undefined,"Only enemy attacks take attack settings.");
-        check(item || valid(e.action) || ["hit","fill","wait"].includes(e.action),"Choose a Magic row, recovery item, attack, hit, refill or wait.");
+        check(item || valid(e.action) || ["hit","fill","wait","recover"].includes(e.action),"Choose a Magic row, recovery item, attack, hit, refill or wait.");
       }
       check(typeof e.paused==="boolean" && !(i===0 && e.paused),"Pause applies between two events.");
       check(valid(e.lost) && (e.action==="hit" || !e.lost),"Enter HP lost only for a hit.");
@@ -2369,6 +2414,7 @@ return Drive
     }
     const defense=c.defense && incomingPlan(grid,settings,loadout,health.levelRow,maxHp,c.defense);
     const window=c.window && windowPlan(scenes,p,atkp,defense,c.window,settings);
+    if (c.events.some(e=>e.action==="recover")) window.recovery=recoveryPlan(scenes,p,c.health.form,!!copies(158));
     const boost=Math.min(3,copies(411)),leaf=!!copies(402);
     const hasItems=c.events.some(e=>Object.hasOwn(remedies,e.action));
     const timing=hasItems && itemTiming(scenes,p,c.health?.form);
@@ -2498,7 +2544,12 @@ return Drive
       advance(frame,paused);
     }
     let connected=false;
+    const immune=frame=>window?.recoveredAt!==undefined && inRange(window.recovery.immune,frame-window.recoveredAt);
     function strike(attack,frame,pattern) {
+      if (immune(frame)) {
+        connected=false;
+        return {hits:[],result:"Aerial Recovery"};
+      }
       const group=receive(defense,attack,frame<leafUntil ? 0 : hp[0],connected,pattern);
       connected=group.connected;
       const result=frame<leafUntil ? "Leaf Bracer" : !hp[0] ? "KO" : group.hits.every(h=>h.blocked) ? "Guard" : "attack";
@@ -2511,13 +2562,17 @@ return Drive
       const {hits,result}=strike({guard,linked},frame,[hit]);
       Object.assign(contact,{result,hit:hits[0],hp:hp[0],mp});
     }) : ()=>{};
-    for (const {frame,action,attack,paused,lost,expect,expectHp} of c.events) {
+    for (const {frame,action,attack,paused,lost,expect,expectHp,dx=0,dz=0} of c.events) {
       contactsBefore(frame,paused);
       settle(frame,paused);
       const before=mp;
       let command=null,cost=null,result=action,cure,item,hits;
       if (!attack && action!=="wait") connected=false;
-      if (Object.hasOwn(remedies,action)) {
+      let jump;
+      if (action==="recover") {
+        jump={frame};
+        result=hp[0] ? recoverJump(window,jump,dx,dz) : "KO";
+      } else if (Object.hasOwn(remedies,action)) {
         item=startItem(action,frame);
         result=item.name;
       } else if (action==="fill") {
@@ -2527,7 +2582,8 @@ return Drive
         ({hits,result}=strike(attack,frame));
       } else if (action==="hit") {
         check(health || lost<=maxHp,"HP lost exceeds max HP.");
-        if (frame<leafUntil) result="Leaf Bracer";
+        if (immune(frame)) result="Aerial Recovery";
+        else if (frame<leafUntil) result="Leaf Bracer";
         else lose(health ? Math.min(hp[0],lost) : lost);
       } else if (action!=="wait") {
         const blocked=charge || hp?.[0]===0 || busy(frame);
@@ -2554,7 +2610,7 @@ return Drive
       const left=Math.max(0,Math.ceil((charge-1e-6)/rate));
       const matches=expect===null && !expectHp ? null : (expect===null || expect[0]===mp && expect[1]===left) &&
         (!expectHp || expectHp.every((n,j)=>n===hp[j]));
-      steps.push({frame,action,command,cost,result,before,mp,left,berserk:charge ? berserk : 0,matches,
+      steps.push({frame,action,command,cost,result,before,mp,left,...(jump?.free!==undefined ? {jump} : {}),berserk:charge ? berserk : 0,matches,
         ...(hits ? {hits} : {}),...(item ? {item} : {}),...(allyMp?.some(v=>v!==null) ? {allyMp:[...allyMp]} : {}),
         ...(health ? {hp:[...hp],leaf:Math.max(0,leafUntil-frame),cure} : {})});
     }
@@ -2568,7 +2624,8 @@ return Drive
       resolve(entry);
     }
     for (const [i,s] of steps.entries()) {
-      const {expectItem:expected,expectAllyMp}=c.events[i];
+      const {expectItem:expected,expectAllyMp,expectResult}=c.events[i];
+      if (expectResult) s.matches=s.matches!==false && s.result===expectResult;
       if (expectAllyMp) s.matches=s.matches!==false && expectAllyMp.every((n,j)=>s.allyMp[j]===n);
       if (expected) {
         const {outcome,spend,effect}=s.item;
@@ -2579,21 +2636,30 @@ return Drive
     return {items,maxHp,maxMp,start,duration,rate,rage,steps,failed,...(health ? {health} : {}),
       ...(window ? {window} : {}),...(defense ? {defense:defense.info} : {}),...(timing ? {timing,boost,stock} : {})};
   }
-  function reactionLua(p) {
+  function reactionLua(p,r,literal) {
     return `
+local function inRange(ranges, age)
+    for _, span in ipairs(ranges) do if age >= span[1] and age < span[2] then return true end end
+    return false
+end
+local function immune(state, frame)
+    return state.recoveredAt and inRange(${literal(r?.immune)}, frame - state.recoveredAt)
+end
 local function react(state, hit, x, y, z, impulse)
     local frame, kind, power, outward = hit.frame, impulse[1], impulse[2], impulse[3]
     local at, track = frame - first + 1, state.travel
     local distance, dx, dz = math.sqrt(x*x + z*z), 0, 1
     if distance >= 0.001 then dx, dz = x / distance, z / distance end
     local gravity = 0.40816328
-    local apex = math.sqrt(100 / gravity)
-    local launch, air, push = kind == "Launch", kind == "Flinch" and y > 0, kind == "Push"
-    local speed = launch and outward or power * (air and ${p.HitBackToJump} or 0.1)
+    local jump = kind == "Recover"
+    local height, age = jump and power or 50, 0
+    local apex = math.sqrt(2 * height / gravity)
+    local launch, air, push = kind == "Launch", jump or kind == "Flinch" and y > 0, kind == "Push"
+    local speed = (jump or launch) and outward or power * (air and ${p.HitBackToJump} or 0.1)
     local v, up, d, initial = speed, power, 0, math.max(0, y)
     y = initial
     if not push then for j = #track, at + 1, -1 do track[j] = nil end end
-    local free = push and state.free or frame + (air and 36 or 50)
+    local free = push and state.free or frame + (jump and ${r?.free ?? 0} or air and 36 or 50)
     local prior, tail = #track, track[#track]
     for t = 2, 2048, 2 do
         local old, high = d, y
@@ -2603,11 +2669,16 @@ local function react(state, hit, x, y, z, impulse)
             up = math.max(-${p.FallMax}, (up > 0 and up * ${p.BlowBrakeUp} or up) - gravity)
             d, y = d + 2*v, math.max(0, y + 2*up)
         elseif air then
-            v = v * 0.95
+            if not jump or t > 2 then v = v * 0.95 end
             d = d + 2*v
-            local h = t >= apex and 50 - gravity * (t - apex)^2 / 2 or
-                50 * math.sin(math.sin(t / apex * math.pi / 2) * math.pi / 2)
-            y = math.max(0, y - 2 * ${p.FallMax}, initial + h)
+            if jump and inRange(${literal(r?.hold)}, t - 2) then
+                initial, age, height, apex = y, 0, 0, 0
+            else
+                age = age + 2
+                local h = age >= apex and height - gravity * (age - apex)^2 / 2 or
+                    height * math.sin(math.sin(age / apex * math.pi / 2) * math.pi / 2)
+                y = math.max(0, y - 2 * ${p.FallMax}, initial + h)
+            end
         else
             for j = 1, 2 do
                 if math.abs(v) >= 1 then d, v = d + v, v * 0.9 end
@@ -2622,13 +2693,28 @@ local function react(state, hit, x, y, z, impulse)
         end
         if (launch or air) and y == 0 or not (launch or air) and math.abs(v) < 1 and at + t >= prior then
             state.free = launch and frame + t + 40 or free
-            hit.reaction, hit.free, hit.distance = air and "Air flinch" or kind, state.free, d
+            hit.reaction, hit.free, hit.distance = air and not jump and "Air flinch" or kind, state.free, d
             if launch or air then hit.land = frame + t end
+            if not push then state.launch, state.recoveredAt = launch and hit or nil, nil end
             return
         end
     end
     error("Reaction exceeds 2048 frames. Check height, launch speeds and FallMax.")
 end
+${r ? `local function recoverJump(state, frame, dx, dz)
+    local launch = state.launch
+    if not ${r.enabled} then return "off" end
+    if not launch or frame >= launch.land then return "mode" end
+    if frame - launch.frame < ${r.after} then return "early" end
+    local _, y = state:position(frame)
+    local len = math.sqrt(dx*dx + dz*dz)
+    if len > 0 then dx, dz = dx / len, dz / len end
+    local step = {frame = frame}
+    launch.jump = step
+    react(state, step, dx, y, dz, {"Recover", ${r.height}, len > 0 and ${r.speed} or 0})
+    state.recoveredAt = frame
+    return "recovered", step
+end` : ""}
 `;
   }
   function windowLua(w,literal,expected) {
@@ -2649,7 +2735,7 @@ local path = {
 ${keys.join("\n")}
 }
 
-${w.physics ? reactionLua(w.physics) : ""}-- The target's feet in the attacker's local frame (left, up, forward).
+${w.physics ? reactionLua(w.physics,w.recovery,literal) : ""}-- The target's feet in the attacker's local frame (left, up, forward).
 local function tracer(keys, state, apply)
     if keys == nil then keys = path end
     assert(type(keys) == "table" and #keys > 0 and #keys <= 64, "Expected 1 to 64 positions")
@@ -2705,7 +2791,8 @@ ${w.physics ? `        local j, track = frame - first + 1, self.travel
       while cursor < limit and cursor < windowEnd do
         local frame = cursor
         cursor = cursor + 1
-${w.physics ? `        local track, j = state.travel, frame - first + 1
+${w.physics ? `        if state.recoveredAt == frame then safe = frame + 30 end
+        local track, j = state.travel, frame - first + 1
         if not track[j] then
             local last = track[j-1]
             track[j] = {last and last[1] or 0, nil, last and last[3] or 0}
@@ -2751,7 +2838,7 @@ ${w.physics ? `                local moved = not apply and not (guard and strike
                 if strike[5] and moved then reaction, impulse = h, strike[5] end
 ` : ""}            end
 ${w.physics ? `            if reaction then react(state, reaction, x, y, z, impulse) end
-            if #landed > 0 and state.free > frame then
+            if #landed > 0 and state.free > frame and not state.recoveredAt then
                 safe = state.free + 30
                 for j = before + 1, #refused do refused[j].untilFrame = safe end
             end
@@ -2808,8 +2895,8 @@ end
       }
       const item=s.item && [s.item.outcome,s.item.spend,s.item.effect];
       return "    "+literal([frame,action,lost,paused,expect ?? [s.mp,s.left],expectHp ?? s.hp,
-        expectAllyMp ?? s.allyMp,expectItem ?? item,s.result,s.berserk,s.leaf,
-        attack && [attack.id,attack.count,attack.guard,attack.linked]])+",";
+        expectAllyMp ?? s.allyMp,expectItem ?? item,c.events[i].expectResult ?? s.result,s.berserk,s.leaf,
+        attack && [attack.id,attack.count,attack.guard,attack.linked],...(action==="recover" ? [c.events[i].dx ?? 0,c.events[i].dz ?? 0] : [])])+",";
     });
     return `-- KHDMC Combat Tools | local MP = dofile("mp.lua")
 -- local actor = MP.new()
@@ -2928,7 +3015,9 @@ ${window ? windowLua(window,literal,c.window.expectFrames) : ""}function MP.new(
 
 ${window ? `    local contactsBefore = tracer(keys, actor, function(c, strike, paused)
         if c.frame > last then settle(c.frame, paused) end
-        if c.frame < shield or hp[1] == 0 then
+${window.recovery ? `        if immune(actor, c.frame) then
+            c.result, connected = "Aerial Recovery", false
+        else` : "        "}if c.frame < shield or hp[1] == 0 then
             c.result, connected = hp[1] == 0 and "KO" or "Leaf Bracer", false
         else
             local hits
@@ -2940,10 +3029,14 @@ ${window ? `    local contactsBefore = tracer(keys, actor, function(c, strike, p
 ` : ""}    function actor:step(frame, action, opts)
         assert(whole(frame, 9007199254740991 - use - 30) and frame > last, "Expected an increasing whole frame")
         local rule = actions[action]
-        assert(rule or action == "attack" or action == "hit" or action == "fill" or action == "wait", "Action missing from MP export")
+        assert(rule or action == "attack" or action == "hit" or action == "fill" or action == "wait"${window?.recovery ? ' or action == "recover"' : ""}, "Action missing from MP export")
         if opts == nil then opts = {} end
         assert(type(opts) == "table", "Expected hit or pause options")
-        local lost, paused = opts.lost, opts.paused
+${window?.recovery ? `        local jump, dx, dz = nil, opts.dx, opts.dz
+        if dx == nil then dx = 0 end
+        if dz == nil then dz = 0 end
+        assert(type(dx) == "number" and math.abs(dx) <= 1 and type(dz) == "number" and math.abs(dz) <= 1, "Invalid stick axes")
+` : ""}        local lost, paused = opts.lost, opts.paused
         if lost == nil then lost = 0 end
         assert(whole(lost, hp and 65535 or maxHp) and (action == "hit" or lost == 0), "Invalid HP lost")
         assert(paused == nil or type(paused) == "boolean" and (not paused or last >= 0), "Invalid pause")
@@ -2969,7 +3062,12 @@ ${window ? "        contactsBefore(frame, paused)\n" : ""}        settle(frame, 
         local dead = hp and hp[1] == 0
         local age = started and frame - started
         local busy = ${window?.physics ? "frame < actor.free or " : ""}age and age < length and (age < free or age >= stop)
-        if action == "fill" then
+${window?.recovery ? `        if action == "recover" then
+            if dead then result = "KO" else result, jump = recoverJump(actor, frame, dx, dz) end
+        elseif (pattern or action == "hit") and immune(actor, frame) then
+            result, connected = "Aerial Recovery", false
+            if pattern then hits = {} end
+        else` : "        "}if action == "fill" then
             charge, mp = 0, maxMp
         elseif pattern then
             if frame < shield or dead then
@@ -3013,7 +3111,7 @@ ${window ? "        contactsBefore(frame + 1, paused)\n" : ""}        return {fr
             left = math.max(0, math.ceil((charge - 1e-6) / rate)), charging = charge > 0,
             berserk = charge > 0 and berserk or 0,
             hp = copy(hp), allyMp = copy(allies), leaf = hp and math.max(0, shield - frame) or nil,
-            stock = copy(stock), item = item, hits = hits, command = rule and rule.command, cost = rule and rule.cost}
+            stock = copy(stock), item = item, hits = hits, ${window?.recovery ? "jump = jump, " : ""}command = rule and rule.command, cost = rule and rule.cost}
     end
     return actor
 end
@@ -3029,7 +3127,7 @@ function MP.replay()
     for i, e in ipairs(events) do
         local opts, attack = {lost = e[3], paused = e[4]}, e[12]
         if attack then opts.id, opts.count, opts.guard, opts.linked = attack[1], attack[2], attack[3], attack[4] end
-        rows[i] = actor:step(e[1], e[2], opts)
+${window?.recovery ? "        opts.dx, opts.dz = e[13], e[14]\n" : ""}        rows[i] = actor:step(e[1], e[2], opts)
     end
     -- A later hit may cancel an item or knock out its user before recovery.
     actor:step(${window ? "math.max(windowEnd, events[#events][1] + use + 30)" : "events[#events][1] + use + 30"}, "wait")
@@ -4053,7 +4151,7 @@ return MP
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,windowPoint,travelPoint,pathCsv,pathEnd,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,recoveryMotion,windowPoint,travelPoint,pathCsv,pathEnd,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -4162,9 +4260,11 @@ if (typeof require === "function" && require.main===module) {
           scenes.set(pose,new DataView(buf.buffer,buf.byteOffset,buf.length));
         }
       }
-      if (mp && mp.events.some(e=>Object.hasOwn(Combat.remedies,e.action))) {
-        const key=Combat.itemMotion(input.health?.form);
-        if (Combat.archivePaths.includes(key) && fs.existsSync(path.join(root,key)))
+      if (mp) {
+        const motions=new Set();
+        if (mp.events.some(e=>Object.hasOwn(Combat.remedies,e.action))) motions.add(Combat.itemMotion(mp.health?.form));
+        if (mp.events.some(e=>e.action==="recover")) motions.add(Combat.recoveryMotion(mp.health.form));
+        for (const key of motions) if (Combat.archivePaths.includes(key) && fs.existsSync(path.join(root,key)))
           scenes.set(key,Combat.encounter(key,await Combat.source(read,key)));
       }
       if (recipe==="--mp-path") {

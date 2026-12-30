@@ -480,12 +480,19 @@ assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 2
     party.writeFloatLE(8,24);
     party.writeFloatLE(12,76);
     growth.writeFloatLE(9,76);
-    const pref=bar([["prty",party,2],["fmab",growth,2]]);
+    const player=Buffer.alloc(12+116);
+    player.writeUInt32LE(2);
+    player.writeUInt32LE(12,8);
+    player.writeFloatLE(16,12+88);
+    const pref=bar([["prty",party,2],["fmab",growth,2],["plyr",player,2]]);
     const input=bar([["pref",pref,1]]);
     const view=new DataView(Uint8Array.from(input).buffer);
     const motion=createCombatTools({...tools.data,files:{...files,[system]:[input.length,createHash("sha256").update(input).digest("hex")]}});
     const rows=motion.encounter(system,view), scenes=new Map([[system,rows]]);
-    assert.deepEqual([...rows.keys()],["prty/0","prty/1","fmab/0","fmab/1"]);
+    assert.deepEqual([...rows.keys()],["prty/0","prty/1","fmab/0","fmab/1","plyr/0"]);
+    assert.deepEqual(rows.get("plyr/0").slots,[1]);
+    assert.equal(rows.get("plyr/0").field("BlowRecoveryTime"),16);
+    assert.throws(()=>motion.importCsv(null,motion.blank(),"Row,BlowRecoveryV\nplyr/0,-2",scenes));
     assert.deepEqual(rows.get("prty/0").slots,[2,3]);
     const objects=Buffer.alloc(8+96*2);
     objects.writeUInt32LE(2,4);
@@ -502,21 +509,21 @@ assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 2
     assert.throws(()=>motion.copyMovement(scenes,first,"prty/1","fmab/0","all"));
     assert.throws(()=>motion.copyMovement(scenes,first,"prty/1","prty/0","roll"));
     const roll=motion.copyMovement(scenes,copy.recipe,"fmab/0","fmab/1","roll");
-    for (const sheet of ["fmab","prty"]) {
+    for (const sheet of ["fmab","prty","plyr"]) {
       const csv=motion.exportCsv(null,roll.recipe,sheet,scenes);
       assert.deepEqual(motion.importCsv(null,roll.recipe,csv,scenes).changes,[]);
     }
     const bytes=(await motion.build(()=>input,roll.recipe)).get("installed/"+system);
     const expected=Buffer.from(input);
-    expected.writeFloatLE(10.5,32+48+24);
-    expected.writeFloatLE(10.5,32+48+76);
-    expected.writeFloatLE(9,32+48+party.length+80+64);
+    expected.writeFloatLE(10.5,32+64+24);
+    expected.writeFloatLE(10.5,32+64+76);
+    expected.writeFloatLE(9,32+64+party.length+80+64);
     assert.deepEqual(Buffer.from(bytes),expected);
     const p=await motion.recover(()=>input,[system],()=>bytes);
     assert.deepEqual((await motion.build(()=>input,p)).get("installed/"+system),bytes);
-    bytes[32+48+8]=255;
+    bytes[32+64+8]=255;
     await assert.rejects(motion.recover(()=>input,[system],()=>bytes),/outside supported/);
-    view.setUint32(32+48+8,21,true);
+    view.setUint32(32+64+8,21,true);
     assert.throws(()=>motion.encounter(system,view),/offset/);
   }
   {
@@ -1100,7 +1107,7 @@ assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 2
       {
         const path="obj/B_TEST.mset",model="obj/B_TEST.mdlx",row="1/range/0";
         const api=createCombatTools({...catalog.data,files:{...catalog.data.files,[path]:[1,""],[model]:[1,""]}});
-        const fields=f=>({fields:Object.keys(f),field:k=>f[k]});
+        const fields=f=>({fields:Object.keys(f),field:(k,v)=>v ?? f[k]});
         const volume={type:6,group:4,bone:16384,shape:0,...fields({X:0,Y:-50,Z:-10,Radius:20,Height:10,PositionHeight:0})};
         const data=new Map(scenes);
         data.set(model,new Map([["shape/0",volume]]));
@@ -1200,6 +1207,40 @@ assert(y>36 and y<38 and math.abs(z-124)<0.001)
 local b=M.new(nil,{{frame=0,z=60,guard=true}})
 assert(b:step(1,"wait").hp[1]==100 and b.contacts[1].reaction==nil and b.free==0)
 `);
+        const flip={...impact,extraItems:[158],events:[
+          {frame:16,action:"recover",expectResult:"early"},
+          {frame:17,action:"recover",dx:1,expectResult:"recovered"},
+          {frame:18,action:"recover",expectResult:"mode"},
+          {frame:32,action:"hit",lost:5},{frame:33,action:"hit",lost:5}
+        ]};
+        sys.set("item/158",sys.get("item/415"));
+        sys.set("plyr/0",{slots:[1],...fields({BlowRecoveryH:100,BlowRecoveryV:10,BlowRecoveryTime:16})});
+        assert.throws(()=>motion(flip),/P_EX100/);
+        data.set(api.chainMotion,new Map([3,27,1].map((type,j)=>["162/range/"+j,
+          {kind:"range",type,motion:{slots:["162"],length:36},...fields({Start:j===2 ? 20 : 0,End:[26,16,-1][j]})}])));
+        const recovered=motion(flip);
+        assert.deepEqual(recovered.failed,[]);
+        assert.equal(recovered.steps[1].jump.free,37);
+        assert.deepEqual(recovered.steps.slice(3).map(e=>e.result),["Aerial Recovery","hit"]);
+        assert.deepEqual([19,43,45].map(f=>api.travelPoint(recovered.window,f).y===api.travelPoint(recovered.window,17).y),[true,true,false]);
+        assert.equal(api.travelPoint(recovered.window,19).x,20);
+        assert.equal(motion({...flip,extraItems:[]}).steps[1].result,"off");
+        assert.equal(motion({...flip,events:[{frame:61,action:"recover"}]}).steps[0].result,"mode");
+        assert.throws(()=>motion({...flip,events:[{frame:18,action:"recover",dx:2}]}));
+        assert.throws(()=>motion({...flip,window:{...flip.window,reactions:false}}));
+        const faster={...knock,edits:[...knock.edits,[system,"plyr/0","BlowRecoveryTime",15],
+          [api.chainMotion,"162/range/1","End",10]]};
+        assert.deepEqual(motion(flip,faster).failed,[1,2]);
+        luaCheck(api.mpLua(view,data,knock,flip),`
+local r,bad,h,_,a=M.replay()
+assert(#bad==0 and h[1].jump.free==37 and r[2].jump.land>43)
+assert(r[4].result=="Aerial Recovery" and r[5].result=="hit")
+assert(a:position(19)==20)
+local test=M.new()
+assert(not pcall(test.step,test,17,"recover",{dx=2}))
+assert(test:step(17,"recover").result=="recovered" and test:position(19)==0)
+`);
+        data.delete(api.chainMotion);
         volume.bone=0;
         assert.throws(()=>simulate(),/B_TEST.skrp/);
         const pose=new DataView(new ArrayBuffer(24+10*48));

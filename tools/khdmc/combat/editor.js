@@ -671,6 +671,7 @@
     const slots=row.slots.join(", ");
     const impact=party ? "Moveset slots "+slots+". "+(users ?
       users.length+" direct object links. Other uses may exist." : "Choose a folder with the compatible object table to check model links.") :
+      table==="plyr" ? row.label+" · Shared by player slots "+slots+". Height in cm, speed in cm per frame, delay in frames." :
       row.label+". Changes apply wherever the game uses this growth row.";
     $("motionScope").textContent=impact;
     $("motionUsers").replaceChildren();
@@ -681,7 +682,7 @@
       if (key!==id && key.startsWith(table+"/")) from.add(new Option(motionLabel(key,source),key));
     }
     const names={ground:"Ground speed and momentum",jump:party ? "Jump and vertical movement" : "High Jump",
-      recovery:"Stun and MP charge",dodge:"Air Dodge",slide:"Quick Run",glide:"Glide",roll:"Dodge Roll"};
+      recovery:party ? "Stun and MP charge" : "Aerial Recovery",dodge:"Air Dodge",slide:"Quick Run",glide:"Glide",roll:"Dodge Roll"};
     group.replaceChildren();
     for (const key of Object.keys(Combat.movementGroups[table])) group.add(new Option(names[key],key));
     group.add(new Option("All fields","all"));
@@ -1878,7 +1879,7 @@
       const get=k=>edited.magc.field(id,k);
       const spell=spellKeys[get("Id")] ? spellName(spellKeys[get("Id")]) : "Spell "+get("Id");
       return [id,id+" · "+spell+" "+get("Level")+(get("World") ? " · W"+get("World") : "")];
-    }),...Object.entries(Combat.remedies).map(([key,label])=>[key,key.slice(5)+" · "+label]),["attack","Enemy attack"],["hit","Take hit"],["fill","Refill MP"],["wait","Wait"]
+    }),...Object.entries(Combat.remedies).map(([key,label])=>[key,key.slice(5)+" · "+label]),["recover","Aerial Recovery"],["attack","Enemy attack"],["hit","Take hit"],["fill","Refill MP"],["wait","Wait"]
   ];
   for (const form of Combat.cureForms) $("hpForm").add(new Option(form,form));
   function hpAlly(a) {
@@ -1917,7 +1918,15 @@
       }
       fields.append(wrap);
     }
-    tr.insertCell(1).append(action,fields);
+    const stick=node("div",undefined,"attackFields stick");
+    for (const [key,label] of [["dx","Left"],["dz","Forward"]]) {
+      const control=node("input"),wrap=node("label");
+      Object.assign(control,{type:"number",min:-1,max:1,step:"any",name:key,value:e[key] ?? 0});
+      wrap.append(label,control);
+      stick.append(wrap);
+    }
+    tr.expectResult=e.expectResult;
+    tr.insertCell(1).append(action,fields,stick);
     return tr;
   }
   $("mpDiff").replaceChildren(...Array.from($("inDiff").options,o=>o.cloneNode(true)));
@@ -2026,6 +2035,23 @@
         objectButton("Combo "+(r.combo || "auto"),()=>goToBattle("atkp",r.pattern[0].row,"ComboGroup")));
       buttons.append(links);
     }
+    if (w.recovery) {
+      const r=w.recovery, links=node("div",undefined,"actions");
+      links.append(objectButton("Jump delay "+original.window.recovery.after+" → "+r.after+"f",()=>{
+        $("movementTable").value="plyr";
+        show("movementPage","");
+        $("record").value=r.id;
+        recordFields();
+        $("recordFields").querySelector("[name=BlowRecoveryTime]").focus();
+      }),node("small",r.enabled ? "Ability 158 equipped" : "Equip ability 158 to recover"));
+      const motion=Combat.motionReport(r.path,scenes.get(r.path),recipe,r.slot);
+      for (const [type,label] of [[27,"Immune"],[3,"Hold height"],[1,"Free"]]) {
+        for (const t of motion.triggers)
+          if (t.kind==="range" && t.type===type)
+            links.append(objectButton(label+" +"+t.fields.Start+(t.fields.End===-1 ? " onward" : " to +"+t.fields.End+" exclusive"),()=>openWindow(r.path,r.slot,t.id)));
+      }
+      buttons.append(links);
+    }
     const list=$("targetResults");
     list.replaceChildren();
     for (const [label,win] of [["Original",original.window],["Edited",w]]) {
@@ -2049,8 +2075,10 @@
           if (h.reaction) {
             const jump=(name,f)=>objectButton(name+" F"+f,()=>{slider.value=f;drawWindow();});
             results.append(objectButton(h.reaction+" · "+Math.round(h.distance)+" cm",()=>goToBattle("atkp",h.hit.row,"EnemyReaction")));
-            if (h.land) results.append(jump("Land",h.land));
-            if (h.free>h.frame) results.append(jump("Ready",h.free));
+            const arc=h.jump || h;
+            if (h.jump) results.append(jump("Jump",arc.frame));
+            if (arc.land) results.append(jump("Land",arc.land));
+            if (arc.free>arc.frame) results.append(jump("Ready",arc.free));
             for (const n of h.reaction==="Launch" ? [1,2] : [1])
               results.append(objectButton("Strength "+n,()=>goToBattle("atkp",h.hit.row,"KnockbackStrength"+n)));
           }
@@ -2214,6 +2242,7 @@
       const lost=tr.querySelector("[name=lost]"), pause=tr.querySelector("[name=paused]");
       const action=tr.querySelector("select").value;
       tr.querySelector(".attackFields").hidden=action!=="attack";
+      tr.querySelector(".stick").hidden=action!=="recover";
       lost.disabled=action!=="hit";
       if (lost.disabled) lost.value=0;
       pause.disabled=!tr.sectionRowIndex;
@@ -2222,10 +2251,10 @@
     mpRun=null;
     for (const id of ["mpResults","mpStats","mpSummary","hpResults","hpStats"]) $(id).replaceChildren();
     try {
-      const events=testInputs(body).map(({id,count,guard,linked,...event},i)=>{
+      const events=testInputs(body).map(({id,count,guard,linked,dx,dz,...event},i)=>{
         const tr=body.rows[i], action=tr.querySelector("select").value;
         const attack=action==="attack" ? {id,count,guard,linked} : undefined;
-        return {...event,attack,action:/^\d+$/.test(action) ? Number(action) : action,expect:tr.expect,expectHp:track ? tr.expectHp : undefined,
+        return {...event,attack,...(action==="recover" ? {dx,dz,expectResult:tr.expectResult} : {}),action:/^\d+$/.test(action) ? Number(action) : action,expect:tr.expect,expectHp:track ? tr.expectHp : undefined,
           expectItem:Object.hasOwn(Combat.remedies,action) ? tr.expectItem : undefined,
           expectAllyMp:track ? tr.expectAllyMp : undefined};
       });
@@ -2352,7 +2381,8 @@
         if (s.left) bar.className="busy";
         bar.style.width=(100*(s.left ? 1-s.left/duration(r) : s.mp/r.maxMp))+"%";
         track.append(bar);
-        const note=s.result==="hit" || s.result==="attack" ? "+"+(s.mp-s.before)+" MP" : s.result;
+        const note=s.action==="recover" ? ({early:"Jump too early",mode:"No airborne launch",off:"Needs ability 158",recovered:"Jump · ready F"+s.jump?.free}[s.result] || s.result) :
+          s.result==="hit" || s.result==="attack" ? "+"+(s.mp-s.before)+" MP" : s.result;
         if (s.hits?.length) {
           const lost=s.hits.reduce((sum,h)=>sum+h.lost,0);
           const saved=[...new Set(s.hits.map(h=>h.saved).filter(Boolean))];
@@ -2423,6 +2453,7 @@
       tr.expect=id==="mpPin" ? [step.mp,step.left] : null;
       tr.expectHp=id==="mpPin" ? step.hp : undefined;
       tr.expectAllyMp=id==="mpPin" ? step.allyMp : undefined;
+      tr.expectResult=id==="mpPin" && step.action==="recover" ? step.result : undefined;
       tr.expectItem=id==="mpPin" && step.item ? [step.item.outcome,step.item.spend,step.item.effect] : undefined;
     }
     runMp();

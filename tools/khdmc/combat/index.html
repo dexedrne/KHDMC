@@ -646,7 +646,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="grid">
 <section>
 <div class="row"><h2>Cast sequence</h2><button id="mpAdd">Add event</button></div>
-<p>Select a spell, item or event. Item frames start the motion. To limit stock, enter up to eight IDs above, repeating IDs for extra uses. Choose Enemy attack for damage from an attack ID or Take hit for a fixed HP loss. Each attack applies its hits on one frame. Pause freezes recharge between the previous frame and this one.</p>
+<p>Select a spell, item or event. For Aerial Recovery, enable hit reactions on an enemy window and equip ability 158. Enter stick axes from −1 to 1, or leave both at zero for a neutral jump. Item frames start the motion. To limit stock, enter up to eight IDs above, repeating IDs for extra uses. Choose Enemy attack for damage from an attack ID or Take hit for a fixed HP loss. Each attack applies its hits on one frame. Pause freezes recharge between the previous frame and this one.</p>
 <div class="list"><table><thead><tr><th>Frame</th><th>Action</th><th>HP lost</th><th>Pause</th><th></th></tr></thead><tbody id="mpInputs"></tbody></table></div>
 <p id="mpStatus" role="status"></p>
 <div class="actions"><button id="mpPin">Use edited results</button><button id="mpClear">Clear checks</button></div>
@@ -937,7 +937,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div id="movementPage" hidden>
 <h2>Movement</h2>
 <p>Open <code>03system.bin</code> to adjust movement or growth abilities. Choose a folder with <code>00objentry.bin</code> to see which models use each movement row.</p>
-<label>Table<select id="movementTable"><option value="prty">Party movement</option><option value="fmab">Growth abilities</option></select></label>
+<label>Table<select id="movementTable"><option value="prty">Party movement</option><option value="fmab">Growth abilities</option><option value="plyr">Aerial Recovery</option></select></label>
 </div>
 <div id="encounterPage" hidden>
 <h2>Rooms and missions</h2>

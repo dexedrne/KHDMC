@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.59
+KHDMC Combat Tools 1.60
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -942,6 +942,51 @@ Set expect on a step to check HP, including zero after a knockout.
 --incoming prints the hit list and step results. A failed check exits
 with code 2. Invalid inputs exit with code 1.
 
+Recover from a launch
+---------------------
+
+1. Load a compatible local mod folder with 00battle.bin, 03system.bin,
+   obj/B_MU100.mset, obj/B_MU100.mdlx and obj/P_EX100.mset. In Magic
+   & MP open examples/recovery.json. The hit at frame 19 leaves 70 HP.
+   Both jumps are early. With the original 16-frame delay, try frame 35.
+2. Load examples/recovery-tuning.json as a recipe. The delay drops to
+   eight frames. Jump at 26 still fails. Jump at 27 now works. Select
+   Jump, Ready and Land under the graph to inspect the new trajectory.
+   Potion is busy at 46, starts at 47 and restores full HP at 95.
+3. Choose Jump delay to edit the shared player row in Movement. Set
+   BlowRecoveryTime in frames, BlowRecoveryV in cm per frame and
+   BlowRecoveryH in cm. Check which slots share your row. To change
+   the motion, choose Immune, Hold height or Free in Magic & MP.
+   Holding height from the start cancels the upward arc. The target
+   falls from rest when the hold ends.
+4. Choose Aerial Recovery for a jump press. Equip ability 158 through
+   the loadout or extra items and enable hit reactions. Set Left (dx)
+   and Forward (dz) between -1 and 1. Nonzero input sets direction at
+   full speed. Two zeros stop sideways travel. Early presses are lost.
+
+A recover event can pin expectResult to early, off (missing ability),
+mode (outside an airborne launch), KO or recovered. Base and Master
+use P_EX100 slot 162, Wisdom uses P_EX100_MAGF slot 162 and Final uses
+P_EX100_ULTF slot 160. Load the corresponding local .mset under obj.
+The preview uses range 3 for gravity hold, 27 for immunity and the
+first range 1 opening for control. Ends are exclusive. Contacts during
+immunity still count. The preview omits parries and steering after
+the press. Follow-up commands do not simulate their own movement.
+
+    node combat.js "/path/to/mod" --mp ../examples/recovery.json ../examples/recovery-tuning.json
+    node combat.js "/path/to/mod" --mp-lua ../examples/recovery.json recovery.lua ../examples/recovery-tuning.json
+
+Run this next to the exported module. The actor accepts custom inputs
+when the test includes a recover event. MP.trace alone has no inputs.
+
+    local MP = dofile("recovery.lua")
+    local rows, failed = MP.replay()
+    assert(#failed == 0 and rows[3].jump.free == 47)
+    local actor = MP.new()
+    local jump = actor:step(27, "recover", {dx = -1})
+    assert(jump.result == "recovered")
+    print(actor:position(47))
+
 Test an enemy hit window
 ------------------------
 
@@ -1118,8 +1163,8 @@ A launch or air flinch supplies height until touchdown. The flight
 uses two-frame physics steps with an interpolated midpoint. A single
 reaction must finish its movement within 2048 frames. The final
 unblocked reaction on a frame sets the movement. Only automatic
-enemy contacts drive reactions. The preview skips walls, aerial
-recovery inputs, special forms and scripted grabs.
+enemy contacts drive reactions. The preview skips walls, special
+form transitions and scripted grabs.
 
 EnemyReaction sets the response. Push uses KnockbackStrength1.
 Flinch can push and locks actions for 50 frames on the ground or
@@ -1920,6 +1965,7 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --copy-movement fmab/2 fmab/0 slide preview
     node combat.js "/path/to/mod" --copy-movement fmab/2 fmab/0 slide quick.json
     node combat.js "/path/to/mod" --copy-movement prty/1 prty/0 jump both.json quick.json
+    node combat.js "/path/to/mod" --export-csv plyr recovery.csv
     node combat.js "/path/to/mod" --export-csv prty party.csv
     node combat.js "/path/to/mod" --export-csv fmab growth.csv
     node combat.js "/path/to/mod" ../examples/equipment.json equipment.zip
@@ -2025,6 +2071,7 @@ For --copy-movement, give the source row, destination row and group.
 Use preview to see changes or a new JSON filename to save the recipe.
 Append a recipe filename to start from its applied values.
 
+    plyr    recovery, all
     prty    ground, jump, recovery, all
     fmab    jump, dodge, slide, glide, roll, all
 
@@ -2625,7 +2672,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.59.0-GMod.zip
+extract KHDMC-Combat-Tools-1.60.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
