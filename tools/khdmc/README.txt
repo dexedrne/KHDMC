@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.61
+KHDMC Combat Tools 1.62
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -15,6 +15,17 @@ Axel starts with 276 Drive points. Leave reach on frame 4 and he has
 points needed for Wisdom. The example sets 16 drain per hit and awards
 four style points per point of attack power. Change onHit to plug in
 your own scoring. Try roxas, xion or kairi in place of axel.
+
+Try a combo with different target arrival frames. The controller
+reports each contact to the Drive gauge and style meter.
+
+    lua controller-demo.lua 21
+    lua controller-demo.lua 22
+    lua controller-demo.lua 26
+
+Arrive on frame 21 and Square works at 22. Arrive at 22 and the
+same press misses, but Square works at 23. Arrive at 26 and both
+miss. Only the last swing lands, for 17 damage.
 
 Try the same fight with and without Guard.
 
@@ -221,7 +232,7 @@ selection alone.
 Export a combo script
 ---------------------
 
-Choose Export Lua to save the edited chain as a fixed timeline.
+Choose Export timeline to save the edited chain as a fixed timeline.
 From scripts, the same export is available through the CLI.
 
     node combat.js "/path/to/mod" --chain ../examples/square-chain.json ../examples/special-routes.json
@@ -248,6 +259,64 @@ SubId (sub), power, drive and revenge. Enable enemy damage to include
 damage and remaining HP. The failed list contains press frames and
 failed contact check names. Re-export after editing the test or recipe.
 
+Run a combo controller in Lua
+-----------------------------
+
+1. Load the same four local files as for Square combos. Open
+   examples/reach-chain.json in Combo chains. Load the recipe
+   examples/special-routes.json. At 22, Square misses because the
+   target enters reach on that frame. The regular hit lands at 22,
+   enabling Square at 23. The two hits at 63 both count.
+2. Check Reach on the first row. The opener now hits at 16 and
+   Square works at 22. Use edited results to update the checks.
+3. Choose Export controller to save controller.lua. The module
+   accepts new button presses and contact changes with this
+   loadout, stance, motion windows and selected enemy. Re-export
+   after changing the recipe. Use this CLI command from scripts
+   to build the example with its original test inputs.
+
+    node combat.js "/path/to/mod" --controller-lua ../examples/reach-chain.json controller.lua ../examples/special-routes.json
+
+The Lua pack includes this example. Run the following code beside
+controller.lua. Use a separate actor for each player or restart.
+
+    local Combo = dofile("controller.lua")
+    local steps, failed, replay, hits = Combo.replay()
+    assert(#failed == 0 and #hits == 5 and replay.damage == 108)
+    local actor = Combo.new()
+    actor:step(0, "attack", {touching=false})
+    local miss = actor:step(22, "square", {touching=true})
+    assert(miss.gate == "Miss" and miss.hits[1].frame == 22)
+    assert(actor:step(23, "square").motion == 161)
+    for _, hit in ipairs(actor:step(66, "wait").hits) do
+        print(hit.frame, hit.attack, hit.damage, hit.remaining)
+    end
+
+Call actor:step(frame, action, options) once per input or update.
+Use increasing whole frames from 0 through 2147483647. Actions are
+"attack", "square" and "wait". Skipping frames still processes every
+hit. Call "wait" after the last press to collect later contacts.
+
+- Set touching to a boolean to change reach starting on that frame.
+  It persists until changed. Contact also requires Preview hits and
+  a frame inside the exported contact span. For a host game that
+  resolves collisions itself, pass hit=true or false to override the
+  current link decision. This leaves projected damage unchanged.
+  With automatic links off, hit defaults to true.
+- Set target to "locked", "free" or "none", cos to a facing cosine
+  from -1 to 1, distance to horizontal cm or dy to cm below the
+  player. These affect only that press. Defaults use the saved
+  target and facing, 80 cm distance and -60 cm vertical offset.
+- Each step reports gate, motion and slot when accepted, and hits
+  since the last call. A hit includes frame, attack, row, sub, copy,
+  power, drive and revenge. Enemy tests also include damage and
+  remaining HP. Read actor.hitCount, power, damage, drive, revenge,
+  hp and ko for totals and the first lethal frame. Damage continues
+  after a knockout for comparison. Drive is the sum of raw drain.
+- Combo.replay() checks the saved presses and hit, power and damage
+  totals. It returns steps, failed checks, the actor and all hits.
+  Only the selected matchup runs in Lua. Use the editor for sweeps.
+
 Preview repeat hits
 -------------------
 
@@ -270,8 +339,12 @@ Preview repeat hits
    continue through the last swing. Turning off Preview hits restores
    your manual inputs.
 
-Preview hits assumes one enemy stays within reach of every damaging
-window in the contact span. It uses body and weapon ranges 10 and 33.
+Preview hits uses one enemy and body and weapon ranges 10 and 33.
+Within the contact span, clear Reach to move out of range from that
+press until the next press or the end of the test. In JSON set
+touching to false on that press. It defaults to true on each row.
+Even rejected presses update reach. Cooldowns keep running while
+out of reach. An earlier connection still counts for follow-ups.
 A swing stops at its body motion end or the next accepted press.
 A hit on the press frame cannot enable that press. Clear Use projected
 hits for follow-ups to drive the chain with manual Hit choices while
@@ -2231,9 +2304,12 @@ to test editor changes. The builder packages the editors, scripts, tests,
 examples, licenses and optional bridge from an explicit file list.
 
 To also build the standalone Lua pack, use Node.js and a compatible
-folder containing 00battle.bin and 03system.bin. The pack includes
-only scripts, examples, instructions and license notices. If lua is on
-the path, the source tests also run exported Drive and MP scripts.
+folder containing 00battle.bin and 03system.bin. Include both
+obj/P_EX100.mset and obj/W_EX010.mset to build the combo controller
+and its demo. With only the tables, those two files are omitted.
+The pack contains scripts, examples, instructions and license notices.
+With lua on the path the source tests also run exported controllers,
+timelines, Drive and MP scripts.
 
     python3 tools/khdmc/build.py dist-with-lua --lua "/path/to/mod"
 
@@ -2747,7 +2823,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.61.0-GMod.zip
+extract KHDMC-Combat-Tools-1.62.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

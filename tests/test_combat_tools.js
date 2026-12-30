@@ -861,6 +861,20 @@ assert(rest[1].gate=="Miss" and rest[2].input=="Square" and rest[2].swing==2)
 rest[2].motion=0
 assert(M.new():advance(6)[4].motion==1)
 `);
+    luaCheck(catalog.controllerLua(dataView,chainScenes,{...p,edits:special},sq),`
+local steps,failed=M.replay()
+assert(#failed==0 and steps[3].gate=="Miss" and steps[4].motion==1)
+local a,b=M.new(),M.new()
+assert(a:step(0,"attack").motion==2)
+assert(a:step(5,"square",{hit=false}).gate=="Miss")
+assert(a:step(6,"square",{hit=true}).slot==4)
+assert(b:step(6,"square").gate=="Window closed")
+assert(not pcall(b.step,b,6,"attack"))
+for _,opts in ipairs({{touching=1},{hit="yes"},{distance=0/0},{cos=2},{target="typo"},{extra=1}}) do
+    assert(not pcall(b.step,b,7,"attack",opts))
+end
+assert(not pcall(b.step,b,7,"typo") and b:step(7,"attack").motion==2)
+`);
     const earlier=run({},[[catalog.chainMotion,"8/range/0","Start",4]]);
     assert.equal(earlier.steps[1].gate,"Miss");
     assert.deepEqual(run({},[[catalog.chainMotion,"8/range/0","Start",6]]).failed,[5,10,19]);
@@ -926,6 +940,32 @@ assert(M.new():advance(6)[4].motion==1)
     const baseDamage=damage();
     assert.deepEqual(baseDamage.hits.map(h=>[h.damage,h.remaining]),[[4,6],[2,4],[2,2],[3,0],[3,0]]);
     assert.deepEqual([baseDamage.damage.hp,baseDamage.damage.ko,baseDamage.failed],[10,9,[]]);
+    const controller={gear:[480],contact:{expectHits:5,expectPower:40,enemy},presses:[{frame:0}]};
+    const strength={...p,edits:[["lvup","0/0","Strength",30],[system,"stat/123","Attack",10]]};
+    const away={...controller,presses:[{frame:0,touching:false},{frame:5},{frame:6}]};
+    const back=catalog.runChain(view,chainScenes,strength,away);
+    assert.deepEqual(back.steps.map(s=>s.gate),["Start","Miss","Combo"]);
+    assert.equal(back.contact.hits[0].frame,5);
+    assert.throws(()=>catalog.chainCase({presses:[{frame:1,touching:false}]}));
+    assert.throws(()=>catalog.chainCase({...controller,presses:[{frame:1,touching:0}]}));
+    luaCheck(catalog.controllerLua(view,chainScenes,strength,controller),`
+local steps,failed,actor,hits=M.replay()
+assert(#failed==0 and #hits==5 and hits[4].frame==9 and hits[5].copy==2)
+assert(actor.hitCount==5 and actor.power==40 and actor.drive==5 and actor.revenge==10)
+assert(actor.damage==14 and actor.ko==9 and actor.hp==0)
+local a=M.new()
+a:step(0,"attack",{touching=false})
+local press=a:step(5,"attack",{touching=true})
+assert(press.gate=="Miss" and #press.hits==1 and press.hits[1].frame==5)
+assert(a:step(6,"attack").gate=="Combo")
+local b=M.new()
+b:step(0,"attack")
+assert(b:step(2,"wait").hits[1].damage==4)
+b:step(3,"wait",{touching=false})
+local resumed=b:step(6,"wait",{touching=true}).hits
+assert(#resumed==1 and resumed[1].sub==2 and resumed[1].frame==6)
+assert(#b:step(20,"wait").hits==3 and b.hp==0)
+`);
     const sweep=damage([],{sweep:"enemy"});
     assert.equal(sweep.sweep.length,99);
     assert.deepEqual(sweep.hits,baseDamage.hits);

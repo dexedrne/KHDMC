@@ -879,7 +879,7 @@
     return tr;
   }
   function chainRow(step) {
-    testRow($("chainInputs"),{square:false,...step},{frame:"Frame",hit:"Hit",square:"Square",distance:"Distance",dy:"Offset",expect:"Expected motion"},"press",runPresses);
+    testRow($("chainInputs"),{square:false,touching:true,...step},{frame:"Frame",hit:"Hit",square:"Square",touching:"In reach",distance:"Distance",dy:"Offset",expect:"Expected motion"},"press",runPresses);
   }
   $("editBoosts").onclick=()=>goToSystem("sstm/0");
   let contactSide="edited", sweepChecks={};
@@ -1025,14 +1025,22 @@
       marker.style.width=(b-a)*100/extent+"%";
       track.append(marker);
     }
+    const reach=[];
+    for (const {frame,touching} of input.presses) {
+      if (touching===false) {
+        if (reach.at(-1)?.[1]===Infinity) reach.at(-1)[1]=frame;
+      } else if (reach.at(-1)?.[1]!==Infinity) reach.push([frame,Infinity]);
+    }
     if (!report.windows.length) bars.append(node("small","No hit windows found for these slots."));
     for (const w of report.windows) {
       const a=Math.max(w.start,from), b=w.stop;
-      const info=w.reason || (b<=a ? "Outside contact or cut short" : a+"–"+b+(w.twin ? " · Two copies" : ""));
+      const spans=reach.map(([x,y])=>[Math.max(a,x),Math.min(b,y)]).filter(([x,y])=>x<y);
+      const info=w.reason || (!spans.length ? "Outside contact or cut short" :
+        spans.map(span=>span.join("–")).join(", ")+(w.twin ? " · Two copies" : ""));
       const button=node("button",(w.path===Combat.chainWeapon ? "Weapon" : "Body")+" · "+w.attack+" · Group "+w.group+" · "+info);
       const track=node("span",undefined,"track");
       mark(track,w.start,w.end,"unused");
-      if (!w.reason) mark(track,a,b);
+      if (!w.reason) for (const [x,y] of spans) mark(track,x,y);
       tracks.push(track);
       button.append(track);
       button.onclick=()=>openWindow(w.path,w.slot,w.row);
@@ -1088,6 +1096,7 @@
   }
   function chainInput() {
     const presses=testInputs($("chainInputs"));
+    if (!$("contactOn").checked) for (const press of presses) delete press.touching;
     const start=$("chainAir").value;
     return Combat.chainCase({player:Number($("chainPlayer").value),charging:$("charging").checked,air:start==="air",
       block:start==="block",landing:start==="launch" ? $("chainLanding").valueAsNumber : undefined,target:$("chainTarget").value,
@@ -1146,7 +1155,7 @@
     body.replaceChildren();
     $("contactPanel").hidden=true;
     $("matchups").hidden=true;
-    $("contactControls").hidden=!$("contactOn").checked;
+    $("reachHead").hidden=$("contactControls").hidden=!$("contactOn").checked;
     for (const id of ["enemyLevel","playerLevel","expectDamage","damageDifficulty","applyBoosts","sweep"]) $(id).disabled=$("damageRow").value==="";
     $("editBoosts").disabled=!scenes.get(Combat.system)?.has("sstm/0");
     const auto=$("contactOn").checked && $("contactLink").checked;
@@ -1157,6 +1166,7 @@
     for (const tr of list.rows) {
       tr.querySelector("button").disabled=list.rows.length===1;
       const hit=tr.querySelector("[name=hit]");
+      tr.querySelector("[name=touching]").parentElement.hidden=$("reachHead").hidden;
       hit.disabled=auto || tr.sectionRowIndex===0;
       hit.hidden=auto;
       hit.nextElementSibling?.remove();
@@ -1206,7 +1216,7 @@
       message.className="warn";
       message.textContent=e.message;
     }
-    $("chainLua").disabled=$("saveChain").disabled=$("saveRun").disabled=$("pinRun").disabled=!chainRun;
+    $("controllerLua").disabled=$("chainLua").disabled=$("saveChain").disabled=$("saveRun").disabled=$("pinRun").disabled=!chainRun;
   }
   function inspectPress(i) {
     chainStep=i;
@@ -1269,6 +1279,10 @@
   };
   $("saveChain").onclick=()=>json("chain.json",chainRun.input);
   $("saveRun").onclick=()=>json("chain-results.json",chainRun);
+  $("controllerLua").onclick=()=>{
+    try {download("controller.lua",Combat.controllerLua(original,scenes,recipe,chainRun.input));}
+    catch (e) {status(e.message,true);}
+  };
   $("chainLua").onclick=()=>{
     try {download("chain.lua",Combat.chainLua(chainRun.edited));}
     catch (e) {status(e.message,true);}

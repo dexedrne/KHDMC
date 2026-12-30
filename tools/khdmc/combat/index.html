@@ -436,8 +436,8 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section id="noChain">Choose a folder with <code>00battle.bin</code>, <code>03system.bin</code> and <code>obj/P_EX100.mset</code> to test consecutive attacks.</section>
 <div id="chainPanel" hidden>
 <section>
-<div class="row"><h2>Combo chains</h2><div class="actions"><button id="openChain">Open chain</button><input type="file" id="chainFile" accept=".json" hidden><button id="saveChain">Save chain</button><button id="saveRun">Save results</button><button id="chainLua">Export Lua</button></div></div>
-<p>Compare attacks, Square follow-ups and counters using the base moveset. Player abilities and equipment come from your files. Each press uses the target position and contact you specify.</p>
+<div class="row"><h2>Combo chains</h2><div class="actions"><button id="openChain">Open chain</button><input type="file" id="chainFile" accept=".json" hidden><button id="saveChain">Save chain</button><button id="saveRun">Save results</button><button id="chainLua">Export timeline</button><button id="controllerLua">Export controller</button></div></div>
+<p>Compare attacks, Square follow-ups and counters using the base moveset. Export a Lua timeline to replay this sequence or a Lua controller to try new inputs with the same loadout.</p>
 <div class="fields">
 <label>Player row<select id="chainPlayer"></select></label>
 <label>Equipment item IDs<input id="chainGear" placeholder="Optional, e.g. 480"></label>
@@ -453,7 +453,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <hr>
 <div class="actions"><label><input id="contactOn" type="checkbox"> Preview hits on one enemy</label><small id="contactHelp">Requires obj/W_EX010.mset</small></div>
 <div id="contactControls" hidden>
-<p>Assume the enemy stays within reach between the two frames. The end is excluded. Leave it blank to continue through the last swing.</p>
+<p>Set the first and last possible contact frames. The end is excluded. Leave it blank to continue through the last swing. Clear Reach to move the enemy out of range from that press until the next one, even if the press fails.</p>
 <div class="fields">
 <label>First contact frame<input id="contactFrom" type="number" min="0" value="0"></label>
 <label>End frame<input id="contactUntil" type="number" min="1" placeholder="Motion end"></label>
@@ -481,7 +481,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="row"><h2>Press sequence</h2><button id="addPress">Add press</button></div>
 <p>Check Square for a special follow-up. Leave it clear for Attack. After a block, try Attack with item 268. After a launch, try Square with item 273. Count from the block or launch at frame 0.</p>
 <p>Use increasing frames from the start of the test. Hit means the current swing has connected by this press. Distance and vertical offset use cm. Positive offset is below you.</p>
-<div class="list"><table><thead><tr><th>Frame</th><th>Hit</th><th>Square</th><th>Dist.</th><th>Offset</th><th>Expect</th><th></th></tr></thead><tbody id="chainInputs"></tbody></table></div>
+<div class="list"><table><thead><tr><th>Frame</th><th>Hit</th><th>Square</th><th id="reachHead">Reach</th><th>Dist.</th><th>Offset</th><th>Expect</th><th></th></tr></thead><tbody id="chainInputs"></tbody></table></div>
 <div class="actions"><button id="pinRun">Use edited results</button><button id="clearRun">Clear expectations</button></div>
 <small>Expect a motion ID or 0 for a rejected press. Leave blank to skip the check. Saving a chain keeps these inputs separate from your recipe.</small>
 </section>

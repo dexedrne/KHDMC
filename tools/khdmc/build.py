@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.61.0"
+RELEASE = "KHDMC-Combat-Tools-1.62.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -72,6 +72,7 @@ def packages():
         "examples/behavior.json": tool("combat/behavior.json"),
         "examples/special-routes.json": tool("combat/special-routes.json"),
         "examples/counter-tuning.json": tool("combat/counter-tuning.json"),
+        "examples/reach-chain.json": tool("combat/reach-chain.json"),
         "examples/square-chain.json": tool("combat/square-chain.json"),
         "examples/leap-chain.json": tool("combat/leap-chain.json"),
         "examples/horizontal-chain.json": tool("combat/horizontal-chain.json"),
@@ -145,6 +146,7 @@ def packages():
         path = "examples/" + name + ".battle"
         files[path] = tool(path)
     tool("build.py")
+    tool("controller-demo.lua")
     tool("combat/catalog.py")
     tool("combat/Keyblade-credits.txt")
     read("tests/test_combat_tools.js")
@@ -163,7 +165,7 @@ def modified_models(folder):
     return assets
 
 
-def lua_pack(folder, files):
+def lua_pack(folder, files, sources):
     scripts = {name.removeprefix("scripts/"): data for name, data in files.items()
                if name.endswith(".lua") or name.endswith(".txt")}
     editor = ROOT / TOOLS / "combat"
@@ -175,6 +177,12 @@ def lua_pack(folder, files):
             run(["node", editor / "combat.js", folder, "--" + mode + "-lua", *case, output,
                  editor / (name + "-tuning.json")], check=True)
             scripts[output.name] = output.read_bytes()
+        if all((Path(folder) / "obj" / name).is_file() for name in ("P_EX100.mset", "W_EX010.mset")):
+            output = Path(tmp) / "controller.lua"
+            run(["node", editor / "combat.js", folder, "--controller-lua", editor / "reach-chain.json",
+                 output, editor / "special-routes.json"], check=True)
+            scripts[output.name] = output.read_bytes()
+            scripts["controller-demo.lua"] = sources[TOOLS + "controller-demo.lua"]
     return scripts
 
 
@@ -183,7 +191,7 @@ def build(output, models, lua=None):
         raise SystemExit("Choose a new output directory.")
     bundles = packages()
     if lua:
-        bundles["-Lua"] = lua_pack(lua, bundles[""])
+        bundles["-Lua"] = lua_pack(lua, bundles[""], bundles["-Source"])
     if models:
         bundles["-Keyblades"] = modified_models(models)
     output.mkdir(parents=True, exist_ok=False)
