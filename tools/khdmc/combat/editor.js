@@ -276,7 +276,7 @@
     page=id;
     if (page==="scriptPage" || page==="hitPage") $("scriptSheets").append($("sheets"));
     else if ($("scriptSheets").children.length) $("batchForm").after($("sheets"));
-    $("recordHint").textContent=page==="hitPage" ?
+    $("recordHint").textContent=page==="spellPage" ? "Distances use cm and times use frames. Apply changes before switching rows or spells. Restore spell resets only the visible fields." : page==="hitPage" ?
       "Use whole model units. Position Height is a vertical offset. If Radius and Height match on a sphere, change them together." : page==="scriptPage" ?
       "Use whole frames. Keep Start before End, or use −1 for motion end. Parameters are signed 16-bit values." :
       "Values use the original file units. Check IDs and flags before building.";
@@ -354,8 +354,8 @@
     } catch(e) {status(e.message,true);}
   }
   $("exportCsv").onclick=()=>exportSheet(table());
-  const usesTableFile=id=>id==="hitPage" || id==="scriptPage" || id==="systemPage" || id==="movementPage" || id==="objectPage";
-  const recordTable=()=>page==="hitPage" ? "hitboxes" : page==="scriptPage" ? $("scriptSheet").value : page==="objectPage" ? "objects" : page==="movementPage" ? $("movementTable").value :
+  const usesTableFile=id=>id==="spellPage" || id==="hitPage" || id==="scriptPage" || id==="systemPage" || id==="movementPage" || id==="objectPage";
+  const recordTable=()=>page==="spellPage" ? "magi" : page==="hitPage" ? "hitboxes" : page==="scriptPage" ? $("scriptSheet").value : page==="objectPage" ? "objects" : page==="movementPage" ? $("movementTable").value :
     page==="systemPage" ? $("systemTable").value : $("sceneSheet").value;
   $("exportSceneCsv").onclick=()=>exportSheet(recordTable());
   $("importSceneCsv").onclick=()=>$("sheet").click();
@@ -1258,10 +1258,23 @@
     $("chainPlayer").focus();
   };
   let mpRun;
+  const spellKeys=Object.keys(Combat.spellGroups);
+  const spellName=k=>k[0].toUpperCase()+k.slice(1);
+  for (const key of spellKeys) $("spellGroup").add(new Option(spellName(key),key));
+  $("spellGroup").onchange=()=>{ $("spellFrame").value=0;recordFields(); };
+  $("tuneSpell").onclick=()=>{
+    const get=k=>edited.magc.field($("costRow").value,k), group=spellKeys[get("Id")],level=get("Level");
+    if (!group || level<1 || level>3) return status("No base tuning row for this magic ID and level.",true);
+    $("spellGroup").value=group;
+    $("spellFrame").value=0;
+    show("spellPage","");
+    $("record").value="magi/"+(level-1)*2;
+    recordFields();
+  };
   const mpActions=()=>[
     ...edited.magc.ids.map(id=>{
       const get=k=>edited.magc.field(id,k);
-      const spell=["Fire","Blizzard","Thunder","Cure","Magnet","Reflect"][get("Id")] ?? "Spell "+get("Id");
+      const spell=spellKeys[get("Id")] ? spellName(spellKeys[get("Id")]) : "Spell "+get("Id");
       return [id,id+" · "+spell+" "+get("Level")+(get("World") ? " · W"+get("World") : "")];
     }),["hit","Take hit"],["fill","Refill MP"],["wait","Wait"]
   ];
@@ -1962,7 +1975,7 @@
     $("encounterSheet").hidden=system;
     $("triggerSheet").hidden=page!=="scriptPage";
     $("exportSceneCsv").disabled=$("importSceneCsv").disabled=system ? !scenes.has(recordPath()) : !$("sceneSheet").length;
-    $("findRow").placeholder=page==="hitPage" ? "Attack, group 1 or bone 2" : page==="scriptPage" ? "Slot, motion name or trigger" : page==="objectPage" ? "ID, model or animation" : motion ? "Row, model or object 84" : system ? "ID or Keyblade name" : "Object ID or command";
+    $("findRow").placeholder=page==="spellPage" ? "Base, Wisdom, Master, Final or row ID" : page==="hitPage" ? "Attack, group 1 or bone 2" : page==="scriptPage" ? "Slot, motion name or trigger" : page==="objectPage" ? "ID, model or animation" : motion ? "Row, model or object 84" : system ? "ID or Keyblade name" : "Object ID or command";
     const path=recordPath(), rows=scenes.get(path), filter=$("findRow").value.trim().toLowerCase();
     overrides=Combat.spawnOverrides(scenes,recipe).get(path);
     const select=$("record"), current=select.value;
@@ -1998,6 +2011,12 @@
           /^slot \d+$/.test(filter) ? row.slots.includes(Number(filter.slice(5))) :
           label.toLowerCase().includes(filter) || users.some(u=>u.model.toLowerCase().includes(filter));
         if (found) select.add(new Option(label,id,false,id===current));
+        continue;
+      }
+      if (page==="spellPage") {
+        const label=id+" · "+row.label;
+        if (/^\d+$/.test(filter) ? id==="magi/"+filter : label.toLowerCase().includes(filter))
+          select.add(new Option(label,id,false,id===current));
         continue;
       }
       const name=(system && systemRows.names.get(id)) || spawnLabel(id,row), label=id+" · "+name;
@@ -2052,11 +2071,141 @@
       } catch(e) {message.textContent=e.message;}
     };
   }
+  function drawSpell(before,after) {
+    const canvas=$("spellView"), ctx=canvas.getContext("2d"), colors=["#88c9ff","#bcf662"];
+    ctx.clearRect(0,0,960,440);
+    const pair=[before,after], shapes=pair.flatMap(r=>r.shapes), target=after.target;
+    if (target) shapes.push(target);
+    const left=Math.max(1,...shapes.map(s=>s.r-s.x),...pair.map(r=>r.group==="blizzard" ? r.values.BlizzardRadius : r.reach));
+    const right=Math.max(1,...shapes.map(s=>s.r+s.x),...pair.map(r=>r.reach));
+    const top=Math.max(1,...shapes.map(s=>s.h+s.y)),bottom=Math.max(1,...shapes.map(s=>s.h-s.y));
+    const scale=Math.min(850/(left+right),305/(top+bottom)), x=480+(left-right)*scale/2,y=220+(top-bottom)*scale/2;
+    function line(x1,y1,x2,y2,color) {
+      ctx.strokeStyle=color;
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+    }
+    const unit=10**Math.floor(Math.log10(150/scale));
+    const bar=unit*(unit*scale<35 ? 5 : unit*scale<70 ? 2 : 1);
+    ctx.lineWidth=1;
+    for (let n=-20;n<=20;n++) {
+      const d=n*bar*scale;
+      line(x+d,55,x+d,383,"#26303d");line(26,y+d,934,y+d,"#26303d");
+    }
+    ctx.lineWidth=2;
+    line(x,55,x,383,"#50647a");line(26,y,934,y,"#50647a");
+    ctx.font="600 24px system-ui";
+    pair.forEach((r,i)=>{
+      const color=colors[i],start=i ? 510 : 32;
+      ctx.fillStyle=color;
+      ctx.fillText((i ? "Edited" : "Original")+" · "+r.phase+(r.tier ? " "+r.tier : ""),start,36);
+      ctx.setLineDash(i ? [] : [12,7]);
+      ctx.lineWidth=4;
+      for (const s of r.shapes) {
+        ctx.beginPath();
+        ctx.ellipse(x+s.x*scale,y-s.y*scale,s.r*scale,s.h*scale,0,0,Math.PI*2);
+        ctx.fillStyle=color+"28";
+        ctx.fill();ctx.strokeStyle=color;ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    });
+    ctx.fillStyle="#edf3f9";
+    ctx.fillRect(x-4,y-4,8,8);
+    if (target) {
+      const tx=x+target.x*scale,ty=y-target.y*scale;
+      const color="#ffbc88";
+      ctx.strokeStyle=color;
+      ctx.strokeRect(tx-target.r*scale,ty-target.h*scale,target.r*2*scale,target.h*2*scale);
+      line(tx-12,ty,tx+12,ty,color);line(tx,ty-12,tx,ty+12,color);
+    }
+    line(32,411,32+bar*scale,411,"#edf3f9");
+    ctx.fillText(bar+" cm",48+bar*scale,419);
+  }
+  function spellLinks(id,group) {
+    const slot=Number(id.slice(5)), form=Math.floor(slot/10), level=1+Math.floor(slot%10/2);
+    const links=$("spellLinks"), msg=$("spellCast"), magc=edited?.magc;
+    links.replaceChildren();
+    msg.textContent="Include 00battle.bin and player motions to inspect cast timings.";
+    const row=magc?.ids.find(r=>spellKeys[magc.field(r,"Id")]===group && magc.field(r,"Level")===level && magc.field(r,"World")===0);
+    if (row===undefined) return;
+    const path="obj/P_EX100"+["","_MAGF","_TRIF","_ULTF"][form]+".mset";
+    links.append(objectButton("Magic row "+row,()=>goToBattle("magc",row,"Command")));
+    const missing=[];
+    for (const kind of slot%2 ? ["Finish"] : ["Ground","Air"]) {
+      const field=kind+"Motion", motion=magc.field(row,field), index=String(motion*4);
+      if (motion===65535 || motion<=0 || kind==="Finish" && form===2) {
+        missing.push("No separate "+kind.toLowerCase()+" cast.");
+        continue;
+      }
+      if (!scenes.has(path)) {msg.textContent="Cast triggers need "+path+".";return;}
+      try {
+        const report=Combat.motionReport(path,scenes.get(path),recipe,index);
+        const casts=report.triggers.filter(t=>t.kind==="frame" && t.type===17 && t.fields.Param1===motion);
+        if (!casts.length) missing.push(kind+" slot "+index+" has no matching cast trigger.");
+        for (const t of casts) links.append(objectButton(kind+" · frame "+t.fields.Frame,()=>openWindow(path,index,t.id)));
+      } catch(e) {missing.push(e.message);}
+    }
+    msg.textContent=missing.join(" ") || "Cast frames use the motion clock. The effect preview starts at cast.";
+  }
+  function spellPanel(id,row) {
+    const group=$("spellGroup").value, from=$("spellFrom"), notice=$("spellNotice");
+    const cursor=$("spellFrame"), stats=$("spellStats"), inputs=$("recordForm").elements;
+    const prev=from.value;
+    from.replaceChildren();
+    for (const [key,r] of scenes.get(Combat.system)) if (key.startsWith("magi/") && key!==id)
+      from.add(new Option(key+" · "+r.label,key,false,key===prev));
+    notice.textContent="";
+    $("copySpell").onclick=()=>{
+      try {
+        if (pendingRow()) throw Error("Apply or revert your pending row edits first.");
+        const result=Combat.copySpell(scenes,recipe,from.value,id,group);
+        if (!result.changes.length) return notice.textContent="These settings already match.";
+        previewChanges(result,spellName(group)+" · "+from.value+" → "+id,"Only "+spellName(group)+" fields change on "+row.label+".");
+      } catch(e) {notice.textContent=e.message;}
+    };
+    $("blockedLabel").hidden=group!=="reflect";
+    $("spellHelp").textContent={
+      fire:"Local flame cross section. Lifetime 44 runs for 42 frames. Final finishers use a 450 cm inner radius. Centers use ground casts.",
+      blizzard:"One straight shot, starting at frame zero. Reach includes the leading edge. No wall, homing, recoil or spread. Turn is in radians.",
+      thunder:"One bolt and its column after the delay. Ground check is the distance used to choose ground or air.",
+      cure:"Horizontal healing area at cast. The radius is exclusive. Height differences are ignored.",
+      magnet:"Pull area about the spell center. The 16-frame lead precedes rise and hold. Forms add an inner volume. Fade has no pull.",
+      reflect:"Barrier for 55 frames, then a burst based on blocked hits and this row’s thresholds. The last phase adds 20 cm to both axes."
+    }[group];
+    spellLinks(id,group);
+    function draw() {
+      const draft=pendingRow();
+      $("discardSpell").hidden=!draft;
+      $("spellGroup").disabled=$("findRow").disabled=$("record").disabled=draft;
+      try {
+        const blocks=group==="reflect" ? $("spellBlocks").valueAsNumber : 0;
+        const field=k=>row.field(k,inputs[k].valueAsNumber,true);
+        const target=$("spellProbe").open ? {x:$("targetX").valueAsNumber,y:$("targetY").valueAsNumber,
+          r:$("targetR").valueAsNumber,h:$("targetH").valueAsNumber} : undefined;
+        const effect=(get,frame)=>Combat.spellEffect(id,group,get,frame,blocks,target);
+        cursor.max=Math.max(0,effect(row.field,0).length-1,effect(field,0).length-1);
+        const frame=cursor.valueAsNumber, a=effect(row.field,frame), b=effect(field,frame);
+        $("spellCounter").textContent=frame+" / "+cursor.max;
+        $("spellView").hidden=false;
+        drawSpell(a,b);
+        const label=r=>r.phase+" · "+Number(r.reach.toFixed(2))+" cm reach · "+r.length+" frames"+(target ? r.overlap ? " · Overlap" : " · Outside" : "");
+        stats.replaceChildren(node("span","Original · "+label(a),"accent"),node("strong","Edited · "+label(b)));
+        $("spellView").setAttribute("aria-label",stats.textContent);
+      } catch(e) {
+        $("spellView").hidden=true;
+        stats.textContent=e.message;
+      }
+    }
+    $("spellProbe").ontoggle=$("spellProbe").oninput=draw;
+    $("recordFields").oninput=$("spellBlocks").oninput=cursor.oninput=draw;
+    draw();
+  }
   function recordFields() {
     const path=recordPath(), id=$("record").value, row=scenes.get(path)?.get(id);
     const body=$("recordFields");
     body.replaceChildren();
     body.oninput=null;
+    $("discardSpell").hidden=true;
+    $("spellGroup").disabled=$("findRow").disabled=$("record").disabled=false;
     hitPanel(path,id,row);
     triggerPanel(path,id,row);
     relatedRecords(id,row);
@@ -2071,9 +2220,12 @@
       $("enemySearch").value=object;
       show("enemyPage");
     };
+    $("spellPanel").hidden=$("spellCopy").hidden=page!=="spellPage" || !row;
     $("recordForm").hidden=!row;
     if (!row) return;
-    const edits=recipe.edits.filter(([n,r])=>n!==path || r!==id);
+    const fields=page==="spellPage" ? Combat.spellGroups[$("spellGroup").value] : row.fields;
+    const edits=recipe.edits.filter(([n,r,key])=>n!==path || r!==id || !fields.includes(key));
+    $("undoRow").textContent=page==="spellPage" ? "Restore spell" : "Restore row";
     $("undoRow").disabled=edits.length===recipe.edits.length;
     $("undoRow").onclick=()=>change({...recipe,edits},"row reset");
     $("recordForm").onsubmit=e=>{
@@ -2086,10 +2238,10 @@
       if (object!==null && body.querySelector('[name="Object"]').valueAsNumber!==object) $("findRow").value="";
       if (!change({...recipe,edits:next},usesTableFile(page) ? id+" edit" : "encounter edit")) $("findRow").value=filter;
     };
-    for (const k of row.fields) {
+    for (const k of fields) {
       const tr=body.insertRow(), old=row.field(k);
       const current=recipe.edits.find(([n,r,f])=>n===path && r===id && f===k);
-      tr.insertCell().textContent=row.slots || page==="hitPage" ? k.replace(/([a-z])([A-Z])/g,"$1 $2") : k;
+      tr.insertCell().textContent=row.slots || page==="hitPage" || page==="spellPage" ? k.replace(/([a-z])([A-Z])/g,"$1 $2") : k;
       tr.insertCell().textContent=old;
       const box=node("input");
       Object.assign(box,{name:k,type:"number",step:"any",value:current ? row.field(k,current[3],true) : old,required:true});
@@ -2098,10 +2250,11 @@
       if (current) box.className="accent";
       tr.insertCell().append(box);
     }
+    if (page==="spellPage") spellPanel(id,row);
   }
   $("hitFile").onchange=$("scriptFile").onchange=$("movementTable").onchange=$("systemTable").onchange=$("archive").onchange=()=>{$("findRow").value="";listRecords();};
   $("findRow").oninput=listRecords;
-  $("record").onchange=recordFields;
+  $("discardSpell").onclick=$("record").onchange=recordFields;
   $("table").onchange=fields;
   $("search").oninput=$("field").onchange=listRows;
   $("change").onsubmit=e=>{e.preventDefault();edit($("value").valueAsNumber);};

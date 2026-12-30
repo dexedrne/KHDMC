@@ -221,6 +221,13 @@ td button{padding:5px 9px}tr.active{background:#23322c}
 hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 #changes:empty:before{content:"No changes yet.";color:var(--dim)}
 #preview{padding:15px;border-radius:8px;background:#11151b;margin:12px 0}
+#spellProbe{margin:12px 0}#spellView{width:100%;display:block;background:var(--bg);border-radius:8px;margin:10px 0}
+#spellPanel .row{gap:6px}
+#spellStats{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#spellStats strong{display:block;color:var(--green)}
+#spellLinks{margin:10px 0}
+#spellLinks button{font-size:13px;padding:6px 9px}
+#spellCopy label{display:block;margin:12px 0}
 #recordFields input{margin:0;padding:5px;min-width:68px}
 #recordFields td:first-child{width:35%}#recordFields td{overflow-wrap:anywhere}#recordForm table{table-layout:fixed}#systemLinks{margin:10px 0}
 #preview b{color:var(--green);font-size:22px}
@@ -249,7 +256,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="mpPage">Magic &amp; MP</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="mpPage">Magic &amp; MP</button><button data-page="spellPage">Spell tuning</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -448,7 +455,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Spell cost<select id="costRow"></select></label>
 <label>Scope<select id="costScope"><option value="row">Linked command</option><option value="spell">All levels and worlds</option></select></label>
 <label>New cost<input id="spellCost" type="number" min="0" max="255" placeholder="0–255"></label>
-<button id="previewCost">Preview cost</button></div>
+<button id="previewCost">Preview cost</button><button id="tuneSpell">Tune base effect</button></div>
 <small>255 spends all MP. Each command affects every Magic row using it.</small>
 <p id="mpStats" class="accent"></p>
 <small>Choose the party row for charge time. Equipped abilities count automatically. Add MP Rage (412) or Haste (413, 421, 422) to test your ability settings.</small>
@@ -610,6 +617,11 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </div>
 <div id="recordPage" class="grid" hidden>
 <section>
+<div id="spellPage" hidden>
+<h2>Spell tuning</h2>
+<p>Open <code>03system.bin</code> to edit one spell at a time. Choose a form, level and normal or finisher row. Some spells share the normal row or have no finisher.</p>
+<label>Spell<select id="spellGroup"></select></label>
+</div>
 <div id="systemPage" hidden>
 <h2>Equipment &amp; commands</h2>
 <p>Open <code>03system.bin</code> to edit stats, items, battle commands and ability boosts. Search by ID or original Keyblade name. Apply a row before following a link.</p>
@@ -645,6 +657,25 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="actions" style="margin-top:12px"><button id="toObject" hidden>View object</button><button id="toScripts" hidden>View enemy scripts</button></div>
 <div id="systemLinks" class="actions"></div>
 <p id="systemNote" hidden></p>
+<div id="spellPanel" hidden>
+<label id="blockedLabel">Blocked hits<input id="spellBlocks" type="number" value="5" min="0" step="1"></label>
+<details id="spellProbe"><summary>Test a target</summary>
+<div class="fields">
+<label>Forward (cm)<input id="targetX" type="number" value="1400" step="any"></label>
+<label>Up (cm)<input id="targetY" type="number" value="0" step="any"></label>
+<label>Radius (cm)<input id="targetR" type="number" value="30" min="0" step="any"></label>
+<label>Half height (cm)<input id="targetH" type="number" value="80" min="0" step="any"></label>
+</div>
+<small>The marker shows the target in the cast plane. Overlap checks geometry at one frame. It ignores damage and invincibility. Cure uses only the forward distance. Reflect checks the burst.</small>
+</details>
+<div class="row"><label for="spellFrame">Frame after cast</label><output id="spellCounter"></output></div>
+<input id="spellFrame" type="range" value="0" min="0">
+<canvas id="spellView" width="960" height="440" role="img" aria-label="Original and edited spell area"></canvas>
+<p id="spellStats" role="status"></p>
+<small id="spellHelp"></small>
+<div id="spellLinks" class="actions"></div>
+<small id="spellCast"></small>
+</div>
 <div id="hitPanel" hidden>
 <h3 id="shapeTitle"></h3>
 <canvas id="shapeView" width="960" height="420" role="img" aria-label="Local X and Z offsets with collision radii"></canvas>
@@ -717,9 +748,15 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <h2 id="recordTitle">Encounter fields</h2>
 <p id="recordHint">Values use the original file units. Check IDs and flags before building.</p>
 <form id="recordForm" hidden>
-<div class="actions"><button class="primary">Apply row</button><button id="undoRow" type="button">Restore row</button></div>
+<div class="actions"><button class="primary">Apply row</button><button id="discardSpell" type="button" hidden>Discard draft</button><button id="undoRow" type="button">Restore row</button></div>
 <table><thead><tr><th>Field</th><th>Base</th><th>Edited</th></tr></thead><tbody id="recordFields"></tbody></table>
 </form>
+<div id="spellCopy" hidden>
+<hr><h3>Copy spell settings</h3>
+<label>Source row<select id="spellFrom"></select></label>
+<button id="copySpell">Preview copy</button>
+<p id="spellNotice" role="status"></p>
+</div>
 <div id="hitBatch" hidden>
 <hr>
 <h3>Scale collision sizes</h3>
@@ -823,7 +860,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.43 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.44 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

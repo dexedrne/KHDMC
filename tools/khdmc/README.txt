@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.43
+KHDMC Combat Tools 1.44
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -260,6 +260,61 @@ enemy row order, starting at row 0 for the roster. The --chain report
 includes contact.sweep. A mismatch adds "matchups" to contact.failed
 and exits with code 2. The comparison CSV is for analysis. Use the
 lvpm table CSV for importing level edits.
+
+Tune spell effects
+------------------
+
+1. Open 03system.bin and choose Spell tuning. Select Blizzard and
+   magi/0 (Base, level 1 normal). Open examples/frost.json as a recipe
+   and return to Spell tuning. The edited shot lasts 28 frames,
+   travels 70 cm per frame and has a 100 cm radius. Its leading edge
+   reaches 1,990 cm. The original reaches 1,240 cm.
+2. Expand Test a target. Leave Forward at 1400, Up at 0, Radius at 30
+   and Half height at 80. Move Frame after cast to 20. The green shot
+   overlaps the target. The dashed blue original is still short.
+3. Edit any displayed value to preview it. Apply row keeps the visible
+   fields in your recipe. Discard draft returns to the recipe. Restore
+   spell resets only that spell on the selected row.
+4. To build the example yourself, start with a blank recipe, choose
+   magi/2 as the source for magi/0 and select Preview copy. Review
+   the three Blizzard changes. Apply them together or cancel.
+5. With 00battle.bin and compatible player motions loaded, the links
+   below the diagram open the world 0 Magic row and matching cast
+   events. A motion needs a frame trigger of type 17 whose first
+   parameter matches the motion ID. Some modified motions have none.
+   Magic & MP also links back through Tune base effect.
+
+The magi sheet holds 24 records. Base uses rows 0–5, Wisdom 10–15,
+Master 20–25 and Final 30–35. Each pair covers a level from 1 to 3.
+The first row is normal, the second a finisher. Master uses the normal
+row for both casts. Some spells lack a separate finisher. Editing an
+unused row has no effect until a script reads it. CSV export includes
+all six spells. Burst2Hits and Burst3Hits are integers. All other
+fields are 32-bit decimals. Use nonnegative values.
+
+The preview draws one local cross section. The origin is the effect
+center or projectile start. Frames start at zero. A target is an
+upright cylinder in the same plane. Overlap tests geometry only.
+
+- Fire uses the ground ring centers and treats lifetime 44 as 42
+  active frames. Height is half height.
+- Blizzard follows a single straight path without walls or homing.
+  Travel ends after lifetime minus one steps. Turn is in radians.
+- Thunder draws one bolt and column at the impact point after a delay.
+- Cure checks the target center strictly inside the horizontal radius.
+- Magnet pulls during the 16-frame lead, rise and hold. The fade has
+  no pull. Forms also have an inner volume after the lead.
+- Reflect shows a 55-frame barrier and checks the burst against a
+  target. Set Blocked hits to test the two thresholds in this row.
+  The second burst phase adds 20 cm to both axes. The preview uses
+  the local table values, including form-specific thresholds.
+
+--spell-view takes a magi row, spell name, frame and blocked hit count.
+Optionally add forward position, vertical position, radius and half
+height in cm. A recipe may come last. The JSON report includes the
+shapes and, with a target, the overlap result. --copy-spell takes two
+magi rows and fire, blizzard, thunder, cure, magnet, reflect or all.
+Use preview or a new JSON filename, then an optional input recipe.
 
 Edit spell costs and test MP
 ----------------------------
@@ -991,6 +1046,11 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/boost-chain.json ../examples/fire-finish.json
+    node combat.js "/path/to/mod" --spell-view magi/0 blizzard 20 0 1400 0 30 80 ../examples/frost.json
+    node combat.js "/path/to/mod" --spell-view magi/0 reflect 83 10
+    node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard preview
+    node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard frost.json
+    node combat.js "/path/to/mod" --export-csv magi spells.csv frost.json
     node combat.js "/path/to/mod" --mp ../examples/casts.json ../examples/quick-charge.json
     node combat.js "/path/to/mod" --spell-cost 0 spell 7 preview ../examples/quick-charge.json
     node combat.js "/path/to/mod" --spell-cost 0 spell 7 fire.json ../examples/quick-charge.json
@@ -1236,7 +1296,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.42.
+Open project reads projects saved by Tools 1.0 through 1.43.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1732,7 +1792,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.43.0-GMod.zip
+extract KHDMC-Combat-Tools-1.44.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

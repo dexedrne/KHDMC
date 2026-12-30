@@ -177,6 +177,69 @@ async function test() {
     assert.equal(sys.get("stat/123").field("Attack"),0);
   }
   {
+    const data=Buffer.alloc(148+2*124);
+    data.writeUInt32LE(36);
+    data.writeUInt32LE(272,4);
+    data.writeUInt32LE(148,12);
+    for (const pos of [148,272]) {
+      data.writeFloatLE(44,pos+8);
+      data.writeFloatLE(30,pos+16);
+      data.writeFloatLE(pos===148 ? 70 : 40,pos+20);
+      data.writeFloatLE(80,pos+24);
+      data.writeFloatLE(280,pos+56);
+      data.writeInt32LE(5,pos+100);
+      data.writeInt32LE(10,pos+112);
+    }
+    const make=()=>bar([["pref",bar([["magi",data]])]]);
+    const b=make(),api=createCombatTools({...tools.data,files:{[system]:[b.length,createHash("sha256").update(b).digest("hex")]}});
+    const parse=bytes=>api.encounter(system,new DataView(Uint8Array.from(bytes).buffer));
+    const rows=parse(b),scenes=new Map([[system,rows]]);
+    assert.deepEqual([...rows.keys()],["magi/0","magi/2"]);
+    const field=rows.get("magi/0").field;
+    assert.equal(field("Burst3Hits"),10);
+    const a=api.copySpell(scenes,api.blank(),"magi/2","magi/0","blizzard");
+    assert.deepEqual(a.changes,[["magi/0","BlizzardSpeed",40,70]]);
+    const {recipe}=api.importCsv(null,a.recipe,"Row,Burst2Hits,FireRadius\nmagi/0,2,215.5",scenes);
+    const csv=api.exportCsv(null,recipe,"magi",scenes);
+    assert.equal(api.importCsv(null,recipe,csv,scenes).changes.length,0);
+    const changed=(await api.build(()=>b,recipe)).get("installed/"+system);
+    const expected=Buffer.from(b);
+    expected.writeFloatLE(70,64+272+20);
+    expected.writeFloatLE(215.5,64+272);
+    expected.writeInt32LE(2,64+272+100);
+    assert.deepEqual(Buffer.from(changed),expected);
+    const restored=await api.recover(()=>b,[system],()=>changed);
+    assert.deepEqual((await api.build(()=>b,restored)).get("installed/"+system),changed);
+    for (const bad of ["FireRadius,-1","Burst3Hits,2.5","MagnetHold,1e55"]) {
+      const [key,v]=bad.split(",");
+      assert.throws(()=>api.importCsv(null,recipe,"Row,"+key+"\nmagi/0,"+v,scenes));
+    }
+    for (const offset of [148,147,276,396]) {
+      data.writeUInt32LE(offset,4);
+      assert.throws(()=>parse(make()),/spell record/);
+    }
+    assert.throws(()=>api.copySpell(scenes,recipe,"magi/0","magi/2","ice"));
+    const effect=(s,f,x=0,y=0,hits=0)=>api.spellEffect("magi/0",s,field,f,hits,{x,y,r:30,h:80});
+    assert.equal(effect("fire",42).phase,"ended");
+    assert.equal(effect("blizzard",20,910).overlap,true);
+    assert.equal(effect("blizzard",20,911).overlap,false);
+    assert.equal(effect("blizzard",20,800,161).overlap,false);
+    assert.equal(effect("blizzard",20,800).reach,1240);
+    assert.equal(effect("cure",0,279,1000).overlap,true);
+    assert.equal(effect("cure",0,280).overlap,false);
+    assert.deepEqual([0,1,4,5,9,10].map(n=>effect("reflect",0,0,0,n).tier),[0,1,1,2,2,3]);
+    assert.throws(()=>effect("reflect",1,0,0,-1));
+    assert.throws(()=>effect("fire",-1));
+    assert.throws(()=>effect("bad",0));
+    const view=(group,frame,fields)=>api.spellEffect("magi/0",group,k=>fields[k] ?? 0,frame,5);
+    assert.deepEqual(view("thunder",4,{ThunderDelay:4,ThunderDuration:2,ThunderColumnHeight:200}).shapes.map(s=>s.y),[0,200]);
+    assert.equal(view("magnet",17,{MagnetRise:0.5,MagnetHold:0.5,MagnetFade:1}).phase,"fade");
+    const burst={Burst2Hits:5,Burst3Hits:10,Burst2Radius:80,ReflectBurstTime:2,ReflectEndTime:2};
+    assert.equal(view("reflect",56,burst).shapes[0].r,80);
+    assert.equal(view("reflect",57,burst).shapes[0].r,100);
+    assert.equal(view("reflect",59,burst).phase,"ended");
+  }
+  {
     // A nested preference archive with a null pointer, a shared slot and out-of-order slots.
     const party=Buffer.alloc(20+2*52), growth=Buffer.alloc(12+2*68);
     [4,0,72,20,20].forEach((n,i)=>party.writeUInt32LE(n,i*4));
