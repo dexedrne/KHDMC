@@ -112,6 +112,8 @@
     $("objectList").replaceChildren();
     $("objectSource").value="";
     scenes=records;
+    poseFiles=new Map(list.filter(f=>f.name.endsWith(".skrp")).map(f=>[relative(f),f]));
+    activePose=undefined;
     $("archive").replaceChildren();
     $("scriptFile").replaceChildren();
     $("hitFile").replaceChildren();
@@ -1919,7 +1921,143 @@
     return tr;
   }
   $("mpDiff").replaceChildren(...Array.from($("inDiff").options,o=>o.cloneNode(true)));
+  let poseFiles=new Map(), activePose, expectedFrames;
+  const poseName=path=>path.replace(/\.mset$/,".skrp");
+  const mpScenes=()=>activePose ? new Map([...scenes,[activePose.path,activePose.data]]) : scenes;
+  async function readPose(path,file=poseFiles.get(path)) {
+    if (!file || activePose?.file===file) return;
+    if (file.size>536870912) throw Error("Pose exceeds 512 MiB.");
+    const source=scenes, data=new DataView(await file.arrayBuffer());
+    if (source!==scenes) throw Error("Source changed. Load the pose again.");
+    activePose={path,file,data};
+  }
+  input("choosePose","poseFile",async ([file])=>{
+    const path="obj/"+file.name;
+    if (!path.endsWith(".skrp") || !scenes.has(path.slice(0,-5)+".mset"))
+      throw Error("Name the SKRP pose after its loaded motion file, for example B_MU100.skrp.");
+    await readPose(path,file);
+    poseFiles.set(path,file);
+    runMp();
+    status("Loaded "+file.name+". Check the motion slot and contact preview.");
+  });
+  function windowList(value) {
+    const list=$("mpWindow"), choices=[new Option("No automatic contacts","")];
+    for (const [path,rows] of scenes) {
+      if (!Combat.isMotion(path) || !scenes.has(path.replace(/\.mset$/,".mdlx"))) continue;
+      for (const [id,row] of rows) if (Combat.isHit(row)) {
+        const [slot,,index]=id.split("/");
+        choices.push(new Option(path.slice(4,-5)+" · "+slot+" · "+row.motion.names[0]+" #"+index,path+"#"+id));
+      }
+    }
+    if (value && !choices.some(o=>o.value===value)) choices.push(new Option("Missing · "+value,value));
+    list.replaceChildren(...choices);
+    list.value=value;
+  }
+  function keyRow(k) {
+    const tr=testRow($("mpKeys"),k,{frame:"Target frame",x:"Left in cm",y:"Up in cm",z:"Forward in cm",guard:"Guard",dodge:"Dodge"},"position",runMp);
+    for (const el of tr.querySelectorAll("input")) if (["x","y","z"].includes(el.name)) {
+      el.min=-100000;el.max=100000;el.step="any";
+    }
+    return tr;
+  }
+  function setTarget(w) {
+    $("mpWindow").value=w ? w.path+"#"+w.row : "";
+    $("mpKeys").replaceChildren();
+    expectedFrames=w?.expectFrames;
+    for (const key of w?.keys || []) keyRow(key);
+    $("targetFrame").value=0;
+  }
+  $("mpAddKey").onclick=()=>{
+    const last=testInputs($("mpKeys")).at(-1);
+    const tr=keyRow({...last,frame:last.frame+10});
+    runMp();
+    tr.querySelector("input").focus();
+  };
+  $("mpKeys").oninput=runMp;
+  $("mpWindow").onchange=async ()=>{
+    expectedFrames=undefined;
+    const [path]=$("mpWindow").value.split("#");
+    if (path && !$("mpKeys").rows.length) keyRow({frame:0,x:0,y:0,z:120,guard:false,dodge:false});
+    runMp();
+    try {await readPose(poseName(path));runMp();} catch(e) {status(e.message,true);}
+  };
+  function paintWindow({input,original,edited}) {
+    const {path,row}=input.window, model=path.replace(/\.mset$/,".mdlx");
+    const w=edited.window, slider=$("targetFrame");
+    slider.max=Math.max(original.window.end,w.end,w.keys.at(-1).frame,input.events.at(-1).frame);
+    const buttons=$("targetLinks");
+    buttons.replaceChildren(objectButton("Slot "+row.split("/")[0],()=>openWindow(path,row.split("/")[0],row)),
+      objectButton("Group "+w.group,()=>goToHits(model,"Attack · group "+w.group+" ·")),
+      objectButton("Attack "+w.id,()=>goToAttack(String(w.id),path+"#"+row)));
+    const list=$("targetResults");
+    list.replaceChildren();
+    for (const [label,win] of [["Original",original.window],["Edited",w]]) {
+      const title=node("p",label+" · frames "+win.start+"–"+(win.end-1)+" · "+units(win.contacts.length,"contact"),"accent");
+      list.append(title);
+      for (const h of win.contacts) {
+        const note=h.hit?.saved || (h.result==="attack" ? "−"+h.hit.lost+" HP" : h.result);
+        const button=objectButton("F"+h.frame+" · "+note+" · "+h.hp+" HP · "+h.mp+" MP",()=>{
+          slider.value=h.frame;
+          drawWindow();
+        });
+        button.title=h.shape+(h.hit ? " · SubId "+h.hit.sub : "");
+        list.append(button);
+      }
+    }
+    drawWindow();
+  }
+  function drawWindow() {
+    const w=mpRun?.edited.window;
+    if (!w) return;
+    const frame=Number($("targetFrame").value),point=Combat.windowPoint(w,frame);
+    const canvas=$("targetView"),ctx=canvas.getContext("2d"), hit=w.contacts.find(h=>h.frame===frame);
+    const color=point.dodge ? "#c6adff" : point.guard ? "#78daff" : "#ddf6ff";
+    const value=hit ? hit.result : !point.active ? "Outside window" : point.dodge ? "Dodge" : point.shape ? "In reach" : "Clear";
+    $("targetNote").textContent="F"+frame+" · "+value+" · "+[point.x,point.y,point.z].map(n=>Math.round(n)).join(", ")+" cm";
+    let extent=200;
+    const windows=[mpRun.original.window,w];
+    for (const k of w.keys) extent=Math.max(extent,Math.abs(k.x)+30,Math.abs(k.z)+30,Math.abs(k.y)+200);
+    for (const win of windows) for (const s of win.shapes) for (const [x,y,z] of s.track || [s.at])
+      extent=Math.max(extent,Math.abs(x)+s.r,Math.abs(y)+s.h,Math.abs(z)+s.r);
+    const scale=202/extent;
+    ctx.clearRect(0,0,960,480);
+    ctx.font="bold 24px system-ui";
+    for (const side of [false,true]) {
+      const origin=side ? 720 : 240;
+      const u=(x,z)=>origin+(side ? z : -x)*scale,v=(y,z)=>252-(side ? y : z)*scale;
+      ctx.fillStyle="#b7c7dc";ctx.fillText(side ? "Side  +Y" : "Top  +Z",origin-210,34);
+      ctx.lineWidth=2;ctx.strokeStyle="#354356";
+      ctx.beginPath();ctx.moveTo(origin-216,252);ctx.lineTo(origin+216,252);ctx.moveTo(origin,44);ctx.lineTo(origin,462);ctx.stroke();
+      for (const win of windows) {
+        if (frame<win.start || frame>=win.end) continue;
+        const edited=win===w;
+        ctx.setLineDash(edited ? [] : [10,8]);
+        ctx.strokeStyle=edited ? "#bcf662" : "#ffb575";ctx.lineWidth=4;
+        for (const s of win.shapes) {
+          const [x,y,z]=s.at ?? s.track[frame-win.start];
+          ctx.beginPath();ctx.ellipse(u(x,z),v(y,z),s.r*scale,(side ? s.h : s.r)*scale,0,0,Math.PI*2);
+          if (edited) {ctx.fillStyle="#bcf6621a";ctx.fill();}
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);ctx.beginPath();ctx.strokeStyle="#91b6d3";ctx.lineWidth=3;
+      for (const k of w.keys) ctx.lineTo(u(k.x,k.z),v(k.y,k.z));
+      ctx.stroke();
+      const px=u(point.x,point.z),py=v(point.y,point.z);
+      const radius=Math.max(4.5,30*scale);
+      ctx.beginPath();
+      if (side) {
+        ctx.strokeStyle=color;ctx.lineCap="round";ctx.lineWidth=2*radius;
+        ctx.moveTo(px,py);ctx.lineTo(px,py-170*scale);ctx.stroke();
+        ctx.lineCap="butt";
+      } else {
+        ctx.fillStyle=color;ctx.arc(px,py,radius,0,Math.PI*2);ctx.fill();
+      }
+    }
+  }
+  $("targetFrame").oninput=drawWindow;
   function setMp(c) {
+    setTarget(c.window);
     $("mpDefenseOn").checked=!!c.defense;
     $("mpEnemy").value=c.defense?.enemyLevel ?? 99;
     $("mpDiff").value=c.defense?.difficulty ?? "Standard";
@@ -1948,6 +2086,7 @@
     $("noMp").hidden=ready;
     $("mpPanel").hidden=!ready;
     if (!ready) return;
+    windowList($("mpWindow").value);
     const player=$("mpPlayer"), party=$("mpParty");
     player.replaceChildren(...edited.plrp.ids.map(id=>new Option(id+" · Char "+edited.plrp.field(id,"Character"),id,false,id===player.value)));
     party.replaceChildren(...[...scenes.get(Combat.system)].filter(([id])=>id.startsWith("prty/")).map(([id,row])=>
@@ -1963,11 +2102,19 @@
     }
   }
   function compareMp(input) {
-    return {input,original:Combat.runMp(original,scenes,Combat.blank(),input),edited:Combat.runMp(original,scenes,recipe,input)};
+    const records=mpScenes();
+    return {input,original:Combat.runMp(original,records,Combat.blank(),input),edited:Combat.runMp(original,records,recipe,input)};
   }
   function runMp() {
     const body=$("mpInputs"), status=$("mpStatus");
-    const hasAttack=Array.from(body.rows).some(tr=>tr.querySelector("select").value==="attack");
+    const linked=!!$("mpWindow").value, keys=$("mpKeys");
+    $("targetPath").hidden=!linked;
+    $("targetPreview").hidden=true;
+    $("targetError").textContent="";
+    $("targetLinks").replaceChildren();
+    $("mpAddKey").disabled=keys.rows.length>=64;
+    for (const tr of keys.rows) tr.querySelector("button").disabled=keys.rows.length===1;
+    const hasAttack=linked || Array.from(body.rows).some(tr=>tr.querySelector("select").value==="attack");
     if (hasAttack) $("mpDefenseOn").checked=true;
     const defend=$("mpDefenseOn").checked;
     $("mpDefenseOn").disabled=hasAttack;
@@ -2004,17 +2151,24 @@
       const health=track ? {level:optional("hpLevel"),form:$("hpForm").value,hp:optional("hpStart"),
         allies:testInputs($("hpAllies")).map(a=>({...a,mp:a.mp ?? undefined,maxMp:a.maxMp ?? undefined}))} : undefined;
       const defense=defend ? {enemyLevel:optional("mpEnemy"),difficulty:$("mpDiff").value,armor:ids("mpArmor")} : undefined;
-      mpRun=compareMp(Combat.mpCase({events,health,defense,stock:$("mpStock").disabled ? undefined : ids("mpStock"),player:Number($("mpPlayer").value),party:Number($("mpParty").value),
+      const [path,row]=$("mpWindow").value.split("#");
+      const window=linked ? {path,row,keys:testInputs(keys),expectFrames:expectedFrames} : undefined;
+      mpRun=compareMp(Combat.mpCase({events,health,defense,window,stock:$("mpStock").disabled ? undefined : ids("mpStock"),player:Number($("mpPlayer").value),party:Number($("mpParty").value),
         mp:optional("mpStart"),maxMp:optional("mpMax"),maxHp:optional("mpHp"),gear:ids("mpGear"),extraItems:ids("mpExtras")}));
-      const {failed,steps}=mpRun.edited, count=steps.filter(s=>s.matches!==null).length;
+      const {failed,steps}=mpRun.edited, count=steps.filter(s=>s.matches!==null).length+Number(!!expectedFrames);
       status.className=failed.length ? "warn" : "accent";
       status.textContent=failed.length ? "Failed MP checks at events "+failed.join(", ") : count ? "MP checks passed · "+count : "No MP checks set.";
     } catch(e) {
       status.className="warn";
       status.textContent=e.message;
     }
+    if (linked && !mpRun) $("targetError").textContent=status.textContent;
     for (const id of ["saveMp","saveMpRun","mpPin","exportMp"]) $(id).disabled=!mpRun;
     if (mpRun) {
+      if (linked) {
+        $("targetPreview").hidden=false;
+        paintWindow(mpRun);
+      }
       paintMp(mpRun);
       if (track) paintHealth(mpRun);
       if (mpRun.edited.timing) paintItems(mpRun);
@@ -2182,6 +2336,7 @@
     $("recordFields").querySelector("[name=MpChargeTime]").focus();
   };
   for (const id of ["mpClear","mpPin"]) $(id).onclick=()=>{
+    expectedFrames=id==="mpPin" ? mpRun?.edited.window?.contacts.map(h=>h.frame) : undefined;
     for (const tr of $("mpInputs").rows) {
       const step=mpRun?.edited.steps[tr.sectionRowIndex];
       tr.expect=id==="mpPin" ? [step.mp,step.left] : null;
@@ -2193,7 +2348,7 @@
   };
   $("exportMp").onclick=()=>{
     try {
-      download("mp.lua",Combat.mpLua(original,scenes,recipe,mpRun.input));
+      download("mp.lua",Combat.mpLua(original,mpScenes(),recipe,mpRun.input));
       status("Saved MP rules and replay. Call MP.replay() to check the exported sequence.");
     } catch(e) {status(e.message,true);}
   };
@@ -2202,6 +2357,7 @@
   input("openMp","mpFile",async ([file])=>{
     if (file.size>524288) throw Error("MP test exceeds 512 KiB.");
     const c=Combat.mpCase(JSON.parse(await file.text()));
+    if (c.window) await readPose(poseName(c.window.path));
     compareMp(c);
     setMp(c);
     status("MP test loaded. Recipe unchanged.");
@@ -2690,6 +2846,12 @@
     if (Combat.isHit(row) && edited) {
       const attack=String(selected.fields.Param1);
       $("motionAttack").append(objectButton("Attack ID "+attack,()=>goToAttack(attack,path+"#"+id)));
+      if (scenes.has(model) && scenes.has(Combat.system)) $("motionAttack").append(objectButton("Test in Magic & MP",()=>{
+        show("mpPage");
+        $("mpWindow").value=path+"#"+id;
+        $("mpWindow").onchange();
+        $("mpWindow").focus();
+      }));
     }
     if (Combat.isHit(row) && [...scenes.get(model)?.values() || []].some(s=>s.type===6 && s.group===group))
       $("motionHit").append(objectButton("Attack shapes · group "+group,()=>goToHits(model,"Attack · group "+group+" ·")));

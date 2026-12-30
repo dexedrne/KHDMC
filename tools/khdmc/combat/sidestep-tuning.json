@@ -1,0 +1,11 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1000, 2500, 4000, 5500, 7000, 8500],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    ["obj/B_MU100.mdlx", "shape/17", "Radius", 200],
+    ["03system.bin", "sstm/0", "DamageAspir", 100]
+  ]
+}

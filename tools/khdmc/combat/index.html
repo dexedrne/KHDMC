@@ -89,6 +89,18 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #mpInputs input[type=number]{min-width:57px;appearance:textfield}
 #mpInputs input[name=frame]{min-width:72px}
 #mpInputs select{min-width:170px}
+#targetPanel{margin-top:16px}
+#targetView{display:block;width:100%;background:#10151e;border-radius:10px;margin:12px 0}
+#targetResults{max-height:190px;overflow:auto;margin-top:10px}
+#targetResults p{margin:8px 0}
+#targetResults button{font-size:13px;margin:0 6px 6px 0}
+#mpKeys input[type=number]{min-width:46px;appearance:textfield;padding:6px 3px}
+#mpKeys input{margin:0}
+#targetPanel button{padding:7px}
+#targetPanel label{min-width:0;flex:1 1 225px}
+#targetPanel .grid{margin-top:14px}
+#targetPanel .grid>*{min-width:0}
+#targetNote,#targetError{overflow-wrap:anywhere}
 #mpInputs .attackFields:not([hidden]){display:grid;grid-template-columns:1.2fr 1fr;gap:6px;margin-top:6px}
 #mpInputs .attackFields label{font-size:12px;white-space:nowrap}
 #mpInputs .attackFields input[type=number]{display:block;min-width:0}
@@ -590,6 +602,33 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <small>Armor uses stat IDs in slot order. List other gear under Equipment IDs. Guard blocks type 0. Link continues the previous attack for Once More. Wait preserves that link.</small>
 </div>
 <small>Choose the party row for charge time. Equipped abilities count automatically. Add MP Rage (412) or Haste (413, 421, 422) to test your ability settings.</small>
+</section>
+<section id="targetPanel">
+<div class="row"><h2>Enemy hit window</h2>
+<label>Motion · slot · trigger<select id="mpWindow"></select></label>
+<button id="choosePose">Open pose</button><input id="poseFile" type="file" accept=".skrp" hidden></div>
+<small>Load a matching .mset and .mdlx to test one attack range. Moving bones also need a local SKRP pose.</small>
+<div id="targetPath" hidden>
+<div class="grid">
+<div>
+<div class="row"><h3>Target path</h3><button id="mpAddKey">Add position</button></div>
+<p>Enter feet in cm from the attacker. X points left, Y up and Z forward. Movement is linear. Guard and Dodge hold until the next position.</p>
+<div class="list"><table><thead><tr><th>Frame</th><th>X</th><th>Y</th><th>Z</th><th>Guard</th><th>Dodge</th><th></th></tr></thead><tbody id="mpKeys"></tbody></table></div>
+<p>Automatic hits resolve after your action on the same frame. Use edited results also saves contact frames.</p>
+<div id="targetLinks" class="actions"></div>
+</div>
+<div>
+<div id="targetError" class="warn" role="status"></div>
+<div id="targetPreview">
+<h3 id="targetNote"></h3>
+<canvas width="960" height="480" id="targetView" role="img" aria-label="Target path and collision shapes from above and from the side"></canvas>
+<input id="targetFrame" type="range" min="0" value="0" aria-label="Preview frame">
+<small>Orange dashes show original reach. Green shows edited reach. Choose a contact to inspect its frame.</small>
+<div id="targetResults"></div>
+</div>
+</div>
+</div>
+</div>
 </section>
 <div class="grid">
 <section>
@@ -1140,7 +1179,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.56</footer>
+<footer>KHDMC Combat Tools 1.57</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

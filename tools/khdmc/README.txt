@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.56
+KHDMC Combat Tools 1.57
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -942,6 +942,68 @@ Set expect on a step to check HP, including zero after a knockout.
 --incoming prints the hit list and step results. A failed check exits
 with code 2. Invalid inputs exit with code 1.
 
+Test an enemy hit window
+------------------------
+
+1. Open a compatible folder with 00battle.bin, 03system.bin and
+   obj/B_MU100.mset and obj/B_MU100.mdlx. In Magic & MP load
+   examples/sidestep.json as a test. The first hit on frame 6 costs
+   15 HP and cancels the Potion. Guard blocks the repeat on frame 22.
+2. Open examples/sidestep-tuning.json as a recipe. The attack radius
+   drops from 220 to 200 cm. Guard now catches the first hit on frame
+   8. The next hit on frame 24 costs 8 HP and restores 8 MP with the
+   edited MP Rage setting. Dodge avoids the third hit. The Potion
+   takes effect on frame 48, leaving 72 HP.
+3. Select a contact to see both outlines from above and from the side.
+   Edit Target path or choose Add position. Use the Slot, Group and
+   Attack buttons to edit timing, reach and damage. Use edited results
+   saves the expected contact frames along with the MP and HP checks.
+4. For another clip choose Test in Magic & MP in Motion scripts or
+   pick a range under Enemy hit window. Load the matching motion and
+   model. Fixed shapes work directly. For shapes attached to bones,
+   use Open pose with a matching local sorabake SKRP v1 file such as
+   B_MU100.skrp. Include the slot and all active frames. The CLI reads
+   obj/B_MU100.skrp. Keep poses and exports with baked tracks local.
+
+From scripts, run the example and export its rules with your edits.
+
+    node combat.js "/path/to/mod" --mp ../examples/sidestep.json ../examples/sidestep-tuning.json
+    node combat.js "/path/to/mod" --mp-lua ../examples/sidestep.json sidestep.lua ../examples/sidestep-tuning.json
+
+Run this in Lua next to the exported file or the sidestep.lua download.
+
+    local MP = dofile("sidestep.lua")
+    local rows, failed, contacts = MP.replay()
+    assert(#failed == 0 and rows[#rows].hp[1] == 72)
+    assert(contacts[1].frame == 8 and contacts[2].frame == 24)
+    local actor = MP.new(nil, {{frame = 0, z = 260}})
+    actor:step(48, "wait")
+    assert(#actor.contacts == 0)
+
+MP.trace(keys) tests a different path without applying damage.
+MP.new takes optional starting MP and a path. Call step through the
+last frame of interest to collect hits in actor.contacts. Omit the
+path to use the saved one.
+
+In test JSON, set health and defense, then add window with path, row
+and keys as in sidestep.json. Set expectFrames to check the exact
+list, including [] for a clean dodge. Enter 1 to 64 positions from
+frame 0 in increasing order. Use feet relative to the attacker in cm
+with root movement removed. X points left, Y up and Z forward. Missing
+coordinates default to zero. Positions interpolate linearly and hold
+after the final key. Guard and Dodge apply from a key until the next
+key and default to false. Dodge skips contact. A front-facing Guard
+can block type 0 hits and still starts the repeat timer.
+
+The preview isolates one range (trigger 10 or 33, end exclusive) and
+its attack group. It tests spheres and ellipsoids against a 170 cm
+vertical segment with a 30 cm radius. The first overlapping shape
+counts once per eligible frame. Each hit uses its SubId row's Interval
+for the next contact. Zero ends repeats. Automatic contacts follow
+the first action on the same frame. The preview uses your path and
+flags for movement and defense. It skips enemy AI, other attack
+windows, terrain and automatic invincibility frames.
+
 Combine attacks, spells and recovery
 ------------------------------------
 
@@ -994,7 +1056,7 @@ containing id and optional count, guard and linked. Put expected HP
 in expectHp on the event. For fixed damage, keep using "hit" and lost.
 All hits in one attack resolve on its frame. Link carries the last
 damaging contact across Wait. Other actions and blocked contacts
-break the link. Each attack event starts at SubId 0. This simulates
+break the link. Each attack event starts at SubId 0. Manual attack events simulate
 confirmed contacts, without positional checks or invincibility frames.
 
 Tune damage boosts
@@ -2437,7 +2499,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.56.0-GMod.zip
+extract KHDMC-Combat-Tools-1.57.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

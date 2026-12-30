@@ -1973,8 +1973,111 @@ return Drive
     const end=range && range.fields.End!==-1 ? range.fields.End : m.length;
     return {path,slot,use,free,end,length:m.length,source:"motion",trigger:spend.id,range:range?.id};
   }
+  function windowCase(input) {
+    const w=options(input,{path:null,row:null,keys:[],expectFrames:undefined});
+    if (w.expectFrames!==undefined) check(Array.isArray(w.expectFrames) && w.expectFrames.length<=4096 &&
+      w.expectFrames.every((n,i,a)=>between(n,i ? a[i-1]+1 : 0,999999)),"Use increasing expected contact frames.");
+    check(typeof w.path==="string" && archives.has(w.path) && isMotion(w.path) &&
+      archives.has(w.path.replace(/\.mset$/,".mdlx")),"Choose a supported motion with a matching model.");
+    check(typeof w.row==="string" && /^\d+(?:\.\d+)?\/range\/\d+$/.test(w.row),"Choose an attack range.");
+    check(Array.isArray(w.keys) && between(w.keys.length,1,64),"Use 1 to 64 target positions.");
+    let last=-1;
+    w.keys=w.keys.map((key,i)=>{
+      const k=options(key,{frame:null,x:0,y:0,z:0,guard:false,dodge:false});
+      check(between(k.frame,last+1,999999) && (i || !k.frame),"Target frames must increase from frame 0.");
+      check([k.x,k.y,k.z].every(n=>Number.isFinite(n) && Math.abs(n)<=100000),"Use target coordinates within 100000 cm.");
+      check(typeof k.guard==="boolean" && typeof k.dodge==="boolean","Check Guard and Dodge on the target path.");
+      last=k.frame;
+      return k;
+    });
+    return w;
+  }
+  // SKRP v1, as written by sorabake. Row-vector matrices with root movement removed.
+  function poseReader(view,slot,end) {
+    check(view instanceof DataView && view.byteLength>=16 && view.getUint32(0,true)===0x50524b53 &&
+      view.getUint32(4,true)===1,"Load a local SKRP v1 pose for this model.");
+    const n=view.getUint32(8,true),bones=view.getUint32(12,true),header=16+8*n;
+    check(between(n,1,65536) && between(bones,1,16384) && header<=view.byteLength,"Invalid SKRP directory.");
+    let start;
+    for (let i=16;i<header;i+=8) {
+      if (String(view.getUint16(i,true))!==slot) continue;
+      const frames=view.getUint16(i+2,true),off=view.getUint32(i+4,true);
+      check(start===undefined && off>=header && frames>=end && off+frames*bones*48<=view.byteLength,
+        "Invalid or incomplete SKRP pose for slot "+slot+".");
+      start=off;
+    }
+    check(start!==undefined,"SKRP pose needs slot "+slot+".");
+    // Match combatdata.bone_point (3 decimals) then bossdata._hits (1).
+    // Python rounds exact halfway values to even. toFixed rounds away from zero.
+    function rounded(n,digits) {
+      const scale=10**digits,scaled=n*scale;
+      if (Number.isInteger(n*2**(digits+1)) && Math.abs(scaled)%2===0.5)
+        return Math.trunc(scaled)/scale;
+      return Number(n.toFixed(digits));
+    }
+    return (f,b,{X,Y,Z,PositionHeight})=>{
+      check(between(b,0,bones-1),"Missing pose bone "+b+".");
+      const at=start+48*(f*bones+b),m=i=>view.getFloat32(at+4*i,true);
+      const point=[0,1,2].map(i=>X*m(i)+Y*m(i+3)+Z*m(i+6)+m(i+9));
+
+      check(point.every(n=>Number.isFinite(n) && Math.abs(n)<=1000000),"Invalid posed collision center.");
+      return point.map((n,i)=>rounded(rounded(n,3)+(i===1 ? PositionHeight : 0),1));
+    };
+  }
+  function windowPlan(scenes,p,atkp,defense,{path,row,keys}) {
+    const records=scenes.get(path),slot=row.split("/")[0],model=path.replace(/\.mset$/,".mdlx");
+    check(records && scenes.has(model),"Include "+path+" and "+model+" for the enemy window.");
+    check(records.has(row) && isHit(records.get(row)),"Choose a hit trigger in "+path+".");
+    const motion=motionReport(path,records,p,slot);
+    const {Start,End,Param1:id,Param2:group}=motion.triggers.find(t=>t.id===row).fields;
+    const start=Math.max(0,Start),end=End===-1 ? motion.length : Math.min(motion.length,End);
+    check(end>start && end-start<=4096 && end<=1000000,"Choose an active window of up to 4096 frames.");
+    const parts=hitboxes(model,scenes.get(model),p).filter(s=>s.type===6 && s.group===group);
+    check(parts.length && parts.length<=64 && parts.length*(end-start)<=65536,"Choose a group with 1–64 attack shapes and up to 65536 samples.");
+    let pose;
+    const shapes=parts.map(({id,shape,bone,fields:f})=>{
+      check([0,3].includes(shape) && f.Radius>=0 && (shape===3 || f.Height>=0),"Use nonnegative sphere or ellipsoid dimensions on "+id+".");
+      const body={id,bone,r:f.Radius,h:shape===3 ? f.Radius : f.Height};
+      if (bone===16384) body.at=[f.X,f.PositionHeight-f.Y,-f.Z];
+      else {
+        const file=path.replace(/\.mset$/,".skrp");
+        check(scenes.has(file),"Bone "+bone+" needs "+file+" for slot "+slot+".");
+        pose ??= poseReader(scenes.get(file),slot,end);
+        body.track=Array.from({length:end-start},(_,j)=>pose(start+j,bone,f));
+      }
+      return body;
+    });
+    const pattern=defense.pattern({id,count:Math.min(256,end-start)});
+    for (const hit of pattern) hit.interval=atkp.field(hit.row,"Interval");
+    check(pattern[0].power>0,"Choose a damaging attack with positive opening power.");
+    const window={start,end,id,group,shapes,keys,pattern,contacts:[]};
+    let next=start;
+    for (let frame=start;frame<end;frame++) {
+      if (frame<next) continue;
+      const point=windowPoint(window,frame);
+      if (point.dodge || !point.shape) continue;
+      const index=Math.min(pattern.length-1,window.contacts.length),hit=pattern[index];
+      window.contacts.push({frame,index,shape:point.shape,guard:point.guard});
+      if (!hit.interval) break;
+      next=frame+hit.interval;
+    }
+    return window;
+  }
+  function windowPoint({keys,shapes,start,end},frame) {
+    const i=keys.findLastIndex(k=>k.frame<=frame),a=keys[i],b=keys[i+1];
+    const pos=k=>b ? a[k]+(b[k]-a[k])*(frame-a.frame)/(b.frame-a.frame) : a[k];
+    const x=pos("x"),y=pos("y"),z=pos("z");
+    const active=frame>=start && frame<end;
+    // BossRun.touch uses a 170 cm vertical segment with 30 cm radius. Y is up here.
+    const shape=active && shapes.find(s=>{
+      const [sx,sy,sz]=s.at ?? s.track[frame-start];
+      const dy=Math.max(0,y-sy,sy-y-170);
+      return ((sx-x)**2+(sz-z)**2)/(s.r+30)**2+dy**2/(s.h+30)**2<=1;
+    });
+    return {x,y,z,guard:a.guard,dodge:a.dodge,active,shape:shape?.id};
+  }
   function mpCase(input) {
-    const c=options(input,{player:0,party:0,stock:undefined,health:undefined,defense:undefined,mp:null,maxMp:null,maxHp:null,gear:[],extraItems:[],events:[]});
+    const c=options(input,{player:0,party:0,stock:undefined,health:undefined,defense:undefined,window:undefined,mp:null,maxMp:null,maxHp:null,gear:[],extraItems:[],events:[]});
     const valid=(v,min=0)=>Number.isInteger(v) && v>=min && v<=65535;
     check(valid(c.player) && valid(c.party),"Choose a player and party movement row.");
     check([c.maxHp,c.maxMp].every(n=>n===null || valid(n,1)) && (c.mp===null || valid(c.mp)),
@@ -2001,6 +2104,10 @@ return Drive
       check(c.health,"Track party HP to test enemy attacks.");
       c.defense=options(c.defense,{enemyLevel:1,difficulty:"Standard",armor:[]});
       checkDefense(c.defense);
+    }
+    if (c.window!==undefined) {
+      check(c.defense,"Enable defense to link an enemy window.");
+      c.window=windowCase(c.window);
     }
     check(Array.isArray(c.events) && c.events.length && c.events.length<=64,"Use 1 to 64 MP events.");
     let last=-1;
@@ -2077,6 +2184,7 @@ return Drive
       health={levelRow,magic:lvup.field(levelRow,"Magic")+bonuses.magic,party};
     }
     const defense=c.defense && incomingPlan(grid,settings,loadout,health.levelRow,maxHp,c.defense);
+    const window=c.window && windowPlan(scenes,p,atkp,defense,c.window);
     const boost=Math.min(3,copies(411)),leaf=!!copies(402);
     const hasItems=c.events.some(e=>Object.hasOwn(remedies,e.action));
     const timing=hasItems && itemTiming(scenes,p,c.health?.form);
@@ -2112,12 +2220,12 @@ return Drive
       }
       return rule;
     }
-    return {c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell,defense};
+    return {c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell,defense,window};
   }
   function runMp(original,scenes,p,input) {
     return simulateMp(mpPlan(original,scenes,p,input));
   }
-  function simulateMp({c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell,defense}) {
+  function simulateMp({c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell,defense,window}) {
     const failed=[],steps=[],hp=health?.party.map(a=>a.hp);
     let mp=start,charge=0,last=0,leafUntil=0;
     const pending=[],stock=c.stock?.slice(),allyMp=c.health?.allies.map(a=>a.mp ?? null);
@@ -2196,14 +2304,33 @@ return Drive
       if (health) hp[0]-=damage;
       if (!charge) mp=Math.min(maxMp,mp+Math.floor(damage*rage/maxHp+1e-9));
     }
-    let connected=false;
-    for (const {frame,action,attack,paused,lost,expect,expectHp} of c.events) {
+    function settle(frame,paused) {
       // Apply due recovery before this frame's command, even during a recharge pause.
       while (pending.length && pending[0].item.effect<=frame) {
         advance(pending[0].item.effect,paused);
         resolve(pending.shift());
       }
       advance(frame,paused);
+    }
+    let connected=false,cursor=0;
+    function strike(attack,frame,pattern) {
+      const group=receive(defense,attack,frame<leafUntil ? 0 : hp[0],connected,pattern);
+      connected=group.connected;
+      const result=frame<leafUntil ? "Leaf Bracer" : !hp[0] ? "KO" : group.hits.every(h=>h.blocked) ? "Guard" : "attack";
+      for (const hit of group.hits) lose(hit.lost);
+      return {hits:group.hits,result};
+    }
+    function contactsBefore(limit,paused) {
+      while (window && cursor<window.contacts.length && window.contacts[cursor].frame<limit) {
+        const contact=window.contacts[cursor++],{frame,guard,index}=contact;
+        if (frame>last) settle(frame,paused);
+        const {hits,result}=strike({guard,linked:index>0},frame,[window.pattern[index]]);
+        Object.assign(contact,{result,hit:hits[0],hp:hp[0],mp});
+      }
+    }
+    for (const {frame,action,attack,paused,lost,expect,expectHp} of c.events) {
+      contactsBefore(frame,paused);
+      settle(frame,paused);
       const before=mp;
       let command=null,cost=null,result=action,cure,item,hits;
       if (!attack && action!=="wait") connected=false;
@@ -2214,16 +2341,7 @@ return Drive
         charge=0;
         mp=maxMp;
       } else if (attack) {
-        const protectedHit=frame<leafUntil;
-        const group=receive(defense,attack,protectedHit ? 0 : hp[0],connected);
-        hits=group.hits;
-        connected=group.connected;
-        if (protectedHit) result="Leaf Bracer";
-        else if (!hp[0]) result="KO";
-        else {
-          for (const hit of hits) lose(hit.lost);
-          result=hits.every(h=>h.blocked) ? "Guard" : "attack";
-        }
+        ({hits,result}=strike(attack,frame));
       } else if (action==="hit") {
         check(health || lost<=maxHp,"HP lost exceeds max HP.");
         if (frame<leafUntil) result="Leaf Bracer";
@@ -2249,12 +2367,18 @@ return Drive
           if (leaf) leafUntil=frame+60;
         }
       }
+      contactsBefore(frame+1,paused);
       const left=Math.max(0,Math.ceil((charge-1e-6)/rate));
       const matches=expect===null && !expectHp ? null : (expect===null || expect[0]===mp && expect[1]===left) &&
         (!expectHp || expectHp.every((n,j)=>n===hp[j]));
       steps.push({frame,action,command,cost,result,before,mp,left,berserk:charge ? berserk : 0,matches,
         ...(hits ? {hits} : {}),...(item ? {item} : {}),...(allyMp?.some(v=>v!==null) ? {allyMp:[...allyMp]} : {}),
         ...(health ? {hp:[...hp],leaf:Math.max(0,leafUntil-frame),cure} : {})});
+    }
+    contactsBefore(Infinity,false);
+    if (c.window?.expectFrames) {
+      window.matches=JSON.stringify(c.window.expectFrames)===JSON.stringify(window.contacts.map(h=>h.frame));
+      if (!window.matches) failed.push("window");
     }
     for (const entry of pending) {
       advance(entry.item.effect,false);
@@ -2270,11 +2394,73 @@ return Drive
       if (s.matches===false) failed.push(i+1);
     }
     return {items,maxHp,maxMp,start,duration,rate,rage,steps,failed,...(health ? {health} : {}),
-      ...(defense ? {defense:defense.info} : {}),...(timing ? {timing,boost,stock} : {})};
+      ...(window ? {window} : {}),...(defense ? {defense:defense.info} : {}),...(timing ? {timing,boost,stock} : {})};
+  }
+  function windowLua(w,literal,expected) {
+    const shapes=w.shapes.map(s=>[s.id,s.r,s.h,s.at,s.track]);
+    const keys=w.keys.map(k=>`    {frame = ${k.frame}, x = ${k.x}, y = ${k.y}, z = ${k.z}, guard = ${k.guard}, dodge = ${k.dodge}},`);
+    return `
+local first, windowEnd = ${w.start}, ${w.end}
+local shapes = ${literal(shapes)}
+local strikes = ${literal(w.pattern.map(h=>[h.sub,h.type,h.scaled,h.interval]))}
+local expected = ${literal(expected ?? w.contacts.map(h=>h.frame))}
+local path = {
+${keys.join("\n")}
+}
+
+-- Positions are the target's feet in the attacker's local frame (left, up, forward).
+function MP.trace(keys)
+    if keys == nil then keys = path end
+    assert(type(keys) == "table" and #keys > 0 and #keys <= 64, "Expected 1 to 64 positions")
+    local prev = -1
+    for i = 1, #keys do
+        local k = keys[i]
+        assert(type(k) == "table" and whole(k.frame, 999999) and k.frame > prev and (i > 1 or k.frame == 0), "Invalid target frame")
+        prev = k.frame
+        for _, axis in ipairs({"x", "y", "z"}) do
+            local n = k[axis]
+            assert(n == nil or type(n) == "number" and math.abs(n) <= 100000, "Invalid target coordinate")
+        end
+        for _, flag in ipairs({"guard", "dodge"}) do
+            assert(k[flag] == nil or type(k[flag]) == "boolean", "Invalid target flag")
+        end
+    end
+    local frame, i, out = first, 1, {}
+    while frame < windowEnd do
+        while keys[i + 1] and keys[i + 1].frame <= frame do i = i + 1 end
+        local a, b = keys[i], keys[i + 1]
+        local function position(axis)
+            local v = a[axis] or 0
+            if not b then return v end
+            return v + ((b[axis] or 0) - v) * (frame - a.frame) / (b.frame - a.frame)
+        end
+        local x, y, z = position("x"), position("y"), position("z")
+        local delay = 1
+        if not a.dodge then
+            for _, s in ipairs(shapes) do
+                local p = s[4] or s[5][frame - first + 1]
+                local dx, dz = p[1] - x, p[3] - z
+                local dy = math.max(0, y - p[2], p[2] - y - 170)
+                if (dx * dx + dz * dz) / (s[2] + 30)^2 + dy * dy / (s[3] + 30)^2 <= 1 then
+                    local j = math.min(#strikes, #out + 1)
+                    out[#out + 1] = {frame = frame, shape = s[1], guard = a.guard == true, index = j}
+                    delay = strikes[j][4]
+                    if delay <= 0 then return out end
+                    break
+                end
+            end
+        end
+        frame = frame + delay
+    end
+    return out
+end
+`;
   }
   function mpLua(original,scenes,p,input) {
     const plan=mpPlan(original,scenes,p,input);
-    const {c,maxHp,maxMp,start,duration,rate,rage,berserk,health,leaf,timing,conversion,defense}=plan;
+    const {c,maxHp,maxMp,start,duration,rate,rage,berserk,health,leaf,timing,conversion,defense,window}=plan;
+    if (window) check(window.pattern.every(h=>Number.isSafeInteger(h.scaled*defense.info.ratio)),
+      "Damage Control exceeds the precise calculation range.");
     const {steps}=simulateMp(plan);
     const party=health?.party ?? [];
     // Only numbers, booleans and fixed action/outcome names go into the module.
@@ -2285,7 +2471,7 @@ return Drive
         check(/^[A-Za-z0-9 /-]+$/.test(n),"Invalid MP action or outcome.");
         return JSON.stringify(n);
       }
-      check(typeof n==="boolean" || Number.isFinite(n) && n>=0,"Check MP settings before Lua export.");
+      check(typeof n==="boolean" || Number.isFinite(n),"Check MP settings before Lua export.");
       return String(n);
     }
     const rules=[];
@@ -2353,7 +2539,7 @@ local function recover(values, caps, gains, radius, positions)
     end
 end
 
-function MP.new(start)
+${window ? windowLua(window,literal,c.window.expectFrames) : ""}function MP.new(start${window ? ", keys" : ""})
     if start == nil then start = ${start} end
     assert(whole(start, maxMp), "Invalid initial MP")
     local hp = ${literal(health?.party.map(a=>a.hp))}
@@ -2428,7 +2614,25 @@ function MP.new(start)
         advance(frame, paused)
     end
 
-    function actor:step(frame, action, opts)
+${window ? `    local trace, cursor = MP.trace(keys), 1
+    actor.contacts = {}
+    local function contactsBefore(limit, paused)
+        while trace[cursor] and trace[cursor].frame < limit do
+            local c = trace[cursor]
+            if c.frame > last then settle(c.frame, paused) end
+            if c.frame < shield or hp[1] == 0 then
+                c.result, connected = hp[1] == 0 and "KO" or "Leaf Bracer", false
+            else
+                local hits
+                hits, c.result = receive({strikes[c.index]}, 1, c.guard, cursor > 1)
+                c.hit = hits[1]
+            end
+            c.hp, c.mp = hp[1], mp
+            actor.contacts[cursor] = c
+            cursor = cursor + 1
+        end
+    end
+` : ""}    function actor:step(frame, action, opts)
         assert(whole(frame, 9007199254740991 - use - 30) and frame > last, "Expected an increasing whole frame")
         local rule = actions[action]
         assert(rule or action == "attack" or action == "hit" or action == "fill" or action == "wait", "Action missing from MP export")
@@ -2454,7 +2658,7 @@ function MP.new(start)
                 assert(type(n) == "number" and n >= 0 and n <= 100000, "Invalid ally distance")
             end
         end
-        settle(frame, paused)
+${window ? "        contactsBefore(frame, paused)\n" : ""}        settle(frame, paused)
         local before, result, item, hits = mp, action
         if not pattern and action ~= "wait" then connected = false end
         local dead = hp and hp[1] == 0
@@ -2500,7 +2704,7 @@ function MP.new(start)
                 end
             end
         end
-        return {frame = frame, action = action, result = result, before = before, mp = mp,
+${window ? "        contactsBefore(frame + 1, paused)\n" : ""}        return {frame = frame, action = action, result = result, before = before, mp = mp,
             left = math.max(0, math.ceil((charge - 1e-6) / rate)), charging = charge > 0,
             berserk = charge > 0 and berserk or 0,
             hp = copy(hp), allyMp = copy(allies), leaf = hp and math.max(0, shield - frame) or nil,
@@ -2523,7 +2727,7 @@ function MP.replay()
         rows[i] = actor:step(e[1], e[2], opts)
     end
     -- A later hit may cancel an item or knock out its user before recovery.
-    actor:step(events[#events][1] + use + 30, "wait")
+    actor:step(${window ? "math.max(windowEnd, events[#events][1] + use + 30)" : "events[#events][1] + use + 30"}, "wait")
     for i, row in ipairs(rows) do
         local e, item = events[i], row.item
         row.matches = matches({row.mp, row.left}, e[5]) and matches(row.hp, e[6]) and
@@ -2531,7 +2735,10 @@ function MP.replay()
             row.result == e[9] and row.berserk == e[10] and (row.leaf or false) == e[11]
         if not row.matches then failed[#failed + 1] = i end
     end
-    return rows, failed
+${window ? `    local ok = #actor.contacts == #expected
+    for i, h in ipairs(actor.contacts) do if h.frame ~= expected[i] then ok = false end end
+    if not ok then failed[#failed + 1] = "window" end
+    return rows, failed, actor.contacts` : "    return rows, failed"}
 end
 return MP
 `;
@@ -2601,10 +2808,10 @@ return MP
     const info={items,levelRow,maxHp,defense,general,threshold,ratio,strength,cap,floor,stat};
     return {info,pattern,second:items.includes(415),once:items.includes(416)};
   }
-  function receive(plan,attack,hp,connected) {
+  function receive(plan,attack,hp,connected,pattern=plan.pattern(attack)) {
     const {threshold,ratio}=plan.info,hits=[];
     if (!attack.linked || !hp) connected=false;
-    for (const hit of plan.pattern(attack)) {
+    for (const hit of pattern) {
       if (!hp) break;
       const before=hp, blocked=attack.guard && hit.type===0;
       const base=blocked ? 0 : hit.base, scaled=blocked ? 0 : hit.scaled;
@@ -3541,7 +3748,7 @@ return MP
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,windowPoint,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -3637,7 +3844,18 @@ if (typeof require === "function" && require.main===module) {
       const simulate=recipe==="--mp" ? Combat.runMp : recipe==="--volley" ? Combat.runVolley :
         recipe==="--spread" ? Combat.spreadTest : Combat.runIncoming;
       const input=readRecipe(out);
-      if ((recipe==="--mp" || recipe==="--mp-lua") && Combat.mpCase(input).events.some(e=>Object.hasOwn(Combat.remedies,e.action))) {
+      const mp=(recipe==="--mp" || recipe==="--mp-lua") && Combat.mpCase(input);
+      if (mp && mp.window) {
+        const key=mp.window.path,model=key.replace(/\.mset$/,".mdlx"),pose=key.replace(/\.mset$/,".skrp");
+        for (const file of [key,model]) scenes.set(file,Combat.encounter(file,await Combat.source(read,file)));
+        const file=path.join(root,pose);
+        if (fs.existsSync(file)) {
+          if (fs.statSync(file).size>536870912) throw Error("Pose exceeds 512 MiB.");
+          const buf=fs.readFileSync(file);
+          scenes.set(pose,new DataView(buf.buffer,buf.byteOffset,buf.length));
+        }
+      }
+      if (mp && mp.events.some(e=>Object.hasOwn(Combat.remedies,e.action))) {
         const key=Combat.itemMotion(input.health?.form);
         if (Combat.archivePaths.includes(key) && fs.existsSync(path.join(root,key)))
           scenes.set(key,Combat.encounter(key,await Combat.source(read,key)));

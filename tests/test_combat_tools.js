@@ -1097,6 +1097,56 @@ assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 2
       c.maxMp=100;
       assert.deepEqual(c.events.map(e=>e.frame),[0,40]);
       const run=(opts={})=>catalog.runMp(defenseView,scenes,p,{...c,...opts});
+      {
+        const path="obj/B_TEST.mset",model="obj/B_TEST.mdlx",row="1/range/0";
+        const api=createCombatTools({...catalog.data,files:{...catalog.data.files,[path]:[1,""],[model]:[1,""]}});
+        const fields=f=>({fields:Object.keys(f),field:k=>f[k]});
+        const volume={type:6,group:4,bone:16384,shape:0,...fields({X:0,Y:-50,Z:-10,Radius:20,Height:10,PositionHeight:0})};
+        const data=new Map(scenes);
+        data.set(model,new Map([["shape/0",volume]]));
+        data.set(path,new Map([[row,{kind:"range",type:10,motion:{slots:["1"],length:10,names:["Test"]},
+          ...fields({Start:1,End:9,Param1:7,Param2:4})}]]));
+        const view=new DataView(defenseView.buffer.slice(0));
+        api.tune(view,{...p,edits:[["atkp","1","Interval",2],["atkp","1","Type",0]]});
+        const keys=[{frame:0,z:90},{frame:3,z:60,guard:true},{frame:5,z:55,dodge:true},{frame:7,z:50}];
+        const input={...c,events:[{frame:9,action:"wait"}],window:{path,row,keys,expectFrames:[3,7]}};
+        const simulate=opts=>api.runMp(view,data,p,{...input,window:{...input.window,...opts}});
+        assert.deepEqual(simulate().failed,[]);
+        assert.deepEqual(simulate().window.contacts.map(h=>[h.frame,h.guard]),[[3,true],[7,false]]);
+        assert.deepEqual(simulate({expectFrames:[]}).failed,["window"]);
+        for (const opts of [{keys:[]},{keys:[keys[1]]},{keys:[keys[0],keys[0]]},{keys:[{frame:0,x:Infinity}]},
+          {path:"../B_TEST.mset"},{row:"1/frame/0"},{expectFrames:[7,3]}]) assert.throws(()=>simulate(opts));
+        luaCheck(api.mpLua(view,data,p,input),`
+local rows,bad,contacts=M.replay()
+assert(#bad==0 and #contacts==2 and contacts[1].frame==3 and contacts[2].frame==7)
+assert(#M.trace({{frame=0,y=100}})==0)
+assert(not pcall(M.trace,{{frame=1}}))
+`);
+        const sys=new Map(data.get(system));
+        sys.set("item/1",{itemType:0,field:k=>({Command:201,Flag1:40,Flag0:0})[k]});
+        sys.set("cmd/201",{field:k=>k==="Execute" ? 3 : 1});
+        data.set(system,sys);
+        const twice={...input,window:{path,row,keys:[{frame:0,z:200}]},
+          events:[{frame:0,action:"item/1"},{frame:40,action:"item/1"}]};
+        assert.equal(api.runMp(view,data,p,twice).steps[1].item.outcome,"used");
+        luaCheck(api.mpLua(view,data,p,twice),"local rows=M.replay();assert(rows[2].item.outcome=='used')");
+        volume.bone=0;
+        assert.throws(()=>simulate(),/B_TEST.skrp/);
+        const pose=new DataView(new ArrayBuffer(24+10*48));
+        data.set("obj/B_TEST.skrp",pose);
+        assert.throws(()=>simulate(),/SKRP/);
+        [0x50524b53,1,1,1,1+10*65536,24].forEach((n,i)=>pose.setUint32(i*4,n,true));
+        for (let i=0;i<10;i++) {
+          const at=24+i*48;
+          pose.setFloat32(at+16,-1,true);
+          pose.setFloat32(at+40,21.7498,true);
+          pose.setFloat32(at+44,i-7,true);
+        }
+        assert.deepEqual(simulate({keys:[{frame:0,z:50}]}).window.contacts.map(h=>h.frame),[7]);
+        assert.equal(simulate().window.shapes[0].track[0][1],71.8);
+        data.set("obj/B_TEST.skrp",new DataView(pose.buffer.slice(0,-1)));
+        assert.throws(()=>simulate(),/incomplete/);
+      }
       const result=run();
       assert.deepEqual(result.steps.map(s=>s.hp[0]),[1,0]);
       assert.deepEqual(result.steps.flatMap(s=>s.hits.map(h=>h.saved)),["Second Chance","Once More",null]);
