@@ -1088,6 +1088,26 @@ assert(a:step(7,"wait").hits[1].frame==7)
       assert.deepEqual(edit.recipe.edits.slice(0,-1),strength.edits);
       assert.equal(run({limit:10,delay:2}).contact.breakout.landed.damage,10);
       assert.throws(()=>fit(early,"2"),/Choose a row/);
+      assert.deepEqual(catalog.breakoutRows(trace.contact),[
+        {id:"1",frame:2,gain:2,uses:1},{id:"0",frame:5,gain:2,uses:2}
+      ]);
+      // A second check can still fire after the original escape was prevented.
+      const strict={limit:2,delay:2,expectDamage:10,expect:0};
+      assert.throws(()=>fit(strict,"1"),/Even zero/);
+      const both=fit(strict,"all");
+      assert.equal(both.maxCut,2);
+      assert.deepEqual(both.changes,[["atkp/1","RevengeDamage",2,1],["atkp/0","RevengeDamage",2,0]]);
+      assert.equal(both.uses,3);
+      assert.deepEqual(both.after,{frame:null,landed:edit.after.landed,failed:[]});
+      assert.deepEqual(fit(strict,"0,1"),both);
+      assert.deepEqual(fit(early,"all").changes,[["atkp/1","RevengeDamage",2,1],["atkp/0","RevengeDamage",2,1]]);
+      assert.equal(fit(early,"all").maxCut,1);
+      for (const bad of ["0,0","1,2","0,","all,1","",null]) assert.throws(()=>fit(strict,bad));
+      assert.throws(()=>fit({...strict,start:2},"all"),/Even zero/);
+      assert.equal(run(strict).contact.breakout.frame,4);
+      luaCheck(catalog.controllerLua(view,chainScenes,both.recipe,trial(strict)),`
+local _,failed,actor=M.replay()
+assert(#failed==0 and actor.landed.damage==10 and actor.meter.ko==9 and actor.meter.frame==nil)`);
       assert.throws(()=>fit({...early,start:4},"1"),/Even zero/);
       assert.throws(()=>fit({...early,drain:true},"0"),/already land/);
       assert.throws(()=>simulate({breakout:early}),/Choose an enemy/);

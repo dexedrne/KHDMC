@@ -1070,11 +1070,21 @@
   const landedText=t=>units(t.hits,"hit")+" landed · "+t.power+" power"+
     (t.damage===undefined ? "" : " · "+t.damage+" HP lost");
   const escapeText=b=>(b.frame===null ? "no breakout" : "breakout at F"+b.frame)+" · "+landedText(b.landed);
+  function updateFit() {
+    const group=$("breakRow").value==="all";
+    $("balancePanel").hidden=!group;
+    $("fitBreak").disabled=group && !$("balanceRows").querySelector("input:checked");
+    $("fitError").textContent="";
+  }
+  $("breakRow").onchange=$("balanceRows").onchange=updateFit;
   $("fitBreak").onclick=()=>{
     try {
-      const edit=Combat.fitBreakout(original,chainScenes(),recipe,chainRun.input,$("breakRow").value);
+      const row=$("breakRow").value;
+      const selected=row==="all" ? Array.from($("balanceRows").querySelectorAll("input:checked"),box=>box.value).join(",") : row;
+      const edit=Combat.fitBreakout(original,chainScenes(),recipe,chainRun.input,selected);
       previewChanges(edit,"Keep hits through F"+edit.through,
-        "Changes every use of attack row "+edit.row+" ("+units(edit.uses,"hit")+" in this combo). Current · "+
+        "Changes every use of "+units(edit.changes.length,"attack row")+" ("+units(edit.uses,"hit")+" in this combo). "+
+        "Largest reduction · "+units(edit.maxCut,"point")+". Current · "+
         escapeText(edit.before)+". Preview · "+escapeText(edit.after)+". "+
         (edit.after.failed.length ? "Failed contact checks · "+edit.after.failed.join(", ")+". Saved checks stay fixed." :
           "No failed contact checks."),false);
@@ -1094,11 +1104,23 @@
       $("breakSummary").textContent="Original · "+summary(original)+" / Edited · "+summary(edited);
       const {events,trigger}=report.breakout;
       const current=edited.contact.breakout,select=$("breakRow"),prior=select.value;
-      const choices=new Map(current.events.filter(e=>e.add>0).map(e=>[e.row,e.add]));
+      const choices=Combat.breakoutRows(edited.contact);
+      const body=$("balanceRows"),off=new Set(Array.from(body.querySelectorAll("input:not(:checked)"),box=>box.value));
       select.replaceChildren();
-      for (const [row,add] of choices) select.add(new Option(row+" · +"+add,row,false,row===prior));
-      $("fitError").textContent="";
-      $("breakFit").hidden=contactSide!=="edited" || !choices.size || current.landed.hits===edited.contact.hits.length || current.frame===null;
+      body.replaceChildren();
+      for (const {id,frame,gain,uses} of choices) {
+        if (frame<current.frame) select.add(new Option(id+" · +"+gain,id,false,id===prior));
+        const tr=body.insertRow(),label=node("label"),box=node("input");
+        box.type="checkbox";
+        box.value=id;
+        box.checked=!off.has(id);
+        label.append(box,"Row "+id);
+        tr.insertCell().append(label);
+        for (const v of ["F"+frame,"+"+gain,uses]) tr.insertCell().textContent=v;
+      }
+      if (choices.length>1) select.add(new Option("Balance rows","all",false,prior==="all"));
+      $("breakFit").hidden=contactSide!=="edited" || !select.length || current.landed.hits===edited.contact.hits.length || current.frame===null;
+      updateFit();
       $("breakTrigger").hidden=!trigger;
       $("breakTrigger").onclick=()=>openWindow(breakout.delay.path,breakout.delay.slot,trigger);
       const rows=$("breakRows");
@@ -1248,6 +1270,8 @@
       cos:$("chainCos").valueAsNumber,gear:ids("chainGear"),extraItems:ids("chainExtras"),presses,...contactInput()});
   }
   function setChain(c) {
+    $("balanceRows").replaceChildren();
+    $("breakRow").replaceChildren();
     $("contactOn").checked=!!c.contact;
     $("chainBlade").value=c.contact?.blade ?? "";
     $("bladeKeys").replaceChildren();

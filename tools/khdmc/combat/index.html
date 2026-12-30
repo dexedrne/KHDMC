@@ -176,6 +176,9 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #chainPanel p,#chainLimits{overflow-wrap:anywhere}
 #chainLimits{font-size:14px;color:var(--blue)}
 #chainPanel .list{margin-bottom:12px}
+#balanceRows label{display:block;cursor:pointer}
+#balanceRows input{margin:0 8px 0 0}
+#breakFit .actions{align-items:end}
 #chainPanel input[type=number]{padding:7px 4px;margin-top:0}
 #chainPanel .list input[type=number]{min-width:62px;appearance:textfield}
 #chainInputs td{padding:5px}
@@ -588,8 +591,13 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p id="breakSummary" role="status"></p>
 <div class="list"><table><thead><tr><th>Frame</th><th>Event</th><th>Revenge added</th><th>Meter</th><th>Limit</th></tr></thead><tbody id="breakRows"></tbody></table></div>
 <div id="breakFit" hidden>
-<p>Keep the combo going through its last hit or KO. Preview the smallest reduction to one attack row. Every use of the row shares the change.</p>
+<p>Keep the combo going through the final hit or KO. Edits apply to every use of a row.</p>
 <div class="actions"><label>Attack row<select id="breakRow"></select></label><button id="fitBreak">Preview revenge edit</button></div>
+<div id="balancePanel" hidden>
+<p>Choose which rows can change. The preview keeps the largest reduction as small as possible. Later hits may fill the meter again after the first escape is delayed.</p>
+<div class="list"><table><thead><tr><th>Allow edits</th><th>First hit</th><th>Gain per hit</th><th>Uses</th></tr></thead>
+<tbody id="balanceRows"></tbody></table></div>
+</div>
 <p class="warn" id="fitError" role="status"></p>
 </div>
 <small>Choose an added value to edit RevengeDamage. Landed totals stop at the first escape or KO. The hit timeline below shows the full combo.</small>

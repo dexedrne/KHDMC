@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.67
+KHDMC Combat Tools 1.68
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -228,6 +228,50 @@ From scripts, preview the change and save it to a new recipe.
 
     node combat.js "/path/to/mod" --fit-breakout ../examples/breakout-chain.json 154 preview ../examples/breakout-tuning.json
     node combat.js "/path/to/mod" --fit-breakout ../examples/breakout-chain.json 154 fitted.json ../examples/breakout-tuning.json
+
+Balance revenge across several attacks
+---------------------------------------
+
+Start with a blank recipe and open examples/balance-chain.json.
+The meter starts at 93. The first hit adds 8 on frame 16, so the
+boss can escape at 36. Lowering just that row to zero still lets
+the second hit fill the meter on 42 and cause an escape at 62.
+
+1. Under Boss breakout, choose Edited. Set Attack row to Balance
+   rows. The list includes later hits that could trigger an escape
+   once the first check passes. It excludes rows first used on or
+   after the final hit frame or KO. Clear a box to protect that row.
+2. Leave both rows checked and choose Preview revenge edit. Rows
+   153 and 154 each change from 8 to 3. The meter reaches 99 after
+   two hits. The finisher lands at 71, then the boss can escape at
+   91. HP lost rises from 17 to 65. The finisher row stays unchanged.
+3. Apply to update the recipe. Undo restores both values together.
+   Every use of an edited row shares its new gain, even in other
+   combos. Save the recipe to keep it.
+
+The tool minimizes the largest reduction to any selected row. For
+ties, it restores as much as possible to each row in first-hit order.
+It checks repeat hits, drain and KO by replaying the chain. If even
+zero gains cannot keep the combo going, the recipe stays unchanged.
+The row choices only control the current preview.
+
+From scripts, use all for eligible rows or a comma-separated list
+without spaces. A single number still edits just that row.
+
+    node combat.js "/path/to/mod" --fit-breakout ../examples/balance-chain.json all preview
+    node combat.js "/path/to/mod" --fit-breakout ../examples/balance-chain.json 153,154 balanced.json
+    node combat.js "/path/to/mod" --chain ../examples/balance-chain.json balanced.json
+    node combat.js "/path/to/mod" --controller-lua ../examples/balance-chain.json balanced.lua balanced.json
+
+Run beside the exported controller.
+
+    local Balanced = dofile("balanced.lua")
+    local _, failed, actor = Balanced.replay()
+    assert(#failed == 0 and actor.meter.frame == 91)
+    assert(actor.landed.hits == 3 and actor.landed.damage == 65)
+
+Breakout timing and Lua
+-----------------------
 
 Use a fixed delay or select a loaded motion and slot to read its
 first frame trigger 28. Edit trigger 28 opens the shared motion.
@@ -3061,7 +3105,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.67.0-GMod.zip
+extract KHDMC-Combat-Tools-1.68.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

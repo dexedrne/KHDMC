@@ -1,0 +1,11 @@
+{
+  "presses": [
+    {"frame": 0, "expect": 151},
+    {"frame": 22, "expect": 153},
+    {"frame": 48, "expect": 155}
+  ],
+  "contact": {
+    "breakout": {"start": 93, "limit": 100, "delay": 20, "expect": 91, "expectDamage": 65},
+    "enemy": {"row": 48, "level": 20, "playerLevel": 50, "expectDamage": 65}
+  }
+}
