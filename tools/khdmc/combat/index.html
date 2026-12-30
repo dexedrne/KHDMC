@@ -89,6 +89,12 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #mpInputs input[type=number]{min-width:57px;appearance:textfield}
 #mpInputs input[name=frame]{min-width:72px}
 #mpInputs select{min-width:170px}
+#mpInputs .attackFields:not([hidden]){display:grid;grid-template-columns:1.2fr 1fr;gap:6px;margin-top:6px}
+#mpInputs .attackFields label{font-size:12px;white-space:nowrap}
+#mpInputs .attackFields input[type=number]{display:block;min-width:0}
+#mpPanel label:has(#mpDefenseOn){display:block;margin-top:8px}
+#mpResults small{overflow-wrap:anywhere}
+#mpPanel .list tr:has(.attackFields:not([hidden])){background:#14181e}
 #mpInputs input:disabled{opacity:.4}
 #spellCost{max-width:95px}
 #mpCosts{margin:14px 0 8px;align-items:flex-end}#mpCosts label{display:grid}
@@ -573,12 +579,22 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <small>255 spends all MP. Each command affects every Magic row using it.</small>
 <p id="mpStats" class="accent"></p>
 <label><input type="checkbox" id="hpOn"> Track party HP, Cure and Leaf Bracer</label>
+<label><input type="checkbox" id="mpDefenseOn"> Include armor and enemy attacks</label>
+<div id="mpDefense" hidden>
+<div class="fields">
+<label>Enemy level<input type="number" id="mpEnemy" value="99" min="1" max="99"></label>
+<label>Difficulty<select id="mpDiff"></select></label>
+<label>Armor stat IDs<input id="mpArmor" placeholder="9 35 35 35"></label>
+</div>
+<p id="mpDefenseStats"></p>
+<small>Armor uses stat IDs in slot order. List other gear under Equipment IDs. Guard blocks type 0. Link continues the previous attack for Once More. Wait preserves that link.</small>
+</div>
 <small>Choose the party row for charge time. Equipped abilities count automatically. Add MP Rage (412) or Haste (413, 421, 422) to test your ability settings.</small>
 </section>
 <div class="grid">
 <section>
 <div class="row"><h2>Cast sequence</h2><button id="mpAdd">Add event</button></div>
-<p>Select a spell, item or event. Item frames start the motion. To limit stock, enter up to eight IDs above, repeating IDs for extra uses. Enter damage after defense. With HP tracking, Leaf Bracer can prevent the loss. Pause freezes recharge between the previous frame and this one.</p>
+<p>Select a spell, item or event. Item frames start the motion. To limit stock, enter up to eight IDs above, repeating IDs for extra uses. Choose Enemy attack for damage from an attack ID or Take hit for a fixed HP loss. Each attack applies its hits on one frame. Pause freezes recharge between the previous frame and this one.</p>
 <div class="list"><table><thead><tr><th>Frame</th><th>Action</th><th>HP lost</th><th>Pause</th><th></th></tr></thead><tbody id="mpInputs"></tbody></table></div>
 <p id="mpStatus" role="status"></p>
 <div class="actions"><button id="mpPin">Use edited results</button><button id="mpClear">Clear checks</button></div>
@@ -587,7 +603,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section>
 <h2>MP after each event</h2>
 <p>Blue shows available MP. Orange shows recharge progress. Choose a frame to edit its Magic row or a cost to edit the linked command.</p>
-<div class="list"><table><thead><tr><th>Frame</th><th>Original</th><th>Edited</th><th>Cost</th></tr></thead><tbody id="mpResults"></tbody></table></div>
+<div class="list"><table><thead><tr><th>Frame</th><th>Original</th><th>Edited</th><th>Cost / ID</th></tr></thead><tbody id="mpResults"></tbody></table></div>
 <p id="mpSummary"></p>
 <small>Assumes valid casts at the frames you enter. Only item motions lock commands. Spell damage is separate. With player motions loaded, select an edited result to try that loadout and charge state for a whole combo.</small>
 </section>
@@ -623,7 +639,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section>
 <div class="row"><h2>Incoming damage</h2><div class="actions">
 <button id="openIncoming">Open test</button><input id="incomingFile" type="file" accept=".json" hidden>
-<button id="saveIncoming">Save test</button><button id="saveIncomingRun">Save results</button></div></div>
+<button id="saveIncoming">Save test</button><button id="saveIncomingRun">Save results</button><button class="primary" id="incomingMp">Use in Magic &amp; MP</button></div></div>
 <p>Test a sequence of enemy hits against one player. Use attack IDs from Attack links. Start with the player row’s HP or enter a maximum and starting HP.</p>
 <div class="fields" id="incomingSetup">
 <label>Player row<select id="inPlayer"></select></label>
@@ -635,7 +651,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Armor stat IDs<input id="inArmor" placeholder="9 35 35 35"></label>
 <label>Extra ability IDs<input id="inExtras" placeholder="415 416 542"></label>
 </div>
-<small>Armor uses up to four Equipment stats rows in slot order. The test uses general resistance and the KHDMC damage multipliers. Critical uses 400% with full HP.</small>
+<small>Armor uses up to four Equipment stats rows in slot order. The test uses general resistance and the KHDMC damage multipliers. Critical uses 400% with full HP. Use in Magic &amp; MP copies this setup and spaces attacks 40 frames apart.</small>
 <div id="incomingLinks" class="actions" style="margin-top:12px"></div>
 </section>
 <div class="grid">
@@ -1124,7 +1140,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.55</footer>
+<footer>KHDMC Combat Tools 1.56</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

@@ -1,0 +1,18 @@
+{
+  "mp": 0,
+  "maxHp": 60,
+  "stock": [1],
+  "extraItems": [415, 416, 542, 412, 402],
+  "health": {"level": 50},
+  "defense": {"enemyLevel": 99, "armor": [9, 35, 35, 35]},
+  "events": [
+    {"frame": 0, "action": "attack", "attack": {"id": 1971, "count": 3, "guard": true}, "expectHp": [37], "expect": [15, 0]},
+    {"frame": 40, "action": "attack", "attack": {"id": 1978, "count": 2, "guard": true}, "expectHp": [37], "expect": [15, 0]},
+    {"frame": 80, "action": "attack", "attack": {"id": 1971, "count": 6}, "expectHp": [5], "expect": [36, 0]},
+    {"frame": 120, "action": "attack", "attack": {"id": 1978}, "expectHp": [1], "expect": [39, 0]},
+    {"frame": 122, "action": "item/1", "expectHp": [1], "expect": [39, 0], "expectItem": ["used", 140, 170]},
+    {"frame": 170, "action": 18, "expectHp": [55], "expect": [9, 0]},
+    {"frame": 229, "action": "attack", "attack": {"id": 1971}, "expectHp": [55], "expect": [9, 0]},
+    {"frame": 230, "action": "attack", "attack": {"id": 1971}, "expectHp": [42], "expect": [18, 0]}
+  ]
+}

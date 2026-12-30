@@ -1090,6 +1090,42 @@ assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 2
       commands.writeUInt16LE(2,off+2);
       commands[off+28]=i ? 255 : 12;
     }
+    {
+      const raw=bar([["cmd",commands],["item",armor],["pref",bar([["prty",party],["sstm",settings]])]]);
+      const scenes=new Map([[system,catalog.encounter(system,new DataView(Uint8Array.from(raw).buffer))]]);
+      const c=catalog.incomingMp({enemyLevel:99,armor:[9,35,35,35],...lethal});
+      c.maxMp=100;
+      assert.deepEqual(c.events.map(e=>e.frame),[0,40]);
+      const run=(opts={})=>catalog.runMp(defenseView,scenes,p,{...c,...opts});
+      const result=run();
+      assert.deepEqual(result.steps.map(s=>s.hp[0]),[1,0]);
+      assert.deepEqual(result.steps.flatMap(s=>s.hits.map(h=>h.saved)),["Second Chance","Once More",null]);
+      const test=catalog.incomingMp({enemyLevel:99,armor:[9,35,35,35],attacks:[
+        {id:7,count:3,guard:true,expect:16},{id:8,guard:true,expect:15}]});
+      const check=run({...test,maxMp:100});
+      assert.deepEqual(check.failed,[2]);
+      assert.deepEqual(check.steps[0].hits.map(h=>h.lost),[22,22,0]);
+      assert.equal(check.steps[1].result,"Guard");
+      const follow={frame:60,action:"attack",attack:{id:8,linked:true}};
+      assert.equal(run({events:[c.events[0],{frame:50,action:"wait"},follow]}).steps[2].hp[0],1);
+      assert.equal(run({events:[c.events[0],{frame:50,action:"fill"},follow]}).steps[2].hp[0],0);
+      for (const options of [{health:undefined},{defense:undefined},{defense:{enemyLevel:100}},
+        {events:[{frame:1,action:"attack",attack:{id:7,linked:true}}]},
+        {events:[{frame:1,action:"attack",attack:{id:7},lost:3}]},
+        {events:[{frame:1,action:"hit",attack:{id:7}}]},
+        {events:[{frame:1,action:"attack",attack:{id:7,count:0}}]}]) assert.throws(()=>run(options));
+      luaCheck(catalog.mpLua(defenseView,scenes,p,c),`
+local rows, bad = M.replay()
+assert(#bad == 0 and rows[1].hits[2].saved == "Once More" and rows[2].hp[1] == 0)
+local a = M.new()
+for _, opts in ipairs({{id = 99}, {id = 7, count = 3}, {id = 8, linked = true}, {id = 7, guard = 1}}) do
+    assert(not pcall(a.step, a, 0, "attack", opts))
+end
+assert(a:step(0, "attack", {id = 7, guard = true}).hits[1].saved == "Second Chance")
+assert(a:step(1, "attack", {id = 8, linked = true}).hp[1] == 1)
+assert(a:step(2, "attack", {id = 8}).hp[1] == 0)
+`);
+    }
     const spells=new DataView(Uint8Array.from(bar([["plrp",player],["bons",bonus],["lvup",level],
       ["fmlv",form],["ptya",routes],["magc",magic]])).buffer);
     const supports=Buffer.from(armor);

@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.55.0"
+RELEASE = "KHDMC-Combat-Tools-1.56.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -88,6 +88,8 @@ def packages():
         "examples/anti.json": tool("combat/anti.json"),
         "examples/drive-chain.json": tool("combat/drive-chain.json"),
         "examples/drive-tuning.json": tool("combat/drive-tuning.json"),
+        "examples/last-stand.json": tool("combat/last-stand.json"),
+        "examples/last-stand-tuning.json": tool("combat/last-stand-tuning.json"),
         "examples/mp.json": tool("combat/mp.json"),
         "examples/mp-tuning.json": tool("combat/mp-tuning.json"),
         "examples/rescue.json": tool("combat/rescue.json"),
@@ -116,7 +118,7 @@ def packages():
         "examples/equipment.json": tool("combat/equipment.json"),
         "examples/keyblades.json": tool("combat/keyblades.json"),
     }
-    for name in ("battle.js", "run.js", "duel.lua", "contacts.lua", "style-demo.lua", "combat-demo.lua", "mp-demo.lua"):
+    for name in ("battle.js", "run.js", "duel.lua", "contacts.lua", "style-demo.lua", "combat-demo.lua", "mp-demo.lua", "survival-demo.lua"):
         files["scripts/" + name] = tool(name)
     for name in ("battle.lua", "profiles.lua"):
         files["scripts/" + name] = sources[LUA + "kh2sora/core/" + name]
@@ -147,10 +149,11 @@ def lua_pack(folder, files):
                if name.endswith(".lua") or name.endswith(".txt")}
     editor = ROOT / TOOLS / "combat"
     with TemporaryDirectory() as tmp:
-        for name in ("style", "drive", "mp"):
+        for name in ("style", "drive", "mp", "last-stand"):
+            mode = "mp" if name == "last-stand" else name
             output = Path(tmp) / (name + ".lua")
             case = [] if name == "style" else [editor / (name + ".json")]
-            run(["node", editor / "combat.js", folder, "--" + name + "-lua", *case, output,
+            run(["node", editor / "combat.js", folder, "--" + mode + "-lua", *case, output,
                  editor / (name + "-tuning.json")], check=True)
             scripts[output.name] = output.read_bytes()
     return scripts

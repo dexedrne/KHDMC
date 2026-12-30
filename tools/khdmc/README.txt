@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.55
+KHDMC Combat Tools 1.56
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -15,6 +15,16 @@ Axel starts with 276 Drive points. Leave reach on frame 4 and he has
 points needed for Wisdom. The example sets 16 drain per hit and awards
 four style points per point of attack power. Change onHit to plug in
 your own scoring. Try roxas, xion or kairi in place of axel.
+
+Try the same fight with and without Guard.
+
+    lua survival-demo.lua open
+    lua survival-demo.lua guard
+
+The first three hits bypass Guard. Block the second attack and
+Second Chance saves you at 1 HP on frame 120. A Potion and Cure get
+you back to 55 HP on frame 170. Leaf Bracer blocks the next attack.
+The last attack lands as it expires.
 
 Run the potion timing demo from the same folder.
 
@@ -828,6 +838,7 @@ defaults to full. Supply 1–64 events in increasing frame order from
 0 to 999999 at 60 frames per second. Each action is a Magic row
 number, a recovery item key or one of the following strings.
 
+  attack Calculate damage from the attack ID and defense settings.
   hit    Enter lost after defense, before Leaf Bracer.
   fill   End charge and refill MP.
   wait   Advance the clock without spending MP.
@@ -930,6 +941,61 @@ guards. It skips timing, invincibility and elemental defenses.
 Set expect on a step to check HP, including zero after a knockout.
 --incoming prints the hit list and step results. A failed check exits
 with code 2. Invalid inputs exit with code 1.
+
+Combine attacks, spells and recovery
+------------------------------------
+
+Choose Use in Magic & MP in Incoming damage. It copies your player,
+armor, enemy level, difficulty, extra abilities, attack groups and HP
+checks into a new MP test. The first group starts on frame 0. Groups
+start 40 frames apart so you can adjust the timing. Save the current
+MP test first if you need it later. Both tools keep using the open
+recipe. If you change the party, clear the HP checks and pin new ones.
+
+1. In Magic & MP, load examples/last-stand.json as a test and
+   examples/last-stand-tuning.json as a recipe. Use 00battle.bin
+   and 03system.bin from the compatible folder. The recipe caps level
+   99 Strength at 18, sets DamageAspir to 45 and sets Cure to 30 MP.
+2. The caster starts at 60 HP and 0 MP. Watch MP Rage recover 15 MP
+   across three hits. Each hit rounds down separately. Guard on frame
+   40 blocks both hits. On frame 120 Second Chance leaves 1 HP and
+   the caster has earned 39 MP. A Potion takes effect on frame 170,
+   just before Cure spends 30 MP. Leaf Bracer protects the caster
+   through frame 229. The final hit leaves 42 HP and 18 MP.
+3. Uncheck Guard on frame 40. Once More protects the caster through
+   the combo on frame 80. The new attack at 120 knocks the caster
+   out. Check Link on the frame 120 attack to continue the combo
+   instead, then check the new HP and MP results.
+4. Choose Enemy attack in any row for an attack ID, hit count,
+   Guard and Link. This enables HP and armor tracking. Enter armor
+   stat IDs in order, separate from other gear item IDs. Avoid
+   listing the same armor in both places. Use Caster level under
+   Party setup for player defense. Select an ID in the results to
+   edit its opening power. Save results includes individual hits.
+5. Export Lua MP to get this setup as a standalone script. The Lua
+   pack includes the example as last-stand.lua. Use one actor per
+   player. These calls start a fresh fight.
+
+    local MP = dofile("last-stand.lua")
+    local actor = MP.new()
+    local a = actor:step(0, "attack", {id = 1971, count = 3, guard = true})
+    local b = actor:step(40, "attack", {id = 1978, count = 2, guard = true})
+    assert(a.hp[1] == 37 and a.mp == 15 and b.hits[1].blocked)
+
+The Lua module includes each tested attack up to the highest hit count
+you used for its ID. Each hit reports sub, blocked, before, scaled,
+control, damage, saved, lost and remaining. A saved hit can deal less
+HP loss than the calculated damage. Only actual HP loss interrupts an
+unspent item or earns MP. A KO or Leaf Bracer skips the entire group.
+
+In MP test JSON, include health and set defense with enemyLevel,
+difficulty and armor. Use action "attack" with an attack object
+containing id and optional count, guard and linked. Put expected HP
+in expectHp on the event. For fixed damage, keep using "hit" and lost.
+All hits in one attack resolve on its frame. Link carries the last
+damaging contact across Wait. Other actions and blocked contacts
+break the link. Each attack event starts at SubId 0. This simulates
+confirmed contacts, without positional checks or invincibility frames.
 
 Tune damage boosts
 ------------------
@@ -1606,6 +1672,8 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --drive ../examples/anti.json
     node combat.js "/path/to/mod" --drive ../examples/mission-drive.json ../examples/mission-odds.json
     node combat.js "/path/to/mod" --drive-lua ../examples/drive.json drive.lua ../examples/drive-tuning.json
+    node combat.js "/path/to/mod" --mp ../examples/last-stand.json ../examples/last-stand-tuning.json
+    node combat.js "/path/to/mod" --mp-lua ../examples/last-stand.json last-stand.lua ../examples/last-stand-tuning.json
     node combat.js "/path/to/mod" --mp ../examples/mp.json ../examples/mp-tuning.json
     node combat.js "/path/to/mod" --mp-lua ../examples/mp.json mp.lua ../examples/mp-tuning.json
     node combat.js "/path/to/mod" --mp ../examples/rescue.json ../examples/early-items.json
@@ -2369,7 +2437,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.55.0-GMod.zip
+extract KHDMC-Combat-Tools-1.56.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

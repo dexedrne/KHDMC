@@ -1467,9 +1467,21 @@ function createCombatTools(data) {
       check(Array.isArray(ids) && ids.length<=32 && ids.every(x=>Number.isInteger(x) && x>0 && x<32768),
         "Enter up to 32 positive item IDs per list.");
   }
-  function equipped(original,scenes,p,c) {
+  function equipped(original,scenes,p,c,armor=[]) {
     const {items,abilities}=playerItems(original,scenes,p,c.player);
     const bonuses={attack:0,magic:0};
+    let defense=0,general=100;
+    if (armor.length) {
+      const stats=csvTable(null,p,"stat",scenes).records;
+      for (const id of armor) {
+        const row=stats.get("stat/"+id);
+        check(row,"Missing armor stat "+id+".");
+        defense+=row.field("Defense");
+        general=Math.ceil(general*row.field("General")/100);
+        check(general<=255,"Combined armor rate exceeds one byte.");
+        if (row.field("Ability")) items.push(row.field("Ability"));
+      }
+    }
     if (c.gear.length) {
       const gear=csvTable(original,p,"item",scenes).records, stats=csvTable(original,p,"stat",scenes).records;
       for (const id of c.gear) {
@@ -1492,7 +1504,7 @@ function createCombatTools(data) {
     }
     // core/abil.lua counts copies by item ID. Only stat membership is shared.
     const copies=id=>items.filter(n=>n===id).length;
-    return {items,stats,bonuses,copies};
+    return {items,stats,bonuses,copies,defense,general};
   }
   function spellCommand(commands,magc,row) {
     check(magc?.ids.includes(row),"Unknown Magic row "+row+".");
@@ -1962,7 +1974,7 @@ return Drive
     return {path,slot,use,free,end,length:m.length,source:"motion",trigger:spend.id,range:range?.id};
   }
   function mpCase(input) {
-    const c=options(input,{player:0,party:0,stock:undefined,health:undefined,mp:null,maxMp:null,maxHp:null,gear:[],extraItems:[],events:[]});
+    const c=options(input,{player:0,party:0,stock:undefined,health:undefined,defense:undefined,mp:null,maxMp:null,maxHp:null,gear:[],extraItems:[],events:[]});
     const valid=(v,min=0)=>Number.isInteger(v) && v>=min && v<=65535;
     check(valid(c.player) && valid(c.party),"Choose a player and party movement row.");
     check([c.maxHp,c.maxMp].every(n=>n===null || valid(n,1)) && (c.mp===null || valid(c.mp)),
@@ -1985,10 +1997,15 @@ return Drive
         return ally;
       });
     }
+    if (c.defense!==undefined) {
+      check(c.health,"Track party HP to test enemy attacks.");
+      c.defense=options(c.defense,{enemyLevel:1,difficulty:"Standard",armor:[]});
+      checkDefense(c.defense);
+    }
     check(Array.isArray(c.events) && c.events.length && c.events.length<=64,"Use 1 to 64 MP events.");
     let last=-1;
     c.events=c.events.map((event,i)=>{
-      const e=options(event,{frame:null,action:null,lost:0,paused:false,expect:null,expectHp:undefined,expectAllyMp:undefined,expectItem:undefined});
+      const e=options(event,{frame:null,action:null,attack:undefined,lost:0,paused:false,expect:null,expectHp:undefined,expectAllyMp:undefined,expectItem:undefined});
       const item=typeof e.action==="string" && Object.hasOwn(remedies,e.action);
       if (e.expectItem!==undefined) {
         const v=e.expectItem;
@@ -2004,7 +2021,13 @@ return Drive
           e.expectHp.every(n=>valid(n)),"Expected HP needs one value per party member. Clear checks after changing the party.");
       check(Number.isInteger(e.frame) && e.frame>last && e.frame<=999999,
         "Event "+(i+1)+" needs an increasing whole frame from 0 to 999999.");
-      check(item || valid(e.action) || ["hit","fill","wait"].includes(e.action),"Choose a Magic row, recovery item, hit, refill or wait.");
+      if (e.action==="attack") {
+        check(c.defense,"Set up defense for enemy attacks.");
+        e.attack=attackStep(e.attack,i);
+      } else {
+        check(e.attack===undefined,"Only enemy attacks take attack settings.");
+        check(item || valid(e.action) || ["hit","fill","wait"].includes(e.action),"Choose a Magic row, recovery item, attack, hit, refill or wait.");
+      }
       check(typeof e.paused==="boolean" && !(i===0 && e.paused),"Pause applies between two events.");
       check(valid(e.lost) && (e.action==="hit" || !e.lost),"Enter HP lost only for a hit.");
       check(e.expect===null || Array.isArray(e.expect) && e.expect.length===2 && valid(e.expect[0]) &&
@@ -2032,8 +2055,9 @@ return Drive
   // Resolve magc -> cmd after edits. Use the selected party row and local
   // ability settings with the spend, recharge and gain rules in core/mp.lua.
   function mpPlan(original,scenes,p,input) {
-    const c=mpCase(input),{items,copies,bonuses}=equipped(original,scenes,p,c);
-    const {plrp,magc,atkp,lvup}=tune(new DataView(original.buffer.slice(0)),p);
+    const c=mpCase(input),loadout=equipped(original,scenes,p,c,c.defense?.armor);
+    const {items,copies,bonuses}=loadout;
+    const grid=tune(new DataView(original.buffer.slice(0)),p),{plrp,magc,atkp,lvup}=grid;
     const commands=csvTable(null,p,"cmd",scenes).records;
     const party=csvTable(null,p,"prty",scenes).records.get("prty/"+c.party);
     check(party,"Unknown party movement row.");
@@ -2052,6 +2076,7 @@ return Drive
       check(party[0].hp<=maxHp,"Starting HP exceeds max HP.");
       health={levelRow,magic:lvup.field(levelRow,"Magic")+bonuses.magic,party};
     }
+    const defense=c.defense && incomingPlan(grid,settings,loadout,health.levelRow,maxHp,c.defense);
     const boost=Math.min(3,copies(411)),leaf=!!copies(402);
     const hasItems=c.events.some(e=>Object.hasOwn(remedies,e.action));
     const timing=hasItems && itemTiming(scenes,p,c.health?.form);
@@ -2087,12 +2112,12 @@ return Drive
       }
       return rule;
     }
-    return {c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell};
+    return {c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell,defense};
   }
   function runMp(original,scenes,p,input) {
     return simulateMp(mpPlan(original,scenes,p,input));
   }
-  function simulateMp({c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell}) {
+  function simulateMp({c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell,defense}) {
     const failed=[],steps=[],hp=health?.party.map(a=>a.hp);
     let mp=start,charge=0,last=0,leafUntil=0;
     const pending=[],stock=c.stock?.slice(),allyMp=c.health?.allies.map(a=>a.mp ?? null);
@@ -2166,7 +2191,13 @@ return Drive
       }
       last=frame;
     }
-    for (const {frame,action,paused,lost,expect,expectHp} of c.events) {
+    function lose(damage) {
+      if (damage) interrupt();
+      if (health) hp[0]-=damage;
+      if (!charge) mp=Math.min(maxMp,mp+Math.floor(damage*rage/maxHp+1e-9));
+    }
+    let connected=false;
+    for (const {frame,action,attack,paused,lost,expect,expectHp} of c.events) {
       // Apply due recovery before this frame's command, even during a recharge pause.
       while (pending.length && pending[0].item.effect<=frame) {
         advance(pending[0].item.effect,paused);
@@ -2174,22 +2205,29 @@ return Drive
       }
       advance(frame,paused);
       const before=mp;
-      let command=null,cost=null,result=action,cure,item;
+      let command=null,cost=null,result=action,cure,item,hits;
+      if (!attack && action!=="wait") connected=false;
       if (Object.hasOwn(remedies,action)) {
         item=startItem(action,frame);
         result=item.name;
       } else if (action==="fill") {
         charge=0;
         mp=maxMp;
+      } else if (attack) {
+        const protectedHit=frame<leafUntil;
+        const group=receive(defense,attack,protectedHit ? 0 : hp[0],connected);
+        hits=group.hits;
+        connected=group.connected;
+        if (protectedHit) result="Leaf Bracer";
+        else if (!hp[0]) result="KO";
+        else {
+          for (const hit of hits) lose(hit.lost);
+          result=hits.every(h=>h.blocked) ? "Guard" : "attack";
+        }
       } else if (action==="hit") {
         check(health || lost<=maxHp,"HP lost exceeds max HP.");
         if (frame<leafUntil) result="Leaf Bracer";
-        else {
-          const damage=health ? Math.min(hp[0],lost) : lost;
-          if (damage) interrupt();
-          if (health) hp[0]-=damage;
-          if (!charge) mp=Math.min(maxMp,mp+Math.floor(damage*rage/maxHp+1e-9));
-        }
+        else lose(health ? Math.min(hp[0],lost) : lost);
       } else if (action!=="wait") {
         const blocked=charge || hp?.[0]===0 || busy(frame);
         ({command,cost,cure}=spell(action,!blocked));
@@ -2215,7 +2253,7 @@ return Drive
       const matches=expect===null && !expectHp ? null : (expect===null || expect[0]===mp && expect[1]===left) &&
         (!expectHp || expectHp.every((n,j)=>n===hp[j]));
       steps.push({frame,action,command,cost,result,before,mp,left,berserk:charge ? berserk : 0,matches,
-        ...(item ? {item} : {}),...(allyMp?.some(v=>v!==null) ? {allyMp:[...allyMp]} : {}),
+        ...(hits ? {hits} : {}),...(item ? {item} : {}),...(allyMp?.some(v=>v!==null) ? {allyMp:[...allyMp]} : {}),
         ...(health ? {hp:[...hp],leaf:Math.max(0,leafUntil-frame),cure} : {})});
     }
     for (const entry of pending) {
@@ -2232,11 +2270,11 @@ return Drive
       if (s.matches===false) failed.push(i+1);
     }
     return {items,maxHp,maxMp,start,duration,rate,rage,steps,failed,...(health ? {health} : {}),
-      ...(timing ? {timing,boost,stock} : {})};
+      ...(defense ? {defense:defense.info} : {}),...(timing ? {timing,boost,stock} : {})};
   }
   function mpLua(original,scenes,p,input) {
     const plan=mpPlan(original,scenes,p,input);
-    const {c,maxHp,maxMp,start,duration,rate,rage,berserk,health,leaf,timing,conversion}=plan;
+    const {c,maxHp,maxMp,start,duration,rate,rage,berserk,health,leaf,timing,conversion,defense}=plan;
     const {steps}=simulateMp(plan);
     const party=health?.party ?? [];
     // Only numbers, booleans and fixed action/outcome names go into the module.
@@ -2261,11 +2299,19 @@ return Drive
         rules.push(`    [${literal(action)}] = {id = ${id}, name = ${literal(name)}, hp = ${literal(hp)}, mp = ${literal(mp)}, ally = ${literal(allyMp)}},`);
       }
     }
+    const attacks=new Map();
     const events=steps.map((s,i)=>{
-      const {frame,action,lost,paused,expect,expectHp,expectAllyMp,expectItem}=c.events[i];
+      const {frame,action,attack,lost,paused,expect,expectHp,expectAllyMp,expectItem}=c.events[i];
+      if (attack && attack.count>(attacks.get(attack.id)?.length ?? 0)) {
+        attacks.set(attack.id,defense.pattern(attack).map(h=>{
+          check(Number.isSafeInteger(h.scaled*defense.info.ratio),"Damage Control exceeds the precise calculation range.");
+          return [h.sub,h.type,h.scaled];
+        }));
+      }
       const item=s.item && [s.item.outcome,s.item.spend,s.item.effect];
       return "    "+literal([frame,action,lost,paused,expect ?? [s.mp,s.left],expectHp ?? s.hp,
-        expectAllyMp ?? s.allyMp,expectItem ?? item,s.result,s.berserk,s.leaf])+",";
+        expectAllyMp ?? s.allyMp,expectItem ?? item,s.result,s.berserk,s.leaf,
+        attack && [attack.id,attack.count,attack.guard,attack.linked]])+",";
     });
     return `-- KHDMC Combat Tools | local MP = dofile("mp.lua")
 -- local actor = MP.new()
@@ -2280,6 +2326,12 @@ local use, free, stop, length = ${timing ? [timing.use,timing.free,timing.end,ti
 local actions = {
 ${rules.join("\n")}
 }
+-- Attack ID maps to successive hits with SubId, guard type and damage before Damage Control.
+local attacks = {
+${[...attacks].map(([id,hits])=>"    ["+id+"] = "+literal(hits)+",").join("\n")}
+}
+local threshold, ratio = ${literal(defense?.info.threshold)}, ${literal(defense?.info.ratio)}
+local second, once = ${!!defense?.second}, ${!!defense?.once}
 local events = {
 ${events.join("\n")}
 }
@@ -2317,6 +2369,34 @@ function MP.new(start)
             unspent = nil
         end
     end
+    local connected = false
+    local function lose(damage)
+        if damage > 0 then interrupt() end
+        if hp then hp[1] = hp[1] - damage end
+        if charge == 0 then mp = math.min(maxMp, mp + math.floor(damage * rage / maxHp + 1e-9)) end
+    end
+    local function receive(pattern, count, guard, linked)
+        connected = linked and connected
+        local hits, result = {}, "Guard"
+        for i = 1, count do
+            if hp[1] == 0 then break end
+            local sub, kind, amount = pattern[i][1], pattern[i][2], pattern[i][3]
+            local before, saved = hp[1]
+            local blocked = guard and kind == 0
+            if blocked then amount = 0 else result = "attack" end
+            local control = amount > 0 and before <= threshold
+            local damage = control and math.ceil(amount * ratio / 100) or amount
+            if damage >= before then
+                if second and before > 1 then saved = "Second Chance"
+                elseif once and connected then saved = "Once More" end
+            end
+            lose(saved and before - 1 or math.min(before, damage))
+            hits[i] = {sub = sub, blocked = blocked, before = before, scaled = amount, control = control,
+                damage = damage, saved = saved, lost = before - hp[1], remaining = hp[1]}
+            connected = amount > 0
+        end
+        return hits, result
+    end
     local function reduce(amount)
         charge = charge - amount
         if charge <= 1e-6 then charge, mp = 0, maxMp end
@@ -2351,13 +2431,21 @@ function MP.new(start)
     function actor:step(frame, action, opts)
         assert(whole(frame, 9007199254740991 - use - 30) and frame > last, "Expected an increasing whole frame")
         local rule = actions[action]
-        assert(rule or action == "hit" or action == "fill" or action == "wait", "Action missing from MP export")
+        assert(rule or action == "attack" or action == "hit" or action == "fill" or action == "wait", "Action missing from MP export")
         if opts == nil then opts = {} end
         assert(type(opts) == "table", "Expected hit or pause options")
         local lost, paused = opts.lost, opts.paused
         if lost == nil then lost = 0 end
         assert(whole(lost, hp and 65535 or maxHp) and (action == "hit" or lost == 0), "Invalid HP lost")
         assert(paused == nil or type(paused) == "boolean" and (not paused or last >= 0), "Invalid pause")
+        local pattern, count
+        if action == "attack" then
+            pattern, count = attacks[opts.id], opts.count
+            if count == nil then count = 1 end
+            assert(pattern and whole(count, #pattern) and count >= 1, "Attack ID or hit count missing from export")
+            assert(opts.guard == nil or type(opts.guard) == "boolean", "Invalid Guard")
+            assert(opts.linked == nil or type(opts.linked) == "boolean" and (not opts.linked or last >= 0), "Invalid Link")
+        end
         local positions = opts.distances
         if positions ~= nil then
             assert(rule and rule.heal and type(positions) == "table" and #positions == #distances, "Expected one distance per ally for Cure")
@@ -2367,20 +2455,22 @@ function MP.new(start)
             end
         end
         settle(frame, paused)
-        local before, result, item = mp, action
+        local before, result, item, hits = mp, action
+        if not pattern and action ~= "wait" then connected = false end
         local dead = hp and hp[1] == 0
         local age = started and frame - started
         local busy = age and age < length and (age < free or age >= stop)
         if action == "fill" then
             charge, mp = 0, maxMp
+        elseif pattern then
+            if frame < shield or dead then
+                hits, result, connected = {}, dead and "KO" or "Leaf Bracer", false
+            else
+                hits, result = receive(pattern, count, opts.guard == true, opts.linked == true)
+            end
         elseif action == "hit" then
             if frame < shield then result = "Leaf Bracer"
-            else
-                local damage = hp and math.min(hp[1], lost) or lost
-                if damage > 0 then interrupt() end
-                if hp then hp[1] = hp[1] - damage end
-                if charge == 0 then mp = math.min(maxMp, mp + math.floor(damage * rage / maxHp + 1e-9)) end
-            end
+            else lose(hp and math.min(hp[1], lost) or lost) end
         elseif rule and rule.id then
             local slot
             if stock then
@@ -2414,7 +2504,7 @@ function MP.new(start)
             left = math.max(0, math.ceil((charge - 1e-6) / rate)), charging = charge > 0,
             berserk = charge > 0 and berserk or 0,
             hp = copy(hp), allyMp = copy(allies), leaf = hp and math.max(0, shield - frame) or nil,
-            stock = copy(stock), item = item, command = rule and rule.command, cost = rule and rule.cost}
+            stock = copy(stock), item = item, hits = hits, command = rule and rule.command, cost = rule and rule.cost}
     end
     return actor
 end
@@ -2428,7 +2518,9 @@ function MP.replay()
     local actor = MP.new()
     local rows, failed = {}, {}
     for i, e in ipairs(events) do
-        rows[i] = actor:step(e[1], e[2], {lost = e[3], paused = e[4]})
+        local opts, attack = {lost = e[3], paused = e[4]}, e[12]
+        if attack then opts.id, opts.count, opts.guard, opts.linked = attack[1], attack[2], attack[3], attack[4] end
+        rows[i] = actor:step(e[1], e[2], opts)
     end
     -- A later hit may cancel an item or knock out its user before recovery.
     actor:step(events[#events][1] + use + 30, "wait")
@@ -2445,50 +2537,43 @@ return MP
 `;
   }
   const taken={Beginner:50,Standard:100,Proud:200,Critical:400};
+  const between=(n,min,max)=>Number.isInteger(n) && n>=min && n<=max;
+  function checkDefense(c) {
+    check(between(c.enemyLevel,1,99),"Choose an enemy level from 1 to 99.");
+    check(typeof c.difficulty==="string" && Object.hasOwn(taken,c.difficulty),"Unknown damage difficulty.");
+    check(Array.isArray(c.armor) && c.armor.length<=4 && c.armor.every(n=>between(n,0,65535)),
+      "Enter up to four armor stat IDs in slot order.");
+  }
+  function attackStep(a,i,expect=false) {
+    const step=options(a,{id:null,count:1,guard:false,linked:false,...(expect ? {expect:null} : {})});
+    check(between(step.id,0,65535) && between(step.count,1,32),
+      "Attack "+(i+1)+" needs an ID and 1 to 32 hits.");
+    check(typeof step.guard==="boolean" && typeof step.linked==="boolean" && (i || !step.linked),
+      "Check Guard and Link. The first attack starts a new combo.");
+    if (expect) check(step.expect===null || between(step.expect,0,65535),"Use expected HP from 0 to 65,535 or leave blank.");
+    return step;
+  }
   function incomingCase(input) {
     const c=options(input,{player:0,playerLevel:1,enemyLevel:1,difficulty:"Standard",maxHp:null,hp:null,
       armor:[],extraItems:[],attacks:[]});
-    const between=(n,min,max)=>Number.isInteger(n) && n>=min && n<=max;
-    check(between(c.player,0,65535) && [c.playerLevel,c.enemyLevel].every(n=>between(n,1,99)),
-      "Choose a player and levels from 1 to 99.");
-    check(typeof c.difficulty==="string" && Object.hasOwn(taken,c.difficulty),"Unknown damage difficulty.");
+    checkDefense(c);
+    check(between(c.player,0,65535) && between(c.playerLevel,1,99),"Choose a player and level from 1 to 99.");
     check([c.hp,c.maxHp].every(n=>n===null || between(n,1,65535)),"Use positive HP up to 65,535 or leave blank.");
-    check(Array.isArray(c.armor) && c.armor.length<=4 && c.armor.every(n=>between(n,0,65535)),
-      "Enter up to four armor stat IDs in slot order.");
     check(Array.isArray(c.extraItems) && c.extraItems.length<=32 && c.extraItems.every(n=>between(n,1,32767)),
       "Enter up to 32 ability item IDs.");
     check(Array.isArray(c.attacks) && between(c.attacks.length,1,64),"Use 1 to 64 incoming attacks.");
-    c.attacks=c.attacks.map((a,i)=>{
-      const step=options(a,{id:null,count:1,guard:false,linked:false,expect:null});
-      check(between(step.id,0,65535) && between(step.count,1,32),
-        "Attack "+(i+1)+" needs an ID and 1 to 32 hits.");
-      check(typeof step.guard==="boolean" && typeof step.linked==="boolean" && (i || !step.linked),
-        "Check Guard and Link. The first attack starts a new combo.");
-      check(step.expect===null || between(step.expect,0,65535),"Use expected HP from 0 to 65,535 or leave blank.");
-      return step;
-    });
+    c.attacks=c.attacks.map((a,i)=>attackStep(a,i,true));
     return c;
   }
-  function runIncoming(original,scenes,p,input) {
-    const c=incomingCase(input), {items,abilities}=playerItems(original,scenes,p,c.player);
-    const {plrp,lvup,lvpm,atkp}=tune(new DataView(original.buffer.slice(0)),p);
+  function incomingMp(input) {
+    const {player,playerLevel,enemyLevel,difficulty,maxHp,hp,armor,extraItems,attacks}=incomingCase(input);
+    return mpCase({player,maxHp,health:{hp,level:playerLevel},defense:{enemyLevel,difficulty,armor},extraItems,
+      events:attacks.map(({expect,...attack},i)=>({frame:i*40,action:"attack",attack,
+        expectHp:expect===null ? undefined : [expect]}))});
+  }
+  function incomingPlan({lvpm,atkp,lvup},settings,{items,general,defense},levelRow,maxHp,c) {
     check(lvpm && atkp,"Missing enemy levels or attacks.");
-    const levelRow=playerLevelRow(plrp,lvup,c.player,c.playerLevel);
-    const maxHp=c.maxHp ?? plrp.field(String(c.player),"Hp"), start=c.hp ?? maxHp;
-    check(start>0 && start<=maxHp,"Starting HP must be positive and at most max HP.");
-    let defense=lvup.field(levelRow,"Defense"), general=100;
-    const stats=csvTable(null,p,"stat",scenes).records;
-    for (const id of c.armor) {
-      const row=stats.get("stat/"+id);
-      check(row,"Missing armor stat "+id+".");
-      defense+=row.field("Defense");
-      general=Math.ceil(general*row.field("General")/100);
-      check(general<=255,"Combined armor rate exceeds one byte.");
-      if (row.field("Ability")) items.push(row.field("Ability"));
-    }
-    items.push(...c.extraItems);
-    for (const id of items) check(abilities.some(a=>a.item===id),"Unknown ability item "+id+".");
-    const settings=csvTable(null,p,"sstm",scenes).records.get("sstm/0");
+    defense+=lvup.field(levelRow,"Defense");
     const threshold=Math.floor(maxHp*items.filter(id=>id===542).length*settings.field("DefenseMaster"));
     const ratio=settings.field("DefenseMasterRatio");
     const level=String(c.enemyLevel), strength=lvpm.field(level,"Strength"),
@@ -2500,40 +2585,64 @@ return MP
       if (!rows.has(id)) rows.set(id,new Map());
       if (!rows.get(id).has(sub)) rows.get(id).set(sub,row);
     }
-    // BossHits.rehit_sub advances only when the next low-byte SubId exists.
-    // The script supplies contact and combo links. Armor uses BossHits.worn.
+    // BossHits.rehit_sub uses the highest available SubId up to the hit index.
+    function pattern({id,count}) {
+      const variants=rows.get(id);
+      check(variants?.has(0),"Attack "+id+" needs a SubId 0 row.");
+      let row;
+      return Array.from({length:count},(_,n)=>{
+        row=variants.get(n) ?? row;
+        const power=atkp.field(row,"Power"),type=atkp.field(row,"Type");
+        check(type===0 || type===1,"Attack "+id+" needs type 0 or 1. Check row "+row+".");
+        const base=Math.ceil(power*stat*general/10000),scaled=Math.ceil(base*taken[c.difficulty]/100);
+        return {id,row,sub:atkp.field(row,"SubId"),type,power,base,scaled};
+      });
+    }
+    const info={items,levelRow,maxHp,defense,general,threshold,ratio,strength,cap,floor,stat};
+    return {info,pattern,second:items.includes(415),once:items.includes(416)};
+  }
+  function receive(plan,attack,hp,connected) {
+    const {threshold,ratio}=plan.info,hits=[];
+    if (!attack.linked || !hp) connected=false;
+    for (const hit of plan.pattern(attack)) {
+      if (!hp) break;
+      const before=hp, blocked=attack.guard && hit.type===0;
+      const base=blocked ? 0 : hit.base, scaled=blocked ? 0 : hit.scaled;
+      const control=scaled>0 && hp<=threshold;
+      check(!control || Number.isSafeInteger(scaled*ratio),"Damage Control exceeds the precise calculation range.");
+      const damage=control ? Math.ceil(scaled*ratio/100) : scaled;
+      let saved=null;
+      if (damage>=hp) {
+        if (hp>1 && plan.second) saved="Second Chance";
+        else if (connected && plan.once) saved="Once More";
+      }
+      hp=saved ? 1 : Math.max(0,hp-damage);
+      const {id,row,sub,type,power}=hit;
+      hits.push({id,row,sub,type,power,blocked,before,base,scaled,control,damage,saved,lost:before-hp,remaining:hp});
+      connected=base>0;
+    }
+    return {hits,hp,connected};
+  }
+  function runIncoming(original,scenes,p,input) {
+    const c=incomingCase(input),loadout=equipped(original,scenes,p,{...c,gear:[]},c.armor);
+    const grid=tune(new DataView(original.buffer.slice(0)),p),{plrp,lvup}=grid;
+    const levelRow=playerLevelRow(plrp,lvup,c.player,c.playerLevel);
+    const maxHp=c.maxHp ?? plrp.field(String(c.player),"Hp"), start=c.hp ?? maxHp;
+    check(start>0 && start<=maxHp,"Starting HP must be positive and at most max HP.");
+    const settings=csvTable(null,p,"sstm",scenes).records.get("sstm/0");
+    const plan=incomingPlan(grid,settings,loadout,levelRow,maxHp,c);
     const hits=[],steps=[],failed=[];
     let hp=start,connected=false;
     for (const [index,step] of c.attacks.entries()) {
-      const variants=rows.get(step.id);
-      check(variants?.has(0),"Attack "+step.id+" needs a SubId 0 row.");
-      if (!step.linked) connected=false;
-      let row;
-      for (let n=0;n<step.count;n++) {
-        row=variants.get(n) ?? row;
-        const power=atkp.field(row,"Power"),type=atkp.field(row,"Type");
-        check(type===0 || type===1,"Attack "+step.id+" needs type 0 or 1. Check row "+row+".");
-        if (!hp) continue;
-        const before=hp, blocked=step.guard && type===0;
-        const base=blocked ? 0 : Math.ceil(power*stat*general/10000);
-        const scaled=Math.ceil(base*taken[c.difficulty]/100);
-        const control=scaled>0 && hp<=threshold;
-        check(!control || Number.isSafeInteger(scaled*ratio),"Damage Control exceeds the precise calculation range.");
-        const damage=control ? Math.ceil(scaled*ratio/100) : scaled;
-        let saved=null;
-        if (damage>=hp) {
-          if (hp>1 && items.includes(415)) saved="Second Chance";
-          else if (connected && items.includes(416)) saved="Once More";
-        }
-        hp=saved ? 1 : Math.max(0,hp-damage);
-        hits.push({step:index+1,id:step.id,row,sub:atkp.field(row,"SubId"),type,power,blocked,before,
-          base,scaled,control,damage,saved,lost:before-hp,remaining:hp});
-        connected=base>0;
-      }
+      const group=receive(plan,step,hp,connected);
+      hp=group.hp;
+      connected=group.connected;
+      for (const hit of group.hits) hits.push({step:index+1,...hit});
       const matches=step.expect===null ? null : hp===step.expect;
       if (matches===false) failed.push(index+1);
       steps.push({remaining:hp,matches});
     }
+    const {items,defense,general,threshold,ratio,strength,cap,floor,stat}=plan.info;
     return {items,levelRow,maxHp,start,defense,general,threshold,ratio,strength,cap,floor,stat,hits,steps,
       remaining:hp,ko:hp===0 ? hits.length : null,failed};
   }
@@ -3432,7 +3541,7 @@ return MP
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,mpCase,runMp,mpLua,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;

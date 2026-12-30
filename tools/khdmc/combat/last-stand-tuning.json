@@ -1,0 +1,12 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1000, 2500, 4000, 5500, 7000, 8500],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    ["lvpm", "99", "MaxStrength", 18],
+    ["03system.bin", "sstm/0", "DamageAspir", 45],
+    ["03system.bin", "cmd/52", "Cost", 30]
+  ]
+}

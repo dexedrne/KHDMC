@@ -1876,7 +1876,7 @@
       const get=k=>edited.magc.field(id,k);
       const spell=spellKeys[get("Id")] ? spellName(spellKeys[get("Id")]) : "Spell "+get("Id");
       return [id,id+" · "+spell+" "+get("Level")+(get("World") ? " · W"+get("World") : "")];
-    }),...Object.entries(Combat.remedies).map(([key,label])=>[key,key.slice(5)+" · "+label]),["hit","Take hit"],["fill","Refill MP"],["wait","Wait"]
+    }),...Object.entries(Combat.remedies).map(([key,label])=>[key,key.slice(5)+" · "+label]),["attack","Enemy attack"],["hit","Take hit"],["fill","Refill MP"],["wait","Wait"]
   ];
   for (const form of Combat.cureForms) $("hpForm").add(new Option(form,form));
   function hpAlly(a) {
@@ -1897,10 +1897,33 @@
     action.setAttribute("aria-label","Magic row or event");
     for (const [id,label] of mpActions()) action.add(new Option(label,id));
     action.value=e.action;
-    tr.insertCell(1).append(action);
+    const fields=node("div",undefined,"attackFields");
+    for (const [key,label,value] of [["id","ID",1971],["count","Hits",1],["guard","Guard",false],["linked","Link",false]]) {
+      const control=node("input"),wrap=node("label");
+      control.name=key;
+      control.setAttribute("aria-label","Enemy attack "+label);
+      if (typeof value==="boolean") {
+        control.type="checkbox";
+        control.checked=e.attack?.[key] ?? value;
+        wrap.append(control," "+label);
+      } else {
+        control.type="number";
+        control.value=e.attack?.[key] ?? value;
+        control.min=key==="count" ? 1 : 0;
+        control.max=key==="count" ? 32 : 65535;
+        wrap.append(label,control);
+      }
+      fields.append(wrap);
+    }
+    tr.insertCell(1).append(action,fields);
     return tr;
   }
+  $("mpDiff").replaceChildren(...Array.from($("inDiff").options,o=>o.cloneNode(true)));
   function setMp(c) {
+    $("mpDefenseOn").checked=!!c.defense;
+    $("mpEnemy").value=c.defense?.enemyLevel ?? 99;
+    $("mpDiff").value=c.defense?.difficulty ?? "Standard";
+    $("mpArmor").value=c.defense?.armor.join(" ") ?? "";
     $("limitStock").checked=!!c.stock;
     $("mpStock").value=c.stock?.join(" ") ?? "";
     $("hpOn").checked=!!c.health;
@@ -1944,6 +1967,14 @@
   }
   function runMp() {
     const body=$("mpInputs"), status=$("mpStatus");
+    const hasAttack=Array.from(body.rows).some(tr=>tr.querySelector("select").value==="attack");
+    if (hasAttack) $("mpDefenseOn").checked=true;
+    const defend=$("mpDefenseOn").checked;
+    $("mpDefenseOn").disabled=hasAttack;
+    $("mpDefense").hidden=!defend;
+    $("mpDefenseStats").textContent="";
+    if (defend) $("hpOn").checked=true;
+    $("hpOn").disabled=defend;
     const track=$("hpOn").checked;
     $("mpStock").disabled=!$("limitStock").checked;
     $("itemPanel").hidden=true;
@@ -1953,7 +1984,9 @@
     for (const tr of body.rows) {
       tr.querySelector("button").disabled=body.rows.length===1;
       const lost=tr.querySelector("[name=lost]"), pause=tr.querySelector("[name=paused]");
-      lost.disabled=tr.querySelector("select").value!=="hit";
+      const action=tr.querySelector("select").value;
+      tr.querySelector(".attackFields").hidden=action!=="attack";
+      lost.disabled=action!=="hit";
       if (lost.disabled) lost.value=0;
       pause.disabled=!tr.sectionRowIndex;
       if (pause.disabled) pause.checked=false;
@@ -1961,15 +1994,17 @@
     mpRun=null;
     for (const id of ["mpResults","mpStats","mpSummary","hpResults","hpStats"]) $(id).replaceChildren();
     try {
-      const events=testInputs(body).map((event,i)=>{
+      const events=testInputs(body).map(({id,count,guard,linked,...event},i)=>{
         const tr=body.rows[i], action=tr.querySelector("select").value;
-        return {...event,action:/^\d+$/.test(action) ? Number(action) : action,expect:tr.expect,expectHp:track ? tr.expectHp : undefined,
+        const attack=action==="attack" ? {id,count,guard,linked} : undefined;
+        return {...event,attack,action:/^\d+$/.test(action) ? Number(action) : action,expect:tr.expect,expectHp:track ? tr.expectHp : undefined,
           expectItem:Object.hasOwn(Combat.remedies,action) ? tr.expectItem : undefined,
           expectAllyMp:track ? tr.expectAllyMp : undefined};
       });
       const health=track ? {level:optional("hpLevel"),form:$("hpForm").value,hp:optional("hpStart"),
         allies:testInputs($("hpAllies")).map(a=>({...a,mp:a.mp ?? undefined,maxMp:a.maxMp ?? undefined}))} : undefined;
-      mpRun=compareMp(Combat.mpCase({events,health,stock:$("mpStock").disabled ? undefined : ids("mpStock"),player:Number($("mpPlayer").value),party:Number($("mpParty").value),
+      const defense=defend ? {enemyLevel:optional("mpEnemy"),difficulty:$("mpDiff").value,armor:ids("mpArmor")} : undefined;
+      mpRun=compareMp(Combat.mpCase({events,health,defense,stock:$("mpStock").disabled ? undefined : ids("mpStock"),player:Number($("mpPlayer").value),party:Number($("mpParty").value),
         mp:optional("mpStart"),maxMp:optional("mpMax"),maxHp:optional("mpHp"),gear:ids("mpGear"),extraItems:ids("mpExtras")}));
       const {failed,steps}=mpRun.edited, count=steps.filter(s=>s.matches!==null).length;
       status.className=failed.length ? "warn" : "accent";
@@ -2050,6 +2085,10 @@
   function paintMp({input,original,edited}) {
     const duration=r=>Math.ceil((r.duration-1e-6)/r.rate);
     const label=r=>duration(r)+" frames at "+Number(r.rate.toFixed(3))+"×";
+    if (edited.defense) {
+      const stats=({defense:d})=>d.defense+" Defense · "+d.general+"% taken · "+d.stat+" effective Strength";
+      $("mpDefenseStats").textContent=stats(original)+" → "+stats(edited);
+    }
     $("mpStats").textContent="Full charge · "+label(original)+" → "+label(edited)+" · MP Rage "+Number(edited.rage.toFixed(3))+" per HP bar";
     const count=r=>r.steps.filter(s=>s.result==="blocked").length;
     $("mpSummary").textContent="Blocked casts · "+count(original)+" → "+count(edited);
@@ -2078,10 +2117,23 @@
         if (s.left) bar.className="busy";
         bar.style.width=(100*(s.left ? 1-s.left/duration(r) : s.mp/r.maxMp))+"%";
         track.append(bar);
-        const note=s.result==="hit" ? "+"+(s.mp-s.before)+" MP" : s.result;
+        const note=s.result==="hit" || s.result==="attack" ? "+"+(s.mp-s.before)+" MP" : s.result;
+        if (s.hits?.length) {
+          const lost=s.hits.reduce((sum,h)=>sum+h.lost,0);
+          const saved=[...new Set(s.hits.map(h=>h.saved).filter(Boolean))];
+          if (s.hits.some(h=>h.control)) saved.unshift("Control");
+          if (!s.hp[0]) saved.push("KO");
+          cell.append(node("small",["−"+lost+" HP",...saved].join(" · ")));
+        }
         cell.append(track,node("small",note+(s.berserk ? " · +"+s.berserk+" Str" : ""),s.result==="blocked" ? "warn" : ""));
       }
       const cost=tr.insertCell();
+      if (step.hits) {
+        const {id}=input.events[i].attack;
+        const hit=step.hits[0] ?? original.steps[i].hits[0];
+        if (hit) cost.append(objectButton("#"+id,()=>goToBattle("atkp",hit.row,"Power")));
+        else cost.textContent="#"+id;
+      }
       if (step.command!==null) {
         const value=n=>n===255 ? "All" : String(n);
         const old=original.steps[i];
@@ -2090,7 +2142,7 @@
       }
     }
   }
-  $("hpOn").oninput=$("hpSetup").oninput=$("mpSetup").oninput=$("mpInputs").oninput=runMp;
+  $("mpDefense").oninput=$("mpDefenseOn").oninput=$("hpOn").oninput=$("hpSetup").oninput=$("mpSetup").oninput=$("mpInputs").oninput=runMp;
   function addMpAction(action,form) {
     const fresh=!$("mpInputs").rows.length;
     show("mpPage");
@@ -2211,7 +2263,7 @@
       msg.className="warn";
       msg.textContent=e.message;
     }
-    for (const id of ["saveIncoming","saveIncomingRun","pinIncoming","inOriginal","inEdited"]) $(id).disabled=!incoming;
+    for (const id of ["saveIncoming","saveIncomingRun","pinIncoming","inOriginal","inEdited","incomingMp"]) $(id).disabled=!incoming;
     paintIncoming();
   }
   function paintIncoming() {
@@ -2259,6 +2311,16 @@
     for (const tr of $("incomingInputs").rows)
       tr.querySelector("[name=expect]").value=id==="clearIncoming" ? "" : incoming.edited.steps[tr.sectionRowIndex].remaining;
     runIncoming();
+  };
+  $("incomingMp").onclick=()=>{
+    try {
+      const c=Combat.incomingMp(incoming.input);
+      compareMp(c);
+      if ($("mpInputs").rows.length && !confirm("Replace the current Magic & MP test with this incoming sequence?")) return;
+      show("mpPage");
+      setMp(c);
+      status("Copied enemy attacks to Magic & MP at 40-frame intervals. Adjust frames or add spells and items.");
+    } catch(e) {status(e.message,true);}
   };
   $("saveIncoming").onclick=()=>json("incoming.json",incoming.input);
   $("saveIncomingRun").onclick=()=>json("incoming-results.json",incoming);
