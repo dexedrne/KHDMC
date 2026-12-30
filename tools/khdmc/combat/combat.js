@@ -158,6 +158,38 @@ function createCombatTools(data) {
     }
     return rows;
   }
+  function spawnOverrides(scenes,p) {
+    const changes=new Map();
+    for (const [path,id,key,value] of p.edits) {
+      if (key!=="Object" || !path.startsWith("ard/")) continue;
+      const row=scenes.get(path)?.get(id);
+      check(row,"Missing spawn "+path+" / "+id);
+      if (!changes.has(path)) changes.set(path,new Map());
+      changes.get(path).set(id,row.field(key,value,true));
+    }
+    return changes;
+  }
+  function enemySpawns(scenes,p) {
+    validate(p);
+    const objects={}, changes=spawnOverrides(scenes,p);
+    let roomsScanned=0;
+    // A localized script and a shared script can have the same object ID.
+    for (const [file,actor] of Object.entries(actors)) {
+      const entry=objects[actor.ids] ??= {scripts:[],rooms:{}};
+      entry.scripts.push(file);
+    }
+    for (const [path,rows] of scenes) {
+      if (!archives.has(path) || !path.startsWith("ard/")) continue;
+      roomsScanned++;
+      const overrides=changes.get(path);
+      for (const [id,row] of rows) {
+        const object=overrides?.get(id) ?? row.field("Object");
+        const match=objects[object];
+        if (match) (match.rooms[path] ??= []).push(id);
+      }
+    }
+    return {roomsScanned,objects};
+  }
   function applyEncounter(path,view,p) {
     const rows=encounter(path,view);
     for (const [file,id,key,value] of p.edits) {
@@ -459,7 +491,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,archivePaths,encounter,applyEncounter,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,archivePaths,encounter,applyEncounter,spawnOverrides,enemySpawns,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -470,13 +502,14 @@ if (typeof require === "function" && require.main===module) {
   const fs = require("node:fs"), path = require("node:path");
   async function main([root,recipe,out,...extra]) {
     const csv=recipe==="--export-csv" || recipe==="--import-csv";
-    const valid=recipe==="--merge" ? out && extra[1]?.endsWith(".json") &&
+    const valid=recipe==="--enemy-spawns" ? !extra.length && (!out || out.endsWith(".json")) :
+      recipe==="--merge" ? out && extra[1]?.endsWith(".json") &&
       (extra.length===2 || extra.length===3 && ["--prefer-current","--prefer-incoming"].includes(extra[2])) :
       csv ? out && extra.length>=1 && extra.length<=2 && extra[0].endsWith(recipe==="--export-csv" ? ".csv" : ".json") :
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --enemy-spawns [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if (fs.existsSync(path.join(root,"installed","00battle.bin"))) root=path.join(root,"installed");
     function read(key,dir=root) {
       const file=path.join(dir,key);
@@ -487,7 +520,20 @@ if (typeof require === "function" && require.main===module) {
       if (fs.statSync(file).size>524288) throw Error("Recipe exceeds 512 KiB.");
       return JSON.parse(fs.readFileSync(file,"utf8"));
     }
-    if (recipe==="--merge") {
+    async function loadScenes(rooms) {
+      const scenes=new Map();
+      for (const key of Combat.archivePaths) {
+        if (key.startsWith("ard/")!==rooms || !fs.existsSync(path.join(root,key))) continue;
+        scenes.set(key,Combat.encounter(key,await Combat.source(read,key)));
+      }
+      return scenes;
+    }
+    if (recipe==="--enemy-spawns") {
+      const p=out ? readRecipe(out) : Combat.blank();
+      const matches=Combat.enemySpawns(await loadScenes(true),p);
+      if (!matches.roomsScanned) throw Error("Choose the source folder containing ard.");
+      console.log(JSON.stringify({...matches,selected:p.enemies},null,2));
+    } else if (recipe==="--merge") {
       const [incoming,output,preference]=extra;
       const conflicts=[];
       const p=Combat.merge(readRecipe(out),readRecipe(incoming),conflict=>{
@@ -510,13 +556,9 @@ if (typeof require === "function" && require.main===module) {
         text=fs.readFileSync(out,"utf8");
         name=Combat.csvName(text);
       }
-      const scenes=new Map();
-      if (Object.hasOwn(Combat.encounterSheets,name)) {
-        for (const key of Combat.archivePaths) {
-          if (key.startsWith("ard/")!==(name==="spawns") || !fs.existsSync(path.join(root,key))) continue;
-          scenes.set(key,Combat.encounter(key,await Combat.source(read,key)));
-        }
-      } else original=await Combat.source(read,Combat.battle);
+      let scenes;
+      if (Object.hasOwn(Combat.encounterSheets,name)) scenes=await loadScenes(name==="spawns");
+      else original=await Combat.source(read,Combat.battle);
       if (recipe==="--export-csv") {
         fs.writeFileSync(extra[0],Combat.exportCsv(original,p,name,scenes),{flag:"wx"});
         console.log("Table exported. Keep this CSV private.");

@@ -57,6 +57,18 @@ async function test() {
   assert.deepEqual(tools.targets(scene),[room,mission]);
   const records=new Map();
   for (const path of [room,mission]) records.set(path,tools.encounter(path,await tools.source(read,path)));
+  const tracker=createCombatTools({...tools.data,actors:{
+    "obj/a.mdlx":{ids:"7"},"obj/us/a.mdlx":{ids:"7"},"obj/b.mdlx":{ids:"8"}
+  }});
+  const swap={...scene,edits:[...scene.edits,[room,"0/0/0","Object",7]],enemies:["obj/a.mdlx"]};
+  const index=tracker.enemySpawns(records,swap);
+  assert.equal(index.roomsScanned,1);
+  assert.deepEqual(index.objects[7],{scripts:["obj/a.mdlx","obj/us/a.mdlx"],rooms:{[room]:["0/0/0"]}});
+  assert.deepEqual(index.objects[8].rooms,{});
+  assert.deepEqual(tracker.enemySpawns(records,scene).objects[7].rooms,{});
+  assert.equal(records.get(room).get("0/0/0").field("Object"),0);
+  assert.throws(()=>tracker.enemySpawns(new Map(),swap),/Missing/);
+  assert.throws(()=>tracker.enemySpawns(records,{...scene,edits:[[room,"0/0/0","Object",-1]]}),/range/);
   for (const group of ["spawns","missions","commands"]) {
     const sheet=tools.exportCsv(null,scene,group,records);
     assert.deepEqual(tools.importCsv(null,scene,sheet,records),{recipe:scene,changes:[]});

@@ -104,7 +104,12 @@
     edited=grid(recipe,view,records);
     scenes=records;
     $("archive").replaceChildren();
-    for (const [path,rows] of scenes) $("archive").add(new Option(path+" · "+rows.size,path));
+    $("enemyRoom").replaceChildren(new Option("All scripts",""));
+    for (const [path,rows] of scenes) {
+      $("archive").add(new Option(path+" · "+rows.size,path));
+      if (path.startsWith("ard/")) $("enemyRoom").add(new Option(path,path));
+    }
+    $("enemyRoom").disabled=$("enemyRoom").length===1;
     $("findRow").value="";
     original=view;
     base=view && Combat.rows(view);
@@ -248,7 +253,10 @@
     updateCount();
     if (page==="battlePage") listRows();
     if (page==="encounterPage") listRecords();
-    if (page==="enemyPage") listEnemies();
+    if (page==="enemyPage") {
+      matches=Combat.enemySpawns(scenes,recipe);
+      listEnemies();
+    }
     if (page==="stylePage") preview();
     if (page==="indexPage") inventory();
     if (page==="reviewPage") review();
@@ -347,13 +355,19 @@
     if (value!==undefined && old!==value) edits.push([n,selected,k,value]);
     change({...recipe,edits},n+" / "+selected+" · "+k);
   }
+  let overrides;
+  function spawnLabel(id,row) {
+    return overrides?.has(id) ? "Object "+overrides.get(id) : row.label;
+  }
   function listRecords() {
-    const rows=scenes.get($("archive").value), filter=$("findRow").value.trim().toLowerCase();
+    const path=$("archive").value, rows=scenes.get(path), filter=$("findRow").value.trim().toLowerCase();
+    overrides=Combat.spawnOverrides(scenes,recipe).get(path);
     const select=$("record"), current=select.value;
     select.replaceChildren();
     for (const [id,row] of rows || []) {
-      const label=id+" · "+row.label;
-      if (label.toLowerCase().includes(filter)) select.add(new Option(label,id,false,id===current));
+      const name=spawnLabel(id,row), label=id+" · "+name;
+      const found=/^object [0-9]+$/.test(filter) ? name.toLowerCase()===filter : label.toLowerCase().includes(filter);
+      if (found) select.add(new Option(label,id,false,id===current));
     }
     $("matches").textContent=rows ? select.length+" matching rows" : "Choose a folder to load encounters.";
     recordFields();
@@ -362,7 +376,14 @@
     const path=$("archive").value, id=$("record").value, row=scenes.get(path)?.get(id);
     const body=$("recordFields");
     body.replaceChildren();
-    $("recordTitle").textContent=row ? row.label+" · "+id : "Encounter fields";
+    $("recordTitle").textContent=row ? spawnLabel(id,row)+" · "+id : "Encounter fields";
+    const object=row && path.startsWith("ard/") ? overrides?.get(id) ?? row.field("Object") : null;
+    $("toScripts").hidden=object===null || !Object.values(actors).some(a=>Number(a.ids)===object);
+    $("toScripts").onclick=()=>{
+      $("enemyRoom").value=path;
+      $("enemySearch").value=object;
+      show("enemyPage");
+    };
     $("recordForm").hidden=!row;
     if (!row) return;
     const edits=recipe.edits.filter(([n,r])=>n!==path || r!==id);
@@ -374,7 +395,9 @@
       for (const box of body.querySelectorAll("input")) {
         if (box.valueAsNumber!==row.field(box.name)) next.push([path,id,box.name,box.valueAsNumber]);
       }
-      change({...recipe,edits:next},"encounter edit");
+      const filter=$("findRow").value;
+      if (object!==null && body.querySelector('[name="Object"]').valueAsNumber!==object) $("findRow").value="";
+      if (!change({...recipe,edits:next},"encounter edit")) $("findRow").value=filter;
     };
     for (const k of row.fields) {
       const tr=body.insertRow(), old=row.field(k);
@@ -442,14 +465,47 @@
     change(p,"style and EXP preset");
     styleInputs();
   };
+  let matches;
   function filtered() {
-    const q=$("enemySearch").value.trim().toLowerCase();
-    return Object.keys(actors).filter(k=>(k+" "+actors[k].ids+" "+actors[k].branches.flat().join(" ")).toLowerCase().includes(q));
+    const q=$("enemySearch").value.trim().toLowerCase(), room=$("enemyRoom").value;
+    return Object.keys(actors).filter(k=>{
+      const actor=actors[k];
+      if (room && !matches.objects[actor.ids].rooms[room]) return false;
+      if (/^[0-9]+$/.test(q)) return String(actor.ids)===q;
+      return (k+" "+actor.ids+" "+actor.branches.flat().join(" ")).toLowerCase().includes(q);
+    });
+  }
+  function spawnLinks(object) {
+    const {rooms}=matches.objects[object], paths=Object.keys(rooms);
+    const count=paths.reduce((sum,path)=>sum+rooms[path].length,0);
+    if (!count) return node("small","No matching spawn rows in loaded rooms.");
+    const detail=node("details");
+    detail.append(node("summary",count+" spawn row"+(count===1?"":"s")+" in "+paths.length+" room"+(paths.length===1?"":"s")));
+    detail.ontoggle=()=>{
+      if (!detail.open || detail.childElementCount>1) return;
+      const links=node("div",undefined,"actions");
+      for (const path of paths) {
+        const button=node("button",path+" · "+rooms[path].length);
+        button.onclick=()=>{
+          $("archive").value=path;
+          $("findRow").value="Object "+object;
+          show("encounterPage");
+          $("record").focus();
+        };
+        links.append(button);
+      }
+      detail.append(links);
+    };
+    return detail;
   }
   function listEnemies() {
     const items=filtered();
     $("picked").textContent=recipe.enemies.length+" selected · "+items.length+" shown";
+    $("roomInfo").textContent=matches.roomsScanned ?
+      "Object IDs checked in "+matches.roomsScanned+" verified rooms, including applied edits. Expand the spawn counts to open matching rows." :
+      "Choose a folder containing ard to match scripts to spawn rows.";
     $("enemies").replaceChildren();
+    if (!items.length) $("enemies").append(node("p","No matching scripts. Change the room filter or search text."));
     for (const k of items) {
       const row=node("div",undefined,"item"), box=node("input"), label=node("label"), detail=node("details");
       box.type="checkbox";
@@ -466,11 +522,12 @@
       for (const [pc,action,effect] of actors[k].branches) detail.append(node("div","PC "+pc+" · "+action+" · "+effect));
       const group=node("div");
       group.append(label,detail);
+      if (matches.roomsScanned) group.append(spawnLinks(actors[k].ids));
       row.append(group);
       $("enemies").append(row);
     }
   }
-  $("enemySearch").oninput=listEnemies;
+  $("enemySearch").oninput=$("enemyRoom").onchange=listEnemies;
   $("select").onclick=()=>change({...recipe,enemies:[...new Set([...recipe.enemies,...filtered()])]},"enemy selection");
   $("clear").onclick=()=>{
     const visible=new Set(filtered());

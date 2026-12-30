@@ -126,6 +126,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="fields"><label>Find a row<input type="search" id="findRow" placeholder="Object ID or command"></label>
 <label>Row<select id="record"></select></label></div>
 <small id="matches"></small>
+<div class="actions" style="margin-top:12px"><button id="toScripts" hidden>View enemy scripts</button></div>
 <hr>
 <h3>Edit across archives</h3>
 <p>Export all verified rows in one sheet, including your applied edits. Keep the Row keys and any NA cells intact. You can remove rows or columns before import. Keep CSVs private.</p>
@@ -153,7 +154,12 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section id="enemyPage" hidden>
 <div class="row"><h2>Less Than Nothing enemies on Standard</h2><output id="picked"></output></div>
 <p>Choose which enemy scripts use their harder branches on Standard. Less Than Nothing keeps its usual behavior. Save difficulty and unrelated scripts stay unchanged.</p>
-<label>Find an enemy<input id="enemySearch" type="search" placeholder="File, object ID or action"></label>
+<div class="fields">
+<label>Find an enemy<input id="enemySearch" type="search" placeholder="File, exact object ID or action"></label>
+<label>Room filter<select id="enemyRoom" disabled><option value="">All scripts</option></select></label>
+</div>
+<p id="roomInfo">Choose a folder containing ard to match scripts to spawn rows.</p>
+<p class="warn">The room filter only narrows this list. Script edits apply everywhere that file is used. An object ID can match several script files.</p>
 <div class="actions" style="margin-top:12px"><button id="select">Select filtered</button><button id="clear">Clear filtered</button></div>
 <div class="list" id="enemies"></div>
 </section>
@@ -183,7 +189,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.22 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.23 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

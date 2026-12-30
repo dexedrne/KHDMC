@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.22
+KHDMC Combat Tools 1.23
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -48,6 +48,24 @@ included. The editor checks the SHA-256 of every build input.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Find scripts and spawn rows
+---------------------------
+
+1. Choose a folder containing ard. Under Enemy scripts, use Room filter
+   to see scripts whose object IDs appear in a verified room. Search
+   accepts a filename, an action or an exact numeric object ID.
+2. Expand a spawn count to see every matching room in the loaded files.
+   Choose a room to open Encounters with the matching rows selected by
+   the filter. Use the Row menu to move between them.
+3. Choose View enemy scripts from a supported spawn to return to the
+   matching files. Apply row after changing Object to update the links.
+   Undo, Redo and imported edits also update the matches.
+
+A spawn record can depend on a game event. Counts describe stored rows,
+not how often a fight occurs. One ID can match multiple script files.
+Review each file separately. The room filter narrows Select filtered and
+Clear filtered. Changing a script affects every use of that file.
 
 Undo and redo recipe changes
 ----------------------------
@@ -165,6 +183,8 @@ project with Battle Lab. Neither file is a Garry's Mod profile.
 Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/mod" --enemy-spawns
+    node combat.js "/path/to/mod" --enemy-spawns combined.json
     node combat.js "/path/to/mod"
     node combat.js "/path/to/mod" ../examples/combat-recipe.json
     node combat.js "/path/to/mod" ../examples/combat-recipe.json local.zip
@@ -181,6 +201,11 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
 
+Use --enemy-spawns to print a local JSON report of verified rooms,
+object IDs, candidate script files and matching row indices. An optional
+recipe includes applied Object changes and lists selected scripts. Keep
+this report private. It contains local spawn data.
+
 By default, --merge lists conflicts and writes nothing if any exist.
 Append --prefer-current or --prefer-incoming to choose the same side
 for every conflict. Separate edits from both recipes are kept. The CLI
@@ -196,8 +221,8 @@ Use --inspect to list row IDs, labels and current fields. Each recipe
 edit uses [table or archive path, row ID, field name, number]. For
 example, ["ard/us/al00.ard","1/0/0","X",77.5] changes one coordinate.
 
-The audit reads all known files and checks their hashes. The second
-command lists tables and fields. Omitting the ZIP name tests the recipe
+The audit reads all known files and checks their hashes. Running with just
+the folder lists tables and fields. Omitting the ZIP name tests the recipe
 in memory. Output must use a fresh filename.
 
 Modders can import createCombatTools from scripts/combat.js with require and
@@ -218,7 +243,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.21.
+Open project reads projects saved by Tools 1.0 through 1.22.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -714,7 +739,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.22.0-GMod.zip
+extract KHDMC-Combat-Tools-1.23.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
