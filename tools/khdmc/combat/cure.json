@@ -1,0 +1,19 @@
+{
+  "maxHp": 60,
+  "extraItems": [402],
+  "health": {
+    "level": 1,
+    "form": "Base",
+    "hp": 10,
+    "allies": [
+      {"hp": 15, "maxHp": 30, "distance": 280},
+      {"hp": 12, "maxHp": 40, "distance": 360}
+    ]
+  },
+  "events": [
+    {"frame": 0, "action": 18, "expect": [80, 0], "expectHp": [22, 27, 12]},
+    {"frame": 59, "action": "hit", "lost": 9, "expectHp": [22, 27, 12]},
+    {"frame": 60, "action": "hit", "lost": 9, "expectHp": [13, 27, 12]},
+    {"frame": 90, "action": 18, "expect": [60, 0], "expectHp": [25, 30, 12]}
+  ]
+}

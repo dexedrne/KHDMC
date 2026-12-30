@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.48
+KHDMC Combat Tools 1.49
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -482,6 +482,47 @@ shapes and, with a target, the overlap result. --copy-spell takes two
 magi rows and fire, blizzard, thunder, cure, magnet, reflect or all.
 Use preview or a new JSON filename, then an optional input recipe.
 
+Test Cure and party HP
+----------------------
+
+1. Choose a compatible folder with 00battle.bin and 03system.bin. In
+   Magic & MP, use Open test to load examples/cure.json. The caster
+   starts at 10 HP, heals to 16, takes 9 damage and cannot cast again
+   on frame 90 while MP is charging.
+2. Load examples/party-heal.json with Open recipe. Return to Magic & MP.
+   Cure now costs 20 MP, reaches 360 cm and uses 200 caster power.
+   The second cast succeeds. The caster ends at 25 HP with 60 MP.
+   The ally at 280 cm reaches 30 HP. The ally at exactly 360 cm stays
+   at 12 HP. Set the second distance to 359 to bring both into range.
+3. Select a power in HP after each event to edit the caster or ally
+   attack. Select a radius to open Spell tuning. Add to MP test adds
+   the normal Cure row and sets the form for the whole sequence.
+4. Use edited results records MP, charge time and HP after each event.
+   Save test keeps the checks. Clear checks before changing party size.
+
+Enable Track party HP to add healing to an existing MP test. Choose
+one form and a caster level. Enter equipment IDs for all active gear.
+Set starting HP or leave it blank for full. Add up to two living allies
+with fixed horizontal distances. Only the caster takes hits.
+
+The test uses local attack 708 for the caster and 709 for allies.
+Cure, Cura and Curaga use normal rows for Base, Wisdom, Master and
+Final. Each heal uses Power times Magic divided by 100, rounded up.
+Magic includes gear and has a minimum of 1. Healing stops at max HP.
+An ally must be strictly inside the radius. Height has no effect.
+
+With Leaf Bracer (402), a Cure cast on frame 0 prevents damage through
+frame 59. The hit on frame 60 gets through. Enter hit damage after
+defense, before Leaf Bracer. MP Rage uses actual HP lost. Pause only
+freezes recharge. Blocked casts give no healing or protection. At zero
+HP the caster cannot cast again. Refill MP only restores MP.
+
+In --mp tests, optional health takes level (1 to 99), form, hp and
+allies. Each ally has hp, maxHp and distance in cm. Optional expectHp
+on an event lists the caster's remaining HP followed by ally HP in
+input order. A step reports hp and leaf frames left. A successful
+healing cast adds cure with radius, attack rows and gains per target.
+
 Edit spell costs and test MP
 ----------------------------
 
@@ -543,7 +584,8 @@ Set paused to true to freeze charge since the preceding event, for
 example during a Limit. Optional expect holds [MP, charge frames left].
 --mp prints the edited report and returns 2 for failed checks, 1 for
 invalid inputs or 0 on success. The test assumes legal cast frames.
-It does not simulate animation locks, spell effects or ongoing HP.
+It skips animation locks and offensive spell effects. Omit health
+to test MP alone.
 
 Test incoming damage
 --------------------
@@ -1225,6 +1267,7 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard preview
     node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard frost.json
     node combat.js "/path/to/mod" --export-csv magi spells.csv frost.json
+    node combat.js "/path/to/mod" --mp ../examples/cure.json ../examples/party-heal.json
     node combat.js "/path/to/mod" --mp ../examples/casts.json ../examples/quick-charge.json
     node combat.js "/path/to/mod" --spell-cost 0 spell 7 preview ../examples/quick-charge.json
     node combat.js "/path/to/mod" --spell-cost 0 spell 7 fire.json ../examples/quick-charge.json
@@ -1966,7 +2009,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.48.0-GMod.zip
+extract KHDMC-Combat-Tools-1.49.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

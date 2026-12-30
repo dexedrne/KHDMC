@@ -89,7 +89,12 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #spellCost{max-width:95px}
 #mpCosts{margin:14px 0 8px;align-items:flex-end}#mpCosts label{display:grid}
 #mpResults tr:nth-child(even){background:#14181e}
-#mpResults small{display:block}
+#mpResults small,#hpResults small,#hpResults button{display:block}
+#hpResults button+button{margin-top:4px}
+#hpResults tr:nth-child(odd){background:#14181e}
+#hpResults .changed{color:var(--green)}
+#hpAllies input{min-width:65px}
+#hpAllies input,#hpAllies button{margin:0;padding:6px}
 #mpResults .pool{height:5px;background:var(--bg);margin:6px 0;border-radius:4px;overflow:hidden}
 #mpResults .pool i{display:block;height:100%;background:var(--blue)}
 #mpResults .pool i.busy{background:#eeae69}
@@ -480,16 +485,17 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <button id="previewCost">Preview cost</button><button id="tuneSpell">Tune base effect</button></div>
 <small>255 spends all MP. Each command affects every Magic row using it.</small>
 <p id="mpStats" class="accent"></p>
+<label><input type="checkbox" id="hpOn"> Track party HP, Cure and Leaf Bracer</label>
 <small>Choose the party row for charge time. Equipped abilities count automatically. Add MP Rage (412) or Haste (413, 421, 422) to test your ability settings.</small>
 </section>
 <div class="grid">
 <section>
 <div class="row"><h2>Cast sequence</h2><button id="mpAdd">Add event</button></div>
-<p>Choose a Magic row or an event. For a hit, enter HP actually lost. Pause freezes recharge between the previous frame and this one.</p>
+<p>Choose a Magic row or an event. Enter damage after defense. With HP tracking, Leaf Bracer can prevent the loss. Pause freezes recharge between the previous frame and this one.</p>
 <div class="list"><table><thead><tr><th>Frame</th><th>Action</th><th>HP lost</th><th>Pause</th><th></th></tr></thead><tbody id="mpInputs"></tbody></table></div>
 <p id="mpStatus" role="status"></p>
 <div class="actions"><button id="mpPin">Use edited results</button><button id="mpClear">Clear checks</button></div>
-<p>Checks compare MP and recharge frames left. Saving a test keeps your sequence separate from recipe edits.</p>
+<p>Checks compare MP, recharge frames left and any tracked HP. Saving a test keeps your sequence separate from recipe edits.</p>
 </section>
 <section>
 <h2>MP after each event</h2>
@@ -497,6 +503,25 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Frame</th><th>Original</th><th>Edited</th><th>Cost</th></tr></thead><tbody id="mpResults"></tbody></table></div>
 <p id="mpSummary"></p>
 <small>Assumes valid casts at the frames you enter. Ignores animation locks and spell damage. With player motions loaded, select an edited result to try that loadout and charge state for a whole combo.</small>
+</section>
+</div>
+<div class="grid" id="hpPanel" hidden>
+<section id="hpSetup">
+<div class="row"><h2>Party setup</h2><button id="hpAdd">Add ally</button></div>
+<div class="fields">
+<label>Caster level<input type="number" id="hpLevel" min="1" max="99" value="1"></label>
+<label>Form for all casts<select id="hpForm"></select></label>
+<label>Starting HP<input type="number" id="hpStart" min="1" placeholder="Full"></label>
+</div>
+<div class="list"><table><thead><tr><th>Ally HP</th><th>Max HP</th><th>Distance (cm)</th><th></th></tr></thead><tbody id="hpAllies"></tbody></table></div>
+<p>Use Cure, Cura or Curaga in the cast sequence. Choose <b>Use edited results</b> to check HP after each event. Allies stay at a fixed horizontal distance and must be inside the radius. Hits target the caster. At 0 HP, casts stop.</p>
+<small>Add ability 402 above to block hits for 60 frames from each successful Cure cast. Pause affects MP recharge only.</small>
+</section>
+<section>
+<h2>HP after each event</h2>
+<div class="actions" id="hpStats"></div>
+<div class="list"><table><thead><tr><th>Frame</th><th>Target</th><th>Original</th><th>Edited</th></tr></thead><tbody id="hpResults"></tbody></table></div>
+<p>Choose a healing power to edit its attack row. Select a radius to tune the spell. HP gains stop at each target’s maximum.</p>
 </section>
 </div></div></div>
 <div id="incomingPage" hidden>
@@ -967,7 +992,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.48 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.49</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

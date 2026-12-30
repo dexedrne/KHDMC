@@ -1,0 +1,12 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1000, 2500, 4000, 5500, 7000, 8500],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    ["atkp", "1108", "Power", 200],
+    ["03system.bin", "cmd/52", "Cost", 20],
+    ["03system.bin", "magi/0", "CureRadius", 360]
+  ]
+}

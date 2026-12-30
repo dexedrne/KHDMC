@@ -1703,9 +1703,19 @@
       return [id,id+" · "+spell+" "+get("Level")+(get("World") ? " · W"+get("World") : "")];
     }),["hit","Take hit"],["fill","Refill MP"],["wait","Wait"]
   ];
+  for (const form of Combat.cureForms) $("hpForm").add(new Option(form,form));
+  function hpAlly(a) {
+    return testRow($("hpAllies"),a,{hp:"Ally HP",maxHp:"Ally maximum HP",distance:"Horizontal distance in cm"},"ally",runMp);
+  }
+  $("hpAdd").onclick=()=>{
+    const tr=hpAlly({hp:1,maxHp:30,distance:250});
+    runMp();
+    tr.querySelector("input").focus();
+  };
   function mpRow(e) {
     const tr=testRow($("mpInputs"),e,{frame:"Frame",lost:"HP lost",paused:"Pause recharge since previous event"},"event",runMp);
     tr.expect=e.expect;
+    tr.expectHp=e.expectHp;
     const action=node("select");
     action.setAttribute("aria-label","Magic row or event");
     for (const [id,label] of mpActions()) action.add(new Option(label,id));
@@ -1714,6 +1724,12 @@
     return tr;
   }
   function setMp(c) {
+    $("hpOn").checked=!!c.health;
+    $("hpLevel").value=c.health?.level ?? 1;
+    $("hpForm").value=c.health?.form ?? "Base";
+    $("hpStart").value=c.health?.hp ?? "";
+    $("hpAllies").replaceChildren();
+    c.health?.allies.forEach(hpAlly);
     $("mpPlayer").value=c.player;
     $("mpParty").value=c.party;
     $("mpMax").value=c.maxMp ?? "";
@@ -1749,6 +1765,9 @@
   }
   function runMp() {
     const body=$("mpInputs"), status=$("mpStatus");
+    const track=$("hpOn").checked;
+    $("hpPanel").hidden=!track;
+    $("hpAdd").disabled=$("hpAllies").rows.length>=2;
     $("mpAdd").disabled=body.rows.length>=64;
     for (const tr of body.rows) {
       tr.querySelector("button").disabled=body.rows.length===1;
@@ -1759,13 +1778,15 @@
       if (pause.disabled) pause.checked=false;
     }
     mpRun=null;
-    for (const id of ["mpResults","mpStats","mpSummary"]) $(id).replaceChildren();
+    for (const id of ["mpResults","mpStats","mpSummary","hpResults","hpStats"]) $(id).replaceChildren();
     try {
       const events=testInputs(body).map((event,i)=>{
         const tr=body.rows[i], action=tr.querySelector("select").value;
-        return {...event,action:/^\d+$/.test(action) ? Number(action) : action,expect:tr.expect};
+        return {...event,action:/^\d+$/.test(action) ? Number(action) : action,expect:tr.expect,expectHp:track ? tr.expectHp : undefined};
       });
-      mpRun=compareMp(Combat.mpCase({events,player:Number($("mpPlayer").value),party:Number($("mpParty").value),
+      const health=track ? {level:optional("hpLevel"),form:$("hpForm").value,hp:optional("hpStart"),
+        allies:testInputs($("hpAllies"))} : undefined;
+      mpRun=compareMp(Combat.mpCase({events,health,player:Number($("mpPlayer").value),party:Number($("mpParty").value),
         mp:optional("mpStart"),maxMp:optional("mpMax"),maxHp:optional("mpHp"),gear:ids("mpGear"),extraItems:ids("mpExtras")}));
       const {failed,steps}=mpRun.edited, count=steps.filter(s=>s.matches!==null).length;
       status.className=failed.length ? "warn" : "accent";
@@ -1775,7 +1796,41 @@
       status.textContent=e.message;
     }
     for (const id of ["saveMp","saveMpRun","mpPin"]) $(id).disabled=!mpRun;
-    if (mpRun) paintMp(mpRun);
+    if (mpRun) {
+      paintMp(mpRun);
+      if (track) paintHealth(mpRun);
+    }
+  }
+  function paintHealth({original,edited}) {
+    const {levelRow,magic,party}=edited.health;
+    $("hpStats").append(objectButton("Magic "+original.health.magic+" → "+magic,()=>goToBattle("lvup",levelRow,"Magic")));
+    for (const [i,step] of edited.steps.entries()) {
+      const old=original.steps[i];
+      for (const [j,{maxHp}] of party.entries()) {
+        if (j && !step.cure && !old.cure) continue;
+        const tr=$("hpResults").insertRow();
+        tr.insertCell().textContent=step.frame;
+        tr.insertCell().textContent=j ? "Ally "+j : "Caster";
+        for (const s of [old,step]) {
+          const cell=tr.insertCell(), target=s.cure?.targets[j];
+          const limit=s===old ? original.health.party[j].maxHp : maxHp;
+          cell.textContent=s.hp[j]+"/"+limit;
+          if (s===step && s.hp[j]!==old.hp[j]) cell.className="changed";
+          if (target) {
+            cell.append(node("small",target.reached ? "+"+target.gain+" of "+target.amount : "Out of reach"),
+              objectButton("Power "+target.power,()=>goToBattle("atkp",target.row,"Power")));
+            if (!j) cell.append(objectButton(s.cure.radius+" cm",()=>{
+              $("spellGroup").value="cure";
+              $("spellFrame").value=0;
+              show("spellPage","");
+              $("record").value=s.cure.id;
+              recordFields();
+            }));
+          } else if (s.result==="blocked" || s.result==="Leaf Bracer") cell.append(node("small",s.result,"warn"));
+          if (!j && s.leaf) cell.append(node("small","Leaf · "+s.leaf+"f"));
+        }
+      }
+    }
   }
   function paintMp({input,original,edited}) {
     const duration=r=>Math.ceil((r.duration-1e-6)/r.rate);
@@ -1820,7 +1875,7 @@
       }
     }
   }
-  $("mpSetup").oninput=$("mpInputs").oninput=runMp;
+  $("hpOn").oninput=$("hpSetup").oninput=$("mpSetup").oninput=$("mpInputs").oninput=runMp;
   $("mpAdd").onclick=()=>{
     const last=$("mpInputs").lastChild.querySelector("[name=frame]").valueAsNumber;
     const row=mpRow({frame:(last || 0)+40,action:0,lost:0,paused:false,expect:null});
@@ -1847,6 +1902,7 @@
     for (const tr of $("mpInputs").rows) {
       const step=mpRun?.edited.steps[tr.sectionRowIndex];
       tr.expect=id==="mpPin" ? [step.mp,step.left] : null;
+      tr.expectHp=id==="mpPin" ? step.hp : undefined;
     }
     runMp();
   };
@@ -2553,6 +2609,22 @@
     const row=magc?.ids.find(r=>spellKeys[magc.field(r,"Id")]===group && magc.field(r,"Level")===level && magc.field(r,"World")===0);
     if (row===undefined) return;
     const path="obj/P_EX100"+["","_MAGF","_TRIF","_ULTF"][form]+".mset";
+    if (group==="cure" && !(slot%2)) links.append(objectButton("Add to MP test",()=>{
+      const fresh=!$("mpInputs").rows.length;
+      show("mpPage");
+      if ($("mpAdd").disabled) return status("Use up to 64 MP events.",true);
+      $("costRow").value=row;
+      if (fresh) {
+        setMp(Combat.mpCase({health:{form:Combat.cureForms[form],hp:1},events:[{frame:0,action:Number(row)}]}));
+      } else {
+        $("hpOn").checked=true;
+        $("hpForm").value=Combat.cureForms[form];
+        $("mpAdd").click();
+        $("mpInputs").lastChild.querySelector("select").value=row;
+        runMp();
+      }
+      $("hpForm").focus();
+    }));
     if (group!=="cure" && !((form===2 || group==="magnet") && slot%2)) links.append(objectButton("Test volley",()=>{
       show("volleyPage");
       chooseVolley(group,id);

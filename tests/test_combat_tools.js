@@ -989,6 +989,54 @@ async function test() {
     for (const bad of [{mp:25},{gear:[265]},{party:2},{events:[]},{events:[{frame:0,action:0,paused:true}]},
       {events:[{frame:0,action:"hit",lost:61}]},{events:[{frame:0,action:0,expect:[0]}]},
       {events:[{frame:0,action:4}]},{events:[{frame:0,action:0},{frame:0,action:1}]}]) assert.throws(()=>cast(bad));
+    {
+      const data=Buffer.alloc(148+124);
+      data.writeUInt32LE(36);
+      data.writeUInt32LE(148,4);
+      data.writeFloatLE(280,148+56);
+      const items=Buffer.from(supports);
+      items.writeUInt16LE(402,8+3*24);
+      const systemBar=bar([["cmd",commands],["item",items],["pref",bar([["prty",party],["sstm",settings],["magi",data]])]]);
+      const scenes=new Map([[system,catalog.encounter(system,new DataView(Uint8Array.from(systemBar).buffer))]]);
+      const original=new DataView(Uint8Array.from(bar([["plrp",player],["bons",bonus],["lvup",level],
+        ["fmlv",form],["ptya",routes],["magc",magic],["atkp",table]])).buffer);
+      const {magc,atkp,lvup}=catalog.rows(original);
+      magc.field("2","Id",3);
+      magc.field("2","Level",1);
+      lvup.field("0/0","Magic",6);
+      for (const row of ["0","1"]) {
+        atkp.field(row,"Id",708+Number(row));
+        atkp.field(row,"Type",6);
+        atkp.field(row,"SubId",0);
+        atkp.field(row,"Power",row==="0" ? 100 : 200);
+      }
+      const sample=require("../tools/khdmc/combat/cure.json");
+      const events=sample.events.map(e=>e.action===18 ? {...e,action:2} : e);
+      const recipe=require("../tools/khdmc/combat/party-heal.json");
+      const changes=recipe.edits.map(e=>e[0]==="atkp" ? ["atkp","0","Power",e[3]] : e);
+      const run=(opts={},edits=changes)=>catalog.runMp(original,scenes,{...p,edits},{...sample,events,maxMp:100,...opts});
+      const base=run({},[[system,"prty/0","MpChargeTime",91]]);
+      assert.deepEqual(base.steps.map(s=>s.hp),[[16,15,12],[16,15,12],[7,15,12],[7,15,12]]);
+      assert.equal(base.steps[3].result,"blocked");
+      assert.equal(base.steps[3].leaf,0);
+      const tuned=run();
+      assert.deepEqual(tuned.failed,[]);
+      assert.deepEqual(tuned.steps.map(s=>s.leaf),[60,1,0,60]);
+      assert.deepEqual(tuned.steps[3].cure.targets.map(t=>t.gain),[12,3,0]);
+      const rage=run({extraItems:[402,412]});
+      assert.deepEqual(rage.steps.map(s=>s.mp),[80,80,91,71]);
+      const ko=run({extraItems:[],events:[{frame:0,action:"hit",lost:70},{frame:1,action:2}]});
+      assert.equal(ko.steps[1].result,"blocked");
+      assert.equal(ko.steps[1].mp,100);
+      assert.deepEqual(ko.steps[1].hp,[0,15,12]);
+      const boost=run({},[...changes,["lvup","0/0","Magic",7],["atkp","1","Power",125]]);
+      assert.deepEqual(boost.steps[0].hp,[24,24,12]);
+      assert.throws(()=>run({},[["atkp","1","Type",1]]),/healing attack/);
+      for (const health of [null,{level:0},{hp:61},{form:"X"},{allies:[{}, {}, {}]},
+        {allies:[{hp:1,maxHp:1,distance:-1}]},{allies:[{hp:3,maxHp:2,distance:0}]}])
+        assert.throws(()=>run({health,events:[{frame:0,action:2}]}));
+      assert.throws(()=>run({events:[{frame:0,action:2,expectHp:[1,2]}]}),/Expected HP/);
+    }
     weapon(Array(5).fill([0,8,7]));
     const full=simulate().contact.hits;
     assert.equal(full.filter(h=>h.full).length,1);
