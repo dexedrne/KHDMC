@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.34
+KHDMC Combat Tools 1.35
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -48,6 +48,71 @@ Keyblades pack is a separate download.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Test combo priority
+-------------------
+
+1. Open 00battle.bin from the supported PC mod. In Combo routes, choose
+   Open case and load examples/finisher-case.json. This tests the third
+   ground swing with ability stats 93 and 94. Select winner highlights
+   row 1/6. ID 27 takes priority and uses motion 165, slot 660.
+2. Set Source row to 1/7 and Destination row to 1/6. Choose Move to
+   destination and Preview route edit. The new first match is ID 42
+   with motion 166, slot 664. Both rows are finishers. Check the list
+   of shared groups, then apply. Return to Combo routes to compare.
+   You can also load examples/priority.json with Open recipe to try
+   the same change directly. Undo reverses the entire operation.
+3. Select a row number to inspect it. Try stat or Remove stat changes
+   the test case only. Edit fields opens the matching battle row.
+   Choose Test route there to return. With the full folder loaded,
+   Attack links connects group 1 to matching body and weapon windows.
+4. Save case records the input settings for repeatable tests. Save
+   recipe records the actual changes for sharing or building. Changing
+   the test case leaves your recipe intact.
+
+How to read the preview
+-----------------------
+
+Each case starts after one regular attack input has been accepted.
+The preview checks the equipped stat IDs, air and finisher flags,
+combo count, target and priority in table order. Ability uses the stat
+ID stored on the row. Item IDs can differ. The first eligible row
+normally wins. If a motion would repeat, a later match can win or
+the Sub ID can supply a fallback. Default IDs are 5 on the ground and
+9 in the air. A ground edge can also mark ID 1.
+
+Distance is horizontal distance in cm after subtracting the target
+radius. Near is inclusive and Far is exclusive. Vertical offset is
+positive below the player. For an unlocked target use a facing cosine
+of 1 straight ahead, 0 to the side or -1 behind. Locking sets it to 1.
+The height term adjusts the row's vertical bounds. Jump height affects
+rows with the corresponding flag.
+
+Finisher number starts at 1. Set the current motion to test repeated
+swings. Finisher window represents an active range 50. This preview
+uses KHDMC's regular selection rules with at most one target. It
+assumes the motions are available. Input gates, special commands,
+form-specific overrides and actual contacts require in-game checks.
+
+How route edits work
+--------------------
+
+The editor lists one group per set of physical rows. Shared group
+numbers point to the same rows. A change affects every number listed.
+There are 218 rows across 15 distinct groups in the supported file.
+
+- Move puts a row at the destination and shifts the rows in between.
+  Swap exchanges just the two rows. Both operations carry every field,
+  including IDs and prior edits. Repeated IDs can change which row
+  supplies a fallback.
+- Copy operations replace only the selected fields at the destination.
+  Motion copies Motion, NextMotion and Blend. Targeting copies Near,
+  Far, Low, High, InnerMin and InnerMax. Movement copies Jump, JumpMin,
+  JumpMax, SpeedMin, SpeedMax and DistanceAdjust. Conditions copies
+  Type, Flags, Ability and ComboOffset.
+- Use rows in one group. The row keys stay at their physical positions.
+  Export a fresh ptya CSV after reordering. An older CSV or recipe can
+  edit a different move at the same position.
 
 Trace an attack from the battle table to a hit window
 ------------------------------------------------------
@@ -544,6 +609,12 @@ Neither file is a Garry's Mod profile.
 Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/mod" --routes
+    node combat.js "/path/to/mod" --pick-route ../examples/finisher-case.json
+    node combat.js "/path/to/mod" --edit-route 1/7 1/6 move preview
+    node combat.js "/path/to/mod" --edit-route 1/7 1/6 move earlier.json
+    node combat.js "/path/to/mod" --pick-route ../examples/finisher-case.json earlier.json
+    node combat.js "/path/to/mod" --edit-route 1/9 1/11 targeting preview earlier.json
     node combat.js "/path/to/mod" --attacks
     node combat.js "/path/to/mod" --scale-attack 1882 120 preview
     node combat.js "/path/to/mod" --scale-attack 1882 120 stronger.json
@@ -618,6 +689,21 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+Use --routes to print local groups, shared numbers and field values.
+Keep the report private. Use --edit-route with source and destination
+row keys, then move, swap, motion, targeting, movement or conditions.
+Finish with preview or a new JSON filename. Use --pick-route to print
+the selected row and a reason for each candidate. All three commands
+accept an optional final recipe to include its edits.
+
+A case JSON object accepts the following settings. Omitted keys use
+these defaults. The editor starts with the included finisher case.
+
+    group 1, swing 1, limit 3, finisher 1, current 0
+    air false, window false, edge false, abilities []
+    target "locked" (also "free" or "none")
+    distance 80, dy -60, height 0, cos 1, jumpHeight 185
 
 Use --attacks to list battle rows, hit windows, shared slots and base
 combo routes as JSON. Use --scale-attack with an ID and a percentage,
@@ -755,7 +841,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.33.
+Open project reads projects saved by Tools 1.0 through 1.34.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1251,7 +1337,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.34.0-GMod.zip
+extract KHDMC-Combat-Tools-1.35.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

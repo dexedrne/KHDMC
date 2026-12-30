@@ -306,6 +306,7 @@
     updateCount();
     if (page==="battlePage") listRows();
     if (page==="attackPage") loadAttacks();
+    if (page==="routePage") loadRoutes();
     if (page==="objectPage") {
       objectReport=scenes.has(Combat.objectFile) ? Combat.objectReport(scenes,recipe) : null;
       if (objectReport && !$("objectList").children.length) {
@@ -438,6 +439,17 @@
       button.onclick=()=>{
         if ($("value").valueAsNumber!==edited[name].field(selected,f)) return status("Apply or revert your pending field edit first.",true);
         goToAttack(slot ? "route "+selected : String(id(selected)));
+      };
+      $("attackJump").append(button);
+    }
+    if (ready && name==="ptya") {
+      const button=node("button","Test route");
+      button.onclick=()=>{
+        if ($("value").valueAsNumber!==edited.ptya.field(selected,f)) return status("Apply or revert your pending field edit first.",true);
+        show("routePage");
+        $("routeGroup").value=selected.split("/")[0];
+        routeOptions(selected);
+        $("routeFrom").focus();
       };
       $("attackJump").append(button);
     }
@@ -633,6 +645,141 @@
   }
   for (const [key,title] of Object.entries(Combat.motionGroups)) $("shiftGroup").add(new Option(title,key));
   let activeClip;
+  let routes,originalRoutes,routePick;
+  const routeKeys=["group","target","swing","limit","air","window","edge","current","finisher","distance","dy","cos","height","jumpHeight","abilities"];
+  const routeInput=k=>$("route"+k[0].toUpperCase()+k.slice(1));
+  const describePick=s=>s ? s.row+" · ID "+s.id+" · motion "+s.motion+" · slot "+s.slot+" · "+s.via : "No matching row";
+  function routeSettings() {
+    const input={};
+    for (const k of routeKeys) {
+      const el=routeInput(k);
+      if (k==="abilities") {
+        const ids=el.value.split(/[\s,]+/).filter(Boolean);
+        if (!ids.every(n=>/^\d+$/.test(n))) throw Error("Separate numeric stat IDs with spaces or commas.");
+        input[k]=ids.map(Number);
+      } else if (el.type==="checkbox") input[k]=el.checked;
+      else if (k==="target") input[k]=el.value;
+      else input[k]=k==="group" ? Number(el.value) : el.valueAsNumber;
+    }
+    return input;
+  }
+  function loadRoutes() {
+    routes=edited ? Combat.routeGroups(edited.ptya) : [];
+    originalRoutes=base ? Combat.routeGroups(base.ptya) : [];
+    $("noRoutes").hidden=!!routes.length;
+    $("routeControls").hidden=$("openCase").disabled=$("saveCase").disabled=$("selectWinner").disabled=!routes.length;
+    $("routeRows").replaceChildren();
+    $("routeDetail").hidden=true;
+    if (!routes.length) return;
+    const select=$("routeGroup"), last=select.value;
+    select.replaceChildren(...routes.map(g=>new Option(g.group+" · "+units(g.rows.length,"row"),g.group,false,String(g.group)===last)));
+    routeOptions($("routeFrom").value);
+  }
+  function routeOptions(preferred) {
+    const g=routes[$("routeGroup").selectedIndex];
+    for (const id of ["routeFrom","routeTo"]) {
+      const select=$(id), last=id==="routeFrom" ? preferred : select.value;
+      select.replaceChildren(...g.rows.map(({row,fields:f})=>new Option(row+" · motion "+f.Motion,row,false,row===last)));
+    }
+    $("routeAliases").textContent=g.aliases.length>1 ? "These rows are shared by groups "+g.aliases.join(", ")+". Changes affect them all." :
+      g.rows.length===1 ? "This group has only one row. Use Edit fields to change it." : "Edits stay within group "+g.group+".";
+    testRoute();
+  }
+  function testRoute() {
+    $("routeError").textContent=$("routeNotice").textContent="";
+    const g=routes[$("routeGroup").selectedIndex];
+    try {
+      const input=routeSettings();
+      routePick=Combat.pickRoute(routes,input);
+      $("basePick").textContent="Original · "+describePick(Combat.pickRoute(originalRoutes,input).selected);
+      $("currentPick").textContent="Edited · "+describePick(routePick.selected);
+    } catch(e) {
+      routePick=null;
+      $("basePick").textContent=$("currentPick").textContent="";
+      $("routeError").textContent=e.message;
+    }
+    $("routeCos").disabled=$("routeTarget").value!=="free" && $("routeCos").value!=="" && Math.abs($("routeCos").valueAsNumber)<=1;
+    $("saveCase").disabled=!routePick;
+    $("selectWinner").disabled=!routePick?.selected;
+    $("previewRoute").disabled=!routePick || g.rows.length<2;
+    const body=$("routeRows");
+    body.replaceChildren();
+    for (const [i,{row,fields:f}] of g.rows.entries()) {
+      const tr=body.insertRow(), b=node("button",row);
+      if (row===routePick?.selected?.row) tr.className="chosen";
+      b.onclick=()=>{$("routeFrom").value=row;routeDetails();};
+      tr.insertCell().append(b);
+      for (const value of [f.Id,f.Motion,routePick?.trace[i].status ?? "—"]) tr.insertCell().textContent=value;
+    }
+    routeDetails();
+  }
+  function routeDetails() {
+    const g=routes[$("routeGroup").selectedIndex], i=$("routeFrom").selectedIndex;
+    const {row,fields:f}=g.rows[i];
+    const dest=$("routeTo");
+    if (i===dest.selectedIndex && g.rows.length>1) dest.selectedIndex=i ? i-1 : 1;
+    for (const option of dest.options) option.disabled=option.index===i;
+    const stat=$("toggleStat");
+    stat.hidden=!f.Ability || !routePick;
+    if (!stat.hidden) {
+      const ids=new Set(routePick.scenario.abilities);
+      stat.textContent=(ids.has(f.Ability) ? "Remove stat " : "Try stat ")+f.Ability;
+      stat.onclick=()=>{
+        if (!ids.delete(f.Ability)) ids.add(f.Ability);
+        $("routeAbilities").value=[...ids].join(" ");
+        testRoute();
+      };
+    }
+    $("routeNotice").textContent="";
+    $("routeDetail").hidden=false;
+    $("routeTitle").textContent=row+" · ID "+f.Id+" · motion "+f.Motion+" · slot "+f.Motion*4;
+    const type=["Special","Locked target","Any target","No target required"][f.Type] || "Type "+f.Type;
+    $("routeSummary").textContent=[type,f.Flags&1 ? "Air" : "Ground",f.Flags&4 ? "Finisher" : "Normal",
+      "Ability "+f.Ability,"Sub "+f.Sub,"Combo offset "+f.ComboOffset].join(" · ")+
+      ([1,2].includes(f.Type) ? ". Distance "+f.Near+" to "+f.Far+" cm (end excluded)." : ".");
+    $("editRouteField").onclick=()=>goToBattle("ptya",row,"Motion");
+    $("routeAttacks").hidden=g.group!==1;
+    $("routeAttacks").onclick=()=>goToAttack("route "+row);
+    for (const tr of $("routeRows").rows) {
+      const selected=tr.sectionRowIndex===i;
+      tr.classList.toggle("active",selected);
+      tr.querySelector("button").setAttribute("aria-pressed",selected);
+    }
+  }
+  $("routeGroup").onchange=()=>routeOptions();
+  $("routeFrom").onchange=routeDetails;
+  $("routeTo").onchange=$("routeAction").onchange=()=>{$("routeNotice").textContent="";};
+  for (const k of routeKeys.slice(1)) routeInput(k).oninput=testRoute;
+  $("selectWinner").onclick=()=>{
+    $("routeFrom").value=routePick.selected.row;
+    routeDetails();
+    const button=$("routeRows").querySelector("tr.active button");
+    button.scrollIntoView({block:"center"});
+    button.focus({preventScroll:true});
+  };
+  $("saveCase").onclick=()=>json("combo-case.json",routePick.scenario);
+  input("openCase","routeCase",async ([file])=>{
+    if (file.size>524288) throw Error("Case exceeds 512 KiB.");
+    const {scenario,group}=Combat.pickRoute(routes,JSON.parse(await file.text()));
+    for (const k of routeKeys) {
+      const el=routeInput(k);
+      if (el.type==="checkbox") el.checked=scenario[k];
+      else el.value=k==="abilities" ? scenario[k].join(" ") : k==="group" ? group : scenario[k];
+    }
+    routeOptions();
+    status("Test case loaded. Recipe unchanged.");
+  });
+  $("previewRoute").onclick=()=>{
+    try {
+      const from=$("routeFrom").value, to=$("routeTo").value;
+      const result=Combat.editRoute(original,recipe,from,to,$("routeAction").value);
+      if (!result.changes.length) throw Error("These rows already match.");
+      const next=Combat.tune(new DataView(original.buffer.slice(0)),result.recipe);
+      const after=Combat.pickRoute(Combat.routeGroups(next.ptya),routePick.scenario);
+      previewChanges(result,"Route "+from+" → "+to,"Current · "+describePick(routePick.selected)+
+        ". Preview · "+describePick(after.selected)+". "+$("routeAliases").textContent);
+    } catch(e) {$("routeNotice").textContent=e.message;}
+  };
   let attackIndex;
   const units=(n,noun)=>n+" "+noun+(n===1 ? "" : "s");
   function goToAttack(query,windowKey) {

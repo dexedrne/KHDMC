@@ -71,6 +71,15 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #objectPanel,#shiftNotice,#frameEvents,#clipScope,#batchStatus,#motionStatus,#motionUsers{overflow-wrap:anywhere}#objectRooms{margin-top:12px}#objectRooms .actions{max-height:185px;overflow:auto;margin-top:8px}#motionUsers{color:var(--blue);font-size:14px}
 #shapeView{width:100%;height:auto;display:block;border-radius:8px;background:var(--bg);margin:8px 0}
 #hitLinks{max-height:145px;overflow:auto}
+#routePage .fields{margin:10px 0}
+#routePage .fields>*{min-width:0}
+#routePage details{margin-top:12px}
+#routePage .list{max-height:338px}
+#routeRows button{white-space:nowrap}
+#routeRows .chosen{color:var(--green)}
+#routePage p,#routePage small{overflow-wrap:anywhere}
+#routePicks{padding:12px;border:1px solid var(--line);background:var(--bg);border-radius:8px;margin-top:10px}
+#routePicks strong{display:block;color:var(--green)}
 #attackPage p,#attackPage small,#attackUses button{overflow-wrap:anywhere}
 #attackUses{max-height:350px}
 #attackUses .actions{margin:6px 0 14px}
@@ -134,7 +143,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -161,6 +170,63 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <h3>Spreadsheet editing</h3>
 <p>Export the whole table with your current edits. Keep the Row keys. You can remove rows and columns to import just the cells you want. Keep CSV files private.</p>
 <div class="actions"><button id="exportCsv" disabled>Export table CSV</button><button id="importCsv" disabled>Import CSV</button></div>
+</section>
+</div>
+<div id="routePage" class="grid" hidden>
+<section>
+<div class="row"><h2>Combo routes</h2><div class="actions"><button id="openCase">Open case</button><input type="file" id="routeCase" accept=".json" hidden><button id="saveCase">Save case</button></div></div>
+<p>Test which row wins after an attack input is accepted. This table preview assumes the motions exist. Timing and special commands are separate.</p>
+<p id="noRoutes">Open <code>00battle.bin</code> to load your routes.</p>
+<div id="routeControls" hidden>
+<div class="fields"><label>Group<select id="routeGroup"></select></label><label>Target<select id="routeTarget"><option value="locked">Locked</option><option value="free">Unlocked</option><option value="none">No target</option></select></label>
+<label>Swing number<input type="number" id="routeSwing" min="1" value="3"></label>
+<label>Combo limit<input type="number" id="routeLimit" min="1" value="3"></label>
+<label>Distance (cm)<input type="number" id="routeDistance" step="any" value="80"></label>
+<label>Vertical offset (+ down)<input type="number" id="routeDy" step="any" value="-60"></label></div>
+<div class="actions">
+<label><input id="routeAir" type="checkbox"> Airborne</label>
+<label><input id="routeWindow" type="checkbox"> Finisher window</label>
+<label><input id="routeEdge" type="checkbox"> Edge ahead</label></div>
+<label>Equipped ability stat IDs<input id="routeAbilities" placeholder="Separate IDs with spaces" value="93 94"></label>
+<details><summary>Previous motion, facing and height</summary>
+<div class="fields">
+<label>Current motion (0 for none)<input id="routeCurrent" type="number" min="0" value="0"></label>
+<label>Finisher number<input id="routeFinisher" type="number" min="1" value="1"></label>
+<label>Facing cosine (−1 to 1)<input required id="routeCos" type="number" min="-1" max="1" step="any" value="1"></label>
+<label>Target height term (cm)<input id="routeHeight" type="number" min="0" step="any" value="0"></label>
+<label>Jump height (cm)<input id="routeJumpHeight" type="number" min="0" step="any" value="185"></label>
+</div>
+<small>Distance excludes the target radius. Locked targets use a cosine of 1. For a second finisher, set the finisher number to 2.</small></details>
+<div id="routePicks" role="status"><small id="basePick"></small><strong id="currentPick"></strong></div>
+<p id="routeError" class="warn" role="status"></p>
+<hr>
+<h3>Change priority or copy settings</h3>
+<div class="fields">
+<label>Source row<select id="routeFrom"></select></label>
+<label>Destination row<select id="routeTo"></select></label></div>
+<label>Operation<select id="routeAction">
+<option value="move">Move to destination and shift intervening rows</option>
+<option value="swap">Swap both rows</option>
+<option value="motion">Copy motion, next motion and blend</option>
+<option value="targeting">Copy distance, height and angle limits</option>
+<option value="movement">Copy jump, speed and distance adjustment</option>
+<option value="conditions">Copy type, flags, ability and combo offset</option>
+</select></label>
+<p id="routeAliases"></p>
+<button id="previewRoute" class="primary">Preview route edit</button>
+<p id="routeNotice" role="status" class="warn"></p>
+</div>
+</section>
+<section>
+<div class="row"><h2>Selection order</h2><button id="selectWinner">Select winner</button></div>
+<p>Choose a row number to inspect it. The first eligible row normally wins. A repeated motion can defer to a later match or its Sub ID.</p>
+<div class="list"><table><thead><tr><th>Row</th><th>ID</th><th>Motion</th><th>Selection</th></tr></thead><tbody id="routeRows"></tbody></table></div>
+<div id="routeDetail" hidden>
+<hr>
+<h3 id="routeTitle"></h3>
+<p id="routeSummary"></p>
+<div class="actions"><button id="editRouteField">Edit fields</button><button id="toggleStat" hidden></button><button id="routeAttacks">Attack links</button></div>
+</div>
 </section>
 </div>
 <div id="attackPage" class="grid" hidden>
@@ -419,7 +485,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.34 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.35 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

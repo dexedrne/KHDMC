@@ -439,6 +439,64 @@ async function test() {
       [7,"remap",42,path],[7,"remap",7,path],[7,"remap",8,path+"#4/range/0"],[7,"remap",8,"unknown"]])
       assert.throws(()=>edit(base,...args));
   }
+  {
+    const section=Buffer.alloc(24+5*68);
+    section.writeUInt32LE(3,4);
+    section.writeUInt32LE(20,12);
+    section.writeUInt32LE(20,16);
+    section.writeUInt32LE(5,20);
+    for (const [i,id,type,flags,ability,sub] of [[0,27,1,4,93,-1],[1,42,3,4,94,-1],[2,5,3,0,0,6],[3,6,0,0,0,-1],[4,9,3,1,0,-1]]) {
+      const at=24+i*68;
+      section[at]=id;
+      section[at+1]=type;
+      section.writeInt8(sub,at+2);
+      section.writeUInt32LE(flags,at+4);
+      section.writeUInt16LE(151+i,at+8);
+      section.writeFloatLE(20+i,at+32);
+      section.writeFloatLE(120+i,at+36);
+      section.writeFloatLE(20,at+40);
+      section.writeFloatLE(-100,at+44);
+      section.writeFloatLE(1,at+52);
+      section.writeUInt16LE(ability,at+64);
+    }
+    const raw=bar([["ptya",section]]), hash=createHash("sha256").update(raw).digest("hex");
+    const api=createCombatTools({...catalog.data,files:{"00battle.bin":[raw.length,hash]}});
+    const source=await api.source(()=>raw,api.battle);
+    const groups=api.routeGroups(api.rows(source).ptya);
+    assert.deepEqual(groups.map(g=>g.aliases),[[1,2]]);
+    const settings={group:2,swing:3,abilities:[93,94]};
+    const pick=overrides=>api.pickRoute(groups,{...settings,...overrides}).selected;
+    assert.deepEqual(pick({}),{id:27,row:"1/0",motion:151,slot:604,via:"Priority"});
+    assert.equal(pick({distance:20}).id,27);
+    assert.equal(pick({distance:120}).id,42);
+    assert.equal(pick({dy:-100}).id,42);
+    assert.equal(pick({target:"free"}).id,42);
+    assert.equal(pick({current:151}).id,42);
+    assert.equal(pick({swing:1,window:true}).id,27);
+    assert.equal(pick({swing:1,current:153}).via,"Sub");
+    assert.equal(pick({swing:1,current:153}).id,6);
+    assert.equal(pick({finisher:2,abilities:[]}).via,"Default");
+    assert.equal(pick({air:true}).id,9);
+    for (const invalid of [{group:0},{target:"bad"},{swing:0},{height:-1},{abilities:[-1]},{cos:2},{air:1},{unknown:1}])
+      assert.throws(()=>pick(invalid));
+    const edit=(p,from,to,op)=>api.editRoute(source,p,from,to,op).recipe;
+    const moved=edit(api.blank(),"1/2","1/0","move");
+    const expected=Buffer.from(raw),at=32+24;
+    raw.copy(expected,at,at+136,at+204);
+    raw.copy(expected,at+68,at,at+136);
+    const output=async p=>Buffer.from((await api.build(()=>raw,p)).get("installed/00battle.bin"));
+    assert.deepEqual(await output(moved),expected);
+    assert.deepEqual(await api.recover(()=>raw,[api.battle],()=>expected),moved);
+    assert.deepEqual(edit(moved,"1/0","1/2","move"),api.blank());
+    const swapped=edit(api.blank(),"1/0","1/1","swap");
+    const changed=api.routeGroups(api.tune(new DataView(source.buffer.slice(0)),swapped).ptya);
+    assert.equal(api.pickRoute(changed,settings).selected.id,42);
+    const copied=edit(swapped,"1/1","1/3","motion");
+    assert.deepEqual(copied.edits.filter(e=>e[1]==="1/3"),[["ptya","1/3","Motion",151]]);
+    assert.equal(api.rows(source).ptya.field("1/0","Motion"),151);
+    for (const [to,op] of [["1/0","move"],["1/6","move"],["2/0","swap"],["1/1","bad"]])
+      assert.throws(()=>edit(api.blank(),"1/0",to,op));
+  }
   const tracker=createCombatTools({...tools.data,actors:{
     "obj/a.mdlx":{ids:"7"},"obj/us/a.mdlx":{ids:"7"},"obj/b.mdlx":{ids:"8"}
   }});

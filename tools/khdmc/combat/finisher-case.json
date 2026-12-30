@@ -1,0 +1,9 @@
+{
+  "group": 1,
+  "abilities": [93, 94],
+  "swing": 3,
+  "limit": 3,
+  "target": "locked",
+  "distance": 80,
+  "dy": -60
+}
