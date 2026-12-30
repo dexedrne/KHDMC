@@ -223,6 +223,58 @@ async function test() {
     view.setUint32(32+48+8,21,true);
     assert.throws(()=>motion.encounter(system,view),/offset/);
   }
+  {
+    const path="00objentry.bin", raw=Buffer.alloc(8+3*96);
+    raw.writeUInt32LE(3,4);
+    for (const [i,id] of [11,23,41].entries()) {
+      const pos=8+96*i;
+      raw.writeUInt32LE(id,pos);
+      raw.write("P_"+id,pos+8);
+      if (i<2) raw.write("A_"+id+".mset",pos+40);
+      raw.writeUInt16LE(i+1,pos+78);
+    }
+    raw.writeUInt16LE(23,8+88);
+    const api=createCombatTools({...tools.data,files:{...files,[path]:[raw.length,createHash("sha256").update(raw).digest("hex")]}});
+    const objects=api.encounter(path,await api.source(()=>raw,path));
+    const scenes=new Map([[path,objects],[system,new Map([["prty/0",{slots:[1]}],["prty/1",{slots:[2]}]])]]);
+    const left=api.copyObject(scenes,api.blank(),23,11,"loadout");
+    assert.deepEqual(left.changes,[["objects/11","ModelFrom",11,23],["objects/11","AnimationFrom",11,23],["objects/11","NeoMoveset",1,2]]);
+    const right=api.copyObject(scenes,api.blank(),11,23,"loadout");
+    const swap=api.merge(left.recipe,right.recipe);
+    const pair=api.copyObject(scenes,api.blank(),23,11,"loadout",true);
+    assert.equal(pair.changes.length,6);
+    assert.deepEqual(api.copyObject(scenes,pair.recipe,23,11,"loadout",true).recipe.edits,[]);
+    assert.deepEqual(await api.build(()=>raw,pair.recipe),await api.build(()=>raw,swap));
+    scenes.set(room,records.get(room));
+    const report=api.objectReport(scenes,{...swap,edits:[...swap.edits,[room,"0/0/0","Object",11]]});
+    assert.equal(report.roomsScanned,1);
+    assert.deepEqual(report.objects[11],{object:11,model:"P_23",animation:"A_23.mset",slot:2,
+      movement:"prty/1",spawns:[23],rooms:{[room]:["0/0/0"]}});
+    assert.deepEqual(report.objects[23].parents,[11]);
+    const links=api.movementLinks(scenes.get(system),objects,swap);
+    assert.deepEqual(links.get("prty/0"),[{object:23,slot:1,model:"P_11"}]);
+    assert.deepEqual(links.get("prty/1"),[{object:11,slot:2,model:"P_23"}]);
+    const csv=api.exportCsv(null,swap,"objects",scenes);
+    assert.deepEqual(api.importCsv(null,swap,csv,scenes).changes,[]);
+    const p=api.importCsv(null,swap,"Row,Weight,AnimationFrom\nobjects/23,25.5,0",scenes).recipe;
+    const changed=(await api.build(()=>raw,p)).get("installed/"+path);
+    const expected=Buffer.from(raw);
+    raw.copy(expected,16,112,176);
+    raw.copy(expected,112,16,48);
+    expected.fill(0,144,176);
+    expected.writeUInt16LE(2,86);
+    expected.writeUInt16LE(1,182);
+    expected.writeFloatLE(25.5,184);
+    assert.deepEqual(Buffer.from(changed),expected);
+    assert.equal(objects.get("objects/11").field("ModelFrom"),11);
+    const restored=await api.recover(()=>raw,[path],()=>changed);
+    assert.deepEqual((await api.build(()=>raw,restored)).get("installed/"+path),changed);
+    for (const [k,v] of [["ModelFrom",0],["AnimationFrom",99],["Spawn1",11],["Spawn2",99],["NeoMoveset",999],["Padding",1]])
+      assert.throws(()=>api.importCsv(null,swap,"Row,"+k+"\nobjects/23,"+v,scenes));
+    await assert.rejects(api.build(()=>raw,{...swap,edits:[...swap.edits,[path,"objects/23","Spawn1",11]]}),/cycle/);
+    changed[16]=0xff;
+    await assert.rejects(api.recover(()=>raw,[path],()=>changed),/unsupported|Unknown/i);
+  }
   const tracker=createCombatTools({...tools.data,actors:{
     "obj/a.mdlx":{ids:"7"},"obj/us/a.mdlx":{ids:"7"},"obj/b.mdlx":{ids:"8"}
   }});

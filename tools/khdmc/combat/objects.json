@@ -1,0 +1,14 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1000, 2500, 4000, 5500, 7000, 8500],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    ["00objentry.bin", "objects/84", "ModelFrom", 85],
+    ["00objentry.bin", "objects/84", "AnimationFrom", 85],
+    ["00objentry.bin", "objects/84", "NeoStatus", 12],
+    ["00objentry.bin", "objects/84", "NeoMoveset", 66],
+    ["00objentry.bin", "objects/84", "Form", 10]
+  ]
+}

@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.30
+KHDMC Combat Tools 1.31
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -13,7 +13,7 @@ Keyblades pack is a separate download.
 
 1. Choose the folder containing 00battle.bin and obj. If you have a
    reconstructed OpenKH mod, select installed. For table edits alone,
-   choose Open .bin file and select 00battle.bin or 03system.bin.
+   choose Open .bin file for 00battle.bin, 03system.bin or 00objentry.bin.
 2. Try Open recipe and select examples/combat-recipe.json. Review changes
    shows double EXP, the first rank at 1,100, glow above 6,000 and
    Standard using the harder behavior for one enemy. Clear all edits
@@ -48,6 +48,44 @@ Keyblades pack is a separate download.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Assign models, animations and movesets
+--------------------------------------
+
+1. Open 00objentry.bin or choose the folder containing it. With
+   03system.bin and ard in that folder, Objects can show movement and
+   room links. Search by object ID, original or assigned model name,
+   or animation filename. All edits affect every use of the object.
+2. Try examples/objects.json. It copies the loadout from object 85
+   into object 84. Review the five changed fields. Open Objects and
+   find 84 to check its current model and moveset. Follow Movement to
+   the shared row, or open a matching room and choose View object to
+   come back. Room links cover direct spawns in verified files only.
+3. Start a fresh recipe to build your own swap. Select the destination
+   row, enter the other object's ID under Copy from ID, then select
+   Model, Animation, Moveset, Loadout, Spawn links or All fields.
+   Loadout includes the model, animation, weapon joint, status,
+   moveset and form. All fields also includes type, flags, weight,
+   spawn links and other object settings. IDs stay fixed.
+4. Preview copy changes the destination alone. Preview swap exchanges
+   the two rows' selected settings. Check all changes before applying.
+   The preview uses the current applied values of both objects.
+   Each operation takes one undo step. Apply any direct row edits first.
+5. To adjust one field, edit its numeric value and choose Apply row.
+   ModelFrom and AnimationFrom are object IDs in the untouched table.
+   A value of 0 clears the animation. If different objects use the
+   same filename, recovery can show a different equivalent donor ID.
+   NeoMoveset and NeoStatus accept slot and status IDs already used
+   in the source object table.
+   Spawn1 through Spawn4 point to object IDs. Use 0 for an empty link.
+   The editor rejects unknown references and circular spawn links.
+6. Save recipe to share the settings. Build local ZIP writes the edited
+   table under installed. Keep that ZIP and your CSVs local.
+
+Use 1.31 or later for object recipes. The editor changes references
+without copying or converting asset files. A valid reference can still
+be a poor match for a skeleton, weapon, script or event. Test each
+combination in game. Keep backups of your saves and original files.
 
 Tune movement and growth
 ------------------------
@@ -347,7 +385,7 @@ Recover a recipe from a local build
 3. Review the recovered changes. If you have unsaved edits, the editor
    asks before replacing them. Choose Save recipe to keep the JSON.
 
-Recovery accepts battle and system tables, room and mission fields,
+Recovery accepts battle, system and object tables, room and mission fields,
 Keyblade assignments, style settings and supported enemy script switches.
 It skips identical files and checks each changed file by rebuilding it
 byte for byte. Unknown files, other
@@ -362,18 +400,27 @@ exceeded, split the files into smaller sets and keep their relative paths.
 To reuse a single edited battle file, load the untouched battle file.
 Choose Compare edited file and select your modified copy. It replaces
 the current battle edits and EXP multiplier after confirmation. Room,
-mission, system, Keyblade, style and enemy changes stay intact. The editor
-only imports changes it can reproduce byte for byte.
+mission, system, object, Keyblade, style and enemy changes stay intact.
+The editor only imports changes it can reproduce byte for byte.
 
 The inventory checks paths and sizes for all 4,861 files. Direct editing
-covers 12 battle tables, 5 system tables, the style controller, 83 enemy
-scripts, 254 room archives, 118 mission archives and supported Keyblade
-swaps. Native code and music are inventory only. Use a recipe with the
+covers 12 battle tables, 5 system tables, the object table, the style
+controller, 83 enemy scripts, 254 room archives, 118 mission archives
+and supported Keyblade swaps. Native code and music are inventory only. Use a recipe with the
 combat editor and a fighter project with Battle Lab. Neither file is a Garry's Mod profile.
 
 Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/mod" --inspect 00objentry.bin
+    node combat.js "/path/to/mod" --objects
+    node combat.js "/path/to/mod" --objects ../examples/objects.json
+    node combat.js "/path/to/mod" --copy-object 85 84 loadout preview
+    node combat.js "/path/to/mod" --copy-object 85 84 loadout loadout.json
+    node combat.js "/path/to/mod" --swap-object 85 84 model preview
+    node combat.js "/path/to/mod" --swap-object 85 84 model pair.json
+    node combat.js "/path/to/mod" --export-csv objects objects.csv
+    node combat.js "/path/to/mod" --import-csv objects.csv edited.json
     node combat.js "/path/to/mod" --inspect 03system.bin
     node combat.js "/path/to/mod" --movement
     node combat.js "/path/to/mod" --movement ../examples/movement.json
@@ -419,6 +466,18 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+Use --objects for a local JSON report of object references, movement
+rows and matching room spawns. An optional recipe includes your applied
+changes. Keep the report local. A missing movement link can mean that
+03system.bin is absent or the slot has no direct pointer.
+
+For --copy-object or --swap-object, give the source ID, destination ID
+and group (model, animation, movement, loadout, spawns or all). Finish
+with preview or a new JSON filename. Append an existing recipe to use
+its applied settings. The objects CSV uses keys such as objects/84.
+For example, ["00objentry.bin","objects/84","ModelFrom",85] assigns
+the original model reference from object 85 to object 84.
 
 Use --movement to print the movement tables and slots as local JSON.
 An optional recipe includes its applied system edits. When present,
@@ -519,7 +578,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.29.
+Open project reads projects saved by Tools 1.0 through 1.30.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1015,7 +1074,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.30.0-GMod.zip
+extract KHDMC-Combat-Tools-1.31.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

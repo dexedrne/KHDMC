@@ -11,7 +11,7 @@
     lvup:"Level ups",fmlv:"Form levels",przt:"Drops",bons:"Bonuses",btlv:"Battle levels",vtbl:"Voice weights"
   };
   let recipe = Combat.blank(), local = new Map(), scenes = new Map(), original, base, edited, selected, page;
-  let motionLinks;
+  let motionLinks, objectReport;
   const paths = Object.keys(files);
   const history=Combat.recipeHistory();
   function commit(p,label) {
@@ -75,6 +75,7 @@
         row.field(key,value,true);
       }
     }
+    if (records.has(Combat.objectFile)) Combat.checkObjectSpawns(records.get(Combat.objectFile),p);
     return view && Combat.tune(new DataView(view.buffer.slice(0)),p);
   }
   function input(button,id,fn) {
@@ -93,9 +94,9 @@
       const key=relative(f);
       if (Object.hasOwn(files,key)) map.set(key,f);
     }
-    if (!map.size) throw Error("Choose 00battle.bin, 03system.bin or your compatible mod folder.");
+    if (!map.size) throw Error("Choose a supported .bin file or your compatible mod folder.");
     const view=map.has(Combat.battle) ? await Combat.source(reader(map),Combat.battle) : null;
-    status("Verifying system, room and mission files…");
+    status("Verifying objects, system tables, rooms and missions…");
     const records=new Map(), skipped=[];
     for (const path of Combat.archivePaths) {
       if (!map.has(path)) continue;
@@ -104,19 +105,14 @@
       } catch(e) {skipped.push(path);}
     }
     if (map.size===1 && skipped.length) throw Error("Incompatible file — "+skipped[0]);
-    let links;
-    if (map.has(Combat.objectFile) && records.has(Combat.system)) {
-      try {
-        links=Combat.movementLinks(records.get(Combat.system),await Combat.source(reader(map),Combat.objectFile));
-      } catch(e) {skipped.push(Combat.objectFile);}
-    }
     edited=grid(recipe,view,records);
-    motionLinks=links;
+    $("objectList").replaceChildren();
+    $("objectSource").value="";
     scenes=records;
     $("archive").replaceChildren();
     $("enemyRoom").replaceChildren(new Option("All scripts",""));
     for (const [path,rows] of scenes) {
-      if (path===Combat.system) continue;
+      if (path===Combat.system || path===Combat.objectFile) continue;
       $("archive").add(new Option(path+" · "+rows.size,path));
       if (path.startsWith("ard/")) $("enemyRoom").add(new Option(path,path));
     }
@@ -128,7 +124,7 @@
     $("sceneSheet").replaceChildren();
     const counts={spawns:0,missions:0,commands:0};
     for (const [path,rows] of scenes) {
-      if (path===Combat.system) continue;
+      if (path===Combat.system || path===Combat.objectFile) continue;
       for (const id of rows.keys()) counts[Combat.encounterSheet(path,id)]++;
     }
     for (const [group,title] of Object.entries({spawns:"Room spawns",missions:"Mission settings",commands:"Mission commands"})) {
@@ -139,9 +135,11 @@
     $("recover").disabled=false;
     $("source").textContent=map.size.toLocaleString("en-US")+" of "+paths.length.toLocaleString("en-US")+" files found";
     status((view ? "Battle archive verified. " : "")+
+      (scenes.has(Combat.objectFile) ? "Object table verified. " : "")+
       (scenes.has(Combat.system) ? "System tables verified. " : "")+$("archive").length+" encounter files verified."+
       (skipped.length ? " Skipped "+skipped.length+" incompatible files including "+skipped[0] : ""),skipped.length>0);
-    if (map.size===1 && scenes.has(Combat.system)) show("systemPage");
+    if (map.size===1 && scenes.has(Combat.objectFile)) show("objectPage");
+    else if (map.size===1 && scenes.has(Combat.system)) show("systemPage");
     else if (map.size===1 && view) show("battlePage");
     else refresh();
   }
@@ -246,10 +244,11 @@
     } catch(e) {status(e.message,true);}
     finally {$("build").disabled=false;}
   };
-  function show(id) {
-    if (id!==page && (systemPage(id) || systemPage(page))) $("findRow").value="";
+  function show(id,filter) {
+    if (id!==page && (usesTableFile(id) || usesTableFile(page))) $("findRow").value="";
+    if (filter!==undefined) $("findRow").value=filter;
     page=id;
-    $("recordPage").hidden=!systemPage(page) && page!=="encounterPage";
+    $("recordPage").hidden=!usesTableFile(page) && page!=="encounterPage";
     for (const b of document.querySelectorAll("[data-page]")) {
       const active=b.dataset.page===id;
       b.setAttribute("aria-pressed",active);
@@ -276,7 +275,16 @@
   function refresh() {
     updateCount();
     if (page==="battlePage") listRows();
-    if (page==="encounterPage" || systemPage(page)) listRecords();
+    if (page==="objectPage") {
+      objectReport=scenes.has(Combat.objectFile) ? Combat.objectReport(scenes,recipe) : null;
+      if (objectReport && !$("objectList").children.length) {
+        for (const [id,row] of scenes.get(Combat.objectFile))
+          $("objectList").append(new Option(row.label+" · "+(row.AnimationFrom || "No animation"),row.object));
+      }
+    }
+    if (page==="movementPage") motionLinks=scenes.has(Combat.system) && scenes.has(Combat.objectFile) ?
+      Combat.movementLinks(scenes.get(Combat.system),scenes.get(Combat.objectFile),recipe) : null;
+    if (page==="encounterPage" || usesTableFile(page)) listRecords();
     if (page==="enemyPage") {
       matches=Combat.enemySpawns(scenes,recipe);
       listEnemies();
@@ -308,8 +316,8 @@
     } catch(e) {status(e.message,true);}
   }
   $("exportCsv").onclick=()=>exportSheet(table());
-  const systemPage=id=>id==="systemPage" || id==="movementPage";
-  const recordTable=()=>page==="movementPage" ? $("movementTable").value :
+  const usesTableFile=id=>id==="systemPage" || id==="movementPage" || id==="objectPage";
+  const recordTable=()=>page==="objectPage" ? "objects" : page==="movementPage" ? $("movementTable").value :
     page==="systemPage" ? $("systemTable").value : $("sceneSheet").value;
   $("exportSceneCsv").onclick=()=>exportSheet(recordTable());
   $("importSceneCsv").onclick=()=>$("sheet").click();
@@ -403,7 +411,7 @@
   function spawnLabel(id,row) {
     return overrides?.has(id) ? "Object "+overrides.get(id) : row.label;
   }
-  const recordPath=()=>systemPage(page) ? Combat.system : $("archive").value;
+  const recordPath=()=>page==="objectPage" ? Combat.objectFile : usesTableFile(page) ? Combat.system : $("archive").value;
   function systemIndex() {
     const rows=scenes.get(Combat.system), links=new Map(), names=new Map();
     const edits=new Map(recipe.edits.filter(e=>e[0]===Combat.system).map(([,id,k,v])=>[id+"/"+k,v]));
@@ -483,6 +491,58 @@
       note.textContent="Item type "+row.itemType+". Stat links to equipment stats for types 2 through 13. Other types use this field differently.";
     }
   }
+  function objectButton(label,action) {
+    const button=node("button",label);
+    button.onclick=()=>{
+      if (pendingRow()) return status("Apply or revert your pending row edits first.",true);
+      action();
+    };
+    return button;
+  }
+  function goToObject(id) {
+    show("objectPage",String(id));
+    $("record").focus();
+  }
+  function objectPanel(row,spawn) {
+    const objects=scenes.get(Combat.objectFile);
+    $("toObject").hidden=spawn===null || !objects?.has("objects/"+spawn);
+    $("toObject").onclick=()=>pendingRow() ? status("Apply your pending row edits first.",true) : goToObject(spawn);
+    $("objectPanel").hidden=page!=="objectPage" || !row;
+    if ($("objectPanel").hidden) return;
+    const obj=objectReport.objects[row.object], links=$("objectLinks");
+    const describe=o=>o.model+" · "+(o.animation || "No animation")+" · moveset "+o.slot;
+    $("objectInfo").textContent=describe(obj)+" · "+objectReport.roomsScanned+" rooms checked.";
+    links.replaceChildren();
+    if (obj.movement) links.append(objectButton("Movement · "+obj.movement,()=>{
+      $("movementTable").value="prty";
+      show("movementPage",obj.movement.split("/")[1]);
+    }));
+    for (const id of obj.spawns) links.append(objectButton("Spawns "+id,()=>goToObject(id)));
+    for (const id of obj.parents || []) links.append(objectButton("From "+id,()=>goToObject(id)));
+    $("objectRooms").replaceChildren(spawnLinks(row.object,obj.rooms));
+    const source=$("objectSource"), group=$("objectGroup"), message=$("objectStatus");
+    const donor=()=>objectReport.objects[source.valueAsNumber];
+    source.oninput=group.onchange=()=>{
+      message.textContent="";
+      $("objectDonor").textContent=donor() ? describe(donor()) : "Enter a source ID or select a model from the list.";
+      $("objectSwap").disabled=$("objectPreview").disabled=!donor() || donor()===obj;
+    };
+    source.oninput();
+    $("objectPreview").onclick=()=>preview(false);
+    $("objectSwap").onclick=()=>preview(true);
+    function preview(swap) {
+      try {
+        if (pendingRow()) throw Error("Apply or revert your pending row edits first.");
+        const result=Combat.copyObject(scenes,recipe,donor().object,row.object,group.value,swap);
+        message.className="";
+        if (!result.changes.length) return message.textContent="These values already match.";
+        const next=Combat.objectReport(scenes,result.recipe).objects;
+        const summary=o=>"Object "+o.object+" gets "+describe(next[o.object])+". Direct spawns in "+Object.keys(o.rooms).length+" verified rooms.";
+        previewChanges(result,"Object "+donor().object+(swap ? " ↔ " : " → ")+row.object,
+          summary(obj)+(swap ? " "+summary(donor()) : "")+" All uses change.");
+      } catch(e) {message.className="warn";message.textContent=e.message;}
+    }
+  }
   function motionLabel(id,row) {
     const users=motionLinks?.get(id);
     return id+" · "+(users?.length ? users[0].model+(users.length>1 ? " +"+(users.length-1) : "") : row.label);
@@ -497,7 +557,7 @@
       row.label+". Changes apply wherever the game uses this growth row.";
     $("motionScope").textContent=impact;
     $("motionUsers").replaceChildren();
-    for (const user of users || []) $("motionUsers").append(node("div",user.model+" · object "+user.object+" · slot "+user.slot));
+    for (const user of users || []) $("motionUsers").append(objectButton(user.model+" · object "+user.object+" · slot "+user.slot,()=>goToObject(user.object)));
     const from=$("motionSource"), group=$("motionGroup");
     from.replaceChildren();
     for (const [key,source] of scenes.get(Combat.system)) {
@@ -523,16 +583,23 @@
     };
   }
   function listRecords() {
-    const system=systemPage(page), motion=page==="movementPage";
+    const system=usesTableFile(page), motion=page==="movementPage";
     if (page==="systemPage") systemRows=systemIndex();
     $("encounterSheet").hidden=system;
-    $("exportSceneCsv").disabled=$("importSceneCsv").disabled=system ? !scenes.has(Combat.system) : !$("sceneSheet").length;
-    $("findRow").placeholder=motion ? "Row, model or object 84" : system ? "ID or Keyblade name" : "Object ID or command";
+    $("exportSceneCsv").disabled=$("importSceneCsv").disabled=system ? !scenes.has(recordPath()) : !$("sceneSheet").length;
+    $("findRow").placeholder=page==="objectPage" ? "ID, model or animation" : motion ? "Row, model or object 84" : system ? "ID or Keyblade name" : "Object ID or command";
     const path=recordPath(), rows=scenes.get(path), filter=$("findRow").value.trim().toLowerCase();
     overrides=Combat.spawnOverrides(scenes,recipe).get(path);
     const select=$("record"), current=select.value;
     select.replaceChildren();
     for (const [id,row] of rows || []) {
+      if (page==="objectPage") {
+        const obj=objectReport.objects[row.object], label=id+" · "+obj.model;
+        const found=/^(object )?\d+$/.test(filter) ? String(row.object)===filter.replace("object ","") :
+          [label,obj.animation,row.label,row.AnimationFrom].some(v=>v.toLowerCase().includes(filter));
+        if (found) select.add(new Option(label,id,false,id===current));
+        continue;
+      }
       if (system && !id.startsWith(recordTable()+"/")) continue;
       if (motion) {
         const label=motionLabel(id,row), users=motionLinks?.get(id) || [];
@@ -548,7 +615,7 @@
       const found=/^object [0-9]+$/.test(filter) ? name.toLowerCase()===filter : label.toLowerCase().includes(filter);
       if (found) select.add(new Option(label,id,false,id===current));
     }
-    $("matches").textContent=rows ? select.length+" matching rows" : system ? "Open a compatible 03system.bin." : "Choose a folder to load encounters.";
+    $("matches").textContent=rows ? select.length+" matching rows" : system ? "Open a compatible "+path+"." : "Choose a folder to load encounters.";
     recordFields();
   }
   for (const key of Combat.spawnFields) $("batchField").add(new Option(key,key));
@@ -602,6 +669,7 @@
     motionCopy(id,row);
     $("recordTitle").textContent=row ? $("record").selectedOptions[0].textContent : "Select a row";
     const object=row && path.startsWith("ard/") ? overrides?.get(id) ?? row.field("Object") : null;
+    objectPanel(row,object);
     batchForm(path,id,object);
     $("toScripts").hidden=object===null || !Object.values(actors).some(a=>Number(a.ids)===object);
     $("toScripts").onclick=()=>{
@@ -622,7 +690,7 @@
       }
       const filter=$("findRow").value;
       if (object!==null && body.querySelector('[name="Object"]').valueAsNumber!==object) $("findRow").value="";
-      if (!change({...recipe,edits:next},path===Combat.system ? id+" edit" : "encounter edit")) $("findRow").value=filter;
+      if (!change({...recipe,edits:next},usesTableFile(page) ? id+" edit" : "encounter edit")) $("findRow").value=filter;
     };
     for (const k of row.fields) {
       const tr=body.insertRow(), old=row.field(k);
@@ -701,8 +769,8 @@
       return (k+" "+actor.ids+" "+actor.branches.flat().join(" ")).toLowerCase().includes(q);
     });
   }
-  function spawnLinks(object) {
-    const {rooms}=matches.objects[object], paths=Object.keys(rooms);
+  function spawnLinks(object,rooms=matches.objects[object].rooms) {
+    const paths=Object.keys(rooms);
     const count=paths.reduce((sum,path)=>sum+rooms[path].length,0);
     if (!count) return node("small","No matching spawn rows in loaded rooms.");
     const detail=node("details");
@@ -713,9 +781,9 @@
       for (const path of paths) {
         const button=node("button",path+" · "+rooms[path].length);
         button.onclick=()=>{
+          if (page==="objectPage" && pendingRow()) return status("Apply your pending row edits first.",true);
           $("archive").value=path;
-          $("findRow").value="Object "+object;
-          show("encounterPage");
+          show("encounterPage","Object "+object);
           $("record").focus();
         };
         links.append(button);

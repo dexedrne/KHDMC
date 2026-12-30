@@ -68,7 +68,7 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #bladeFiles .item{display:block}
 #bladeFiles button{margin-top:6px}
 #bladeFiles canvas{display:block;max-width:min(100%,420px);height:auto;background:#101318;margin:8px 0}
-#batchStatus,#motionStatus,#motionUsers{overflow-wrap:anywhere}#motionUsers{color:var(--blue);font-size:14px}
+#objectPanel,#batchStatus,#motionStatus,#motionUsers{overflow-wrap:anywhere}#objectRooms{margin-top:12px}#objectRooms .actions{max-height:185px;overflow:auto;margin-top:8px}#motionUsers{color:var(--blue);font-size:14px}
 dialog::backdrop{background:#000a}
 dialog .list{max-height:50vh;margin-bottom:16px}
 summary{cursor:pointer;color:var(--blue)}
@@ -102,14 +102,14 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section class="source">
 <div class="row"><h2 id="source">Choose your PC mod files</h2>
 <div class="actions"><button id="folderBtn">Choose folder</button><button id="battleBtn">Open .bin file</button><button id="recover" disabled>Recover recipe</button></div></div>
-<p>Use the folder containing <code>00battle.bin</code> and <code>obj</code>, or open <code>00battle.bin</code> or <code>03system.bin</code> on its own. Everything stays on this device. You can design style and enemy recipes without game files.</p>
+<p>Use the folder containing <code>00battle.bin</code> and <code>obj</code>, or open <code>00battle.bin</code>, <code>03system.bin</code> or <code>00objentry.bin</code> on its own. Everything stays on this device. You can design style and enemy recipes without game files.</p>
 <p>Lost a recipe? Choose the untouched source files first. Use <b>Recover recipe</b> to read the <code>installed</code> folder from an extracted local build.</p>
 <input type="file" id="overlay" webkitdirectory multiple hidden>
 <input type="file" id="folder" webkitdirectory multiple hidden><input type="file" id="binary" accept=".bin" hidden><input type="file" id="other" accept=".json" hidden><input type="file" id="recipe" accept=".json" hidden>
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -144,6 +144,10 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p>Open <code>03system.bin</code> to edit stats, items and battle commands. Search by ID or original Keyblade name. Apply a row before following a link.</p>
 <label>Table<select id="systemTable"><option value="stat">Equipment stats</option><option value="item">Items &amp; abilities</option><option value="cmd">Battle commands</option></select></label>
 </div>
+<div id="objectPage" hidden>
+<h2>Objects</h2>
+<p>Open <code>00objentry.bin</code> or choose your mod folder to include room and movement links. Search by object ID, model or animation.</p>
+</div>
 <div id="movementPage" hidden>
 <h2>Movement</h2>
 <p>Open <code>03system.bin</code> to adjust movement or growth abilities. Choose a folder with <code>00objentry.bin</code> to see which models use each movement row.</p>
@@ -157,9 +161,24 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="fields"><label>Find a row<input type="search" id="findRow" placeholder="Object ID or command"></label>
 <label>Row<select id="record"></select></label></div>
 <small id="matches"></small>
-<div class="actions" style="margin-top:12px"><button id="toScripts" hidden>View enemy scripts</button></div>
+<div class="actions" style="margin-top:12px"><button id="toObject" hidden>View object</button><button id="toScripts" hidden>View enemy scripts</button></div>
 <div id="systemLinks" class="actions"></div>
 <p id="systemNote" hidden></p>
+<div id="objectPanel" hidden>
+<p id="objectInfo"></p>
+<div class="actions" id="objectLinks"></div>
+<div id="objectRooms"></div>
+<hr>
+<h3>Copy or swap object settings</h3>
+<p>Use an object ID as the source. Loadout copies the model, animation, weapon joint, status, moveset and form. Check rig and script compatibility in game.</p>
+<div class="fields"><label>Copy from ID<input id="objectSource" type="number" min="1" step="1" list="objectList"></label>
+<label>Settings<select id="objectGroup"><option value="model">Model</option><option value="animation">Animation</option><option value="movement">Moveset</option><option value="loadout">Loadout</option><option value="spawns">Spawn links</option><option value="all">All fields</option></select></label></div>
+<datalist id="objectList"></datalist>
+<p id="objectDonor"></p>
+<div class="actions"><button id="objectPreview">Preview copy</button><button id="objectSwap">Preview swap</button></div>
+<p id="objectStatus" role="status"></p>
+<p>ModelFrom and AnimationFrom use object IDs from the original file. Set AnimationFrom to 0 to clear it. Changes affect every use of this object.</p>
+</div>
 <div id="motionCopy" hidden>
 <p id="motionScope"></p>
 <div id="motionUsers"></div>
@@ -285,7 +304,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.30 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.31 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

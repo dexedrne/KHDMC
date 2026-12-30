@@ -241,7 +241,18 @@ function createCombatTools(data) {
     stat:{Ability:[2,"H"],Attack:[4,"B"],Magic:[5,"B"],Defense:[6,"B"],AP:[7,"B"],Fire:[9,"B"],
       Ice:[10,"B"],Lightning:[11,"B"],Dark:[12,"B"],General:[14,"B"]}
   };
-  const archivePaths=Object.keys(files).filter(k=>k===system || files[k][2]==="rooms" || k.startsWith("msn/") && k.endsWith(".bar"));
+  const objectFields={
+    ModelFrom:[8,"name"],AnimationFrom:[40,"name"],Type:[4,"B"],Subtype:[5,"B"],DrawPriority:[6,"B"],
+    WeaponJoint:[7,"B"],Flags:[72,"H"],Target:[74,"B"],NeoStatus:[76,"H"],NeoMoveset:[78,"H"],
+    Weight:[80,"f"],SpawnLimiter:[84,"B"],Page:[85,"B"],Shadow:[86,"B"],Form:[87,"B"],
+    Spawn1:[88,"H"],Spawn2:[90,"H"],Spawn3:[92,"H"],Spawn4:[94,"H"]
+  };
+  const objectGroups={
+    model:["ModelFrom"],animation:["AnimationFrom"],movement:["NeoMoveset"],
+    loadout:["ModelFrom","AnimationFrom","WeaponJoint","NeoStatus","NeoMoveset","Form"],
+    spawns:["Spawn1","Spawn2","Spawn3","Spawn4"]
+  };
+  const archivePaths=Object.keys(files).filter(k=>k===objectFile || k===system || files[k][2]==="rooms" || k.startsWith("msn/") && k.endsWith(".bar"));
   const archives=new Set(archivePaths);
   const entityFields={
     Object:[0,"I"], X:[4,"f"], Y:[8,"f"], Z:[12,"f"], RotationX:[16,"f"], RotationY:[20,"f"], RotationZ:[24,"f"],
@@ -254,18 +265,38 @@ function createCombatTools(data) {
   };
   const commandNames={4:"Timer",5:"Counter",6:"Gauge",11:"Drive refill ratio"};
   function encounter(path,view) {
-    check(archives.has(path),"Unsupported encounter archive");
+    check(path===objectFile || archives.has(path),"Unsupported encounter archive");
     const rows=new Map();
+    const refs=path===objectFile ? {ModelFrom:new Map(),AnimationFrom:new Map(),NeoMoveset:new Set(),NeoStatus:new Set()} : null;
+    const text=(at)=>String.fromCharCode(...new Uint8Array(view.buffer,view.byteOffset+at,32)).split("\0")[0];
     function add(id,label,part,at,fields,itemType) {
       function field(key,value,preview=false) {
         check(Object.hasOwn(fields,key),"Unknown field "+key+" in "+path);
         const [delta,fmt]=fields[key], type=types[fmt];
+        if (fmt==="name") {
+          // Always copy the original reference, even for two-way swaps in one recipe.
+          const own=rows.get(id);
+          const name=value===undefined ? text(at+delta) :
+            key==="AnimationFrom" && value===0 ? "" : rows.get("objects/"+value)?.[key];
+          check(name!==undefined && refs[key].has(name),"Unknown "+key+" reference.");
+          const donor=!name ? 0 : name===own[key] ? own.object : refs[key].get(name);
+          if (value!==undefined && !preview) {
+            const bytes=new Uint8Array(view.buffer,view.byteOffset+at+delta,32);
+            bytes.fill(0);
+            for (let j=0;j<name.length;j++) bytes[j]=name.charCodeAt(j);
+          }
+          return donor;
+        }
         if (value!==undefined) {
           check(Number.isFinite(value),"Invalid "+key);
           const test=new DataView(new ArrayBuffer(4));
           test["set"+type](0,value,true);
           const stored=test["get"+type](0,true);
           check(Number.isFinite(stored) && (fmt==="f" || stored===value),key+" is outside "+type+" range");
+          if (refs) {
+            if (key==="NeoMoveset" || key==="NeoStatus") check(refs[key].has(stored),"Unknown "+key+" reference.");
+            if (objectGroups.spawns.includes(key) && stored) check(rows.has("objects/"+stored),"Unknown spawn object "+stored);
+          }
           if (path===system) {
             if (key==="Ability" && stored) check(rows.get("item/"+stored)?.itemType===19,"Choose an ability item ID or zero.");
             if (key==="Command" && stored) check(rows.has("cmd/"+stored),"Unknown command ID.");
@@ -278,7 +309,22 @@ function createCombatTools(data) {
       }
       rows.set(id,{label,fields:Object.keys(fields),field});
     }
-    if (path===system) {
+    if (path===objectFile) {
+      check(view.byteLength===8+view.getUint32(4,true)*96,"Unexpected object table size.");
+      refs.AnimationFrom.set("",0);
+      for (let at=8;at<view.byteLength;at+=96) {
+        const object=view.getUint32(at,true), id="objects/"+object;
+        check(!rows.has(id),"Duplicate "+id);
+        add(id,text(at+8),view,at,objectFields);
+        const row=rows.get(id);
+        row.object=object;
+        for (const k of ["ModelFrom","AnimationFrom"]) {
+          row[k]=text(at+objectFields[k][0]);
+          if (!refs[k].has(row[k])) refs[k].set(row[k],object);
+        }
+        for (const k of ["NeoMoveset","NeoStatus"]) refs[k].add(row.field(k));
+      }
+    } else if (path===system) {
       for (let i=0;i<view.getUint32(4,true);i++) {
         const name=memberName(view,i);
         if (name==="pref") {
@@ -425,6 +471,7 @@ function createCombatTools(data) {
   }
   function applyEncounter(path,view,p) {
     const rows=encounter(path,view);
+    if (path===objectFile) checkObjectSpawns(rows,p);
     for (const [file,id,key,value] of p.edits) {
       if (file!==path) continue;
       check(rows.has(id),"Unknown row "+id+" in "+file);
@@ -515,10 +562,11 @@ function createCombatTools(data) {
   }
   const encounterSheets={
     ...Object.fromEntries(Object.entries(systemFields).map(([name,fields])=>[name,Object.keys(fields)])),
-    spawns:Object.keys(entityFields), missions:Object.keys(missionFields),
+    objects:Object.keys(objectFields), spawns:Object.keys(entityFields), missions:Object.keys(missionFields),
     commands:["Parameter 1","Parameter 2","Parameter 3","Parameter 4"]
   };
   function encounterSheet(path,id) {
+    if (path===objectFile) return "objects";
     if (path===system) return id.split("/")[0];
     return path.startsWith("ard/") ? "spawns" : id==="header" ? "missions" : "commands";
   }
@@ -531,7 +579,7 @@ function createCombatTools(data) {
         if (!archives.has(path)) continue;
         for (const [id,row] of rows) {
           if (name!==encounterSheet(path,id)) continue;
-          const label=path===system ? id : name+"/"+path+"#"+id+(name==="commands" ? " "+row.label : "");
+          const label=path===system || path===objectFile ? id : name+"/"+path+"#"+id+(name==="commands" ? " "+row.label : "");
           records.set(label,{name:path,id,fields:row.fields,base:row.field,
             field:(k,value)=>row.field(k,value ?? edits.get(editKey(path,id,k))?.[3],true)});
         }
@@ -554,36 +602,109 @@ function createCombatTools(data) {
     else edits.set(key,[row.name,row.id,k,after]);
     changes.push([label,k,before,after]);
   }
-  function movementLinks(rows,view) {
-    const slots=new Map(), links=new Map();
-    for (const [id,row] of rows) {
-      if (!id.startsWith("prty/")) continue;
-      for (const slot of row.slots) slots.set(slot,id);
-      links.set(id,[]);
+  function finishEdits(p,scenes,edits,changes) {
+    const recipe=validate({...p,format,edits:[...edits.values()]});
+    if (scenes?.has(objectFile)) checkObjectSpawns(scenes.get(objectFile),recipe);
+    return {recipe,changes};
+  }
+  function checkObjectSpawns(rows,p) {
+    const edits=new Map(p.edits.filter(([path,,k])=>path===objectFile && objectGroups.spawns.includes(k))
+      .map(e=>[editKey(...e),e[3]]));
+    if (!edits.size) return;
+    const visiting=new Set(), done=new Set();
+    function visit(id) {
+      if (done.has(id)) return;
+      check(!visiting.has(id),"Spawn cycle at "+id+".");
+      visiting.add(id);
+      const row=rows.get(id);
+      check(row,"Unknown spawn "+id);
+      for (const k of objectGroups.spawns) {
+        const target=edits.get(editKey(objectFile,id,k)) ?? row.field(k);
+        if (target) visit("objects/"+target);
+      }
+      visiting.delete(id);
+      done.add(id);
     }
-    const count=view.getUint32(4,true);
-    check(view.byteLength===8+count*96,"Unexpected object table size.");
-    for (let at=8;at<view.byteLength;at+=96) {
-      const slot=view.getUint16(at+78,true), id=slots.get(slot);
-      if (!id) continue;
-      const model=String.fromCharCode(...new Uint8Array(view.buffer,view.byteOffset+at+8,32)).split("\0")[0];
-      links.get(id).push({object:view.getUint32(at,true),slot,model});
+    for (const [path,id,k] of p.edits) if (path===objectFile && objectGroups.spawns.includes(k)) visit(id);
+  }
+  function objectIndex(objects,p) {
+    const edits=new Map(p.edits.filter(e=>e[0]===objectFile).map(e=>[editKey(...e),e[3]]));
+    const index=new Map();
+    for (const [id,row] of objects) {
+      const get=k=>row.field(k,edits.get(editKey(objectFile,id,k)),true);
+      const ref=k=>objects.get("objects/"+get(k))?.[k] || "";
+      index.set(row.object,{object:row.object,model:ref("ModelFrom"),animation:ref("AnimationFrom"),slot:get("NeoMoveset"),
+        spawns:objectGroups.spawns.map(get).filter(Boolean)});
+    }
+    return index;
+  }
+  function objectReport(scenes,p) {
+    validate(p);
+    const rows=scenes.get(objectFile);
+    check(rows,"Choose the folder containing "+objectFile+".");
+    for (const [path,id,key,v] of p.edits) if (path===objectFile) {
+      check(rows.has(id),"Unknown object "+id);
+      rows.get(id).field(key,v,true);
+    }
+    checkObjectSpawns(rows,p);
+    const slots=movementSlots(scenes.get(system)), objects=objectIndex(rows,p);
+    for (const obj of objects.values()) {
+      obj.movement=slots.get(obj.slot) || null;
+      obj.rooms={};
+      for (const child of new Set(obj.spawns)) (objects.get(child).parents ??= []).push(obj.object);
+    }
+    const overrides=spawnOverrides(scenes,p);
+    let roomsScanned=0;
+    for (const [path,spawns] of scenes) {
+      if (!path.startsWith("ard/")) continue;
+      roomsScanned++;
+      for (const [id,row] of spawns) {
+        const obj=objects.get(overrides.get(path)?.get(id) ?? row.field("Object"));
+        if (obj) (obj.rooms[path] ??= []).push(id);
+      }
+    }
+    return {roomsScanned,systemLoaded:scenes.has(system),objects:Object.fromEntries(objects)};
+  }
+  function movementSlots(rows) {
+    const slots=new Map();
+    for (const [id,row] of rows || []) {
+      if (id.startsWith("prty/")) for (const slot of row.slots) slots.set(slot,id);
+    }
+    return slots;
+  }
+  function movementLinks(rows,objects,p=blank()) {
+    const slots=movementSlots(rows), links=new Map();
+    for (const id of rows.keys()) if (id.startsWith("prty/")) links.set(id,[]);
+    if (objects instanceof DataView) objects=encounter(objectFile,objects);
+    for (const {object,slot,model} of objectIndex(objects,p).values()) {
+      const id=slots.get(slot);
+      if (id) links.get(id).push({object,slot,model});
     }
     return links;
+  }
+  function copyObject(scenes,p,from,to,group,swap=false) {
+    return copyFields(scenes,p,"objects","objects/"+from,"objects/"+to,group,objectGroups,swap);
   }
   function copyMovement(scenes,p,from,to,group) {
     const table=from.split("/")[0];
     check(Object.hasOwn(movementGroups,table),"Choose a movement table.");
+    return copyFields(scenes,p,table,from,to,group,movementGroups[table]);
+  }
+  function copyFields(scenes,p,table,from,to,group,groups,swap=false) {
     const {records,edits}=csvTable(null,p,table,scenes);
-    const source=records.get(from), target=records.get(to), groups=movementGroups[table];
-    check(source && target && from!==to,"Choose two different rows from the same movement table.");
+    const source=records.get(from), target=records.get(to);
+    check(source && target && from!==to,"Choose two different rows from the same table.");
     check(group==="all" || Object.hasOwn(groups,group),"Choose "+Object.keys(groups).join(", ")+" or all.");
     const changes=[];
     for (const k of group==="all" ? target.fields : groups[group]) {
-      const before=target.field(k), after=source.field(k);
+      const before=target.field(k), donor=source.field(k), after=target.field(k,donor);
       if (before!==after) setCell(edits,changes,to,target,k,before,after);
+      if (swap) {
+        const reverse=source.field(k,before);
+        if (donor!==reverse) setCell(edits,changes,from,source,k,donor,reverse);
+      }
     }
-    return {recipe:validate({...p,format,edits:[...edits.values()]}),changes};
+    return finishEdits(p,scenes,edits,changes);
   }
   const spawnFields=["Delay","Level","Range","Reaction","Object"];
   function delayCounts(values) {
@@ -688,7 +809,7 @@ function createCombatTools(data) {
         check(changes.length<=2*maxEdits,"CSV exceeds the recipe limit of 2,048 field edits.");
       });
     }
-    return {recipe:validate({...p,format,edits:[...edits.values()]}),changes};
+    return finishEdits(p,scenes,edits,changes);
   }
   // Verify the values that survive saving the recipe, including the sign of zero.
   function saved(p) {
@@ -851,7 +972,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,objectFile,movementGroups,movementLinks,copyMovement,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -863,8 +984,9 @@ if (typeof require === "function" && require.main===module) {
   async function main([root,recipe,out,...extra]) {
     const csv=recipe==="--export-csv" || recipe==="--import-csv";
     const spawnOutput=extra[1]==="Stagger" ? 5 : 3;
-    const valid=recipe==="--movement" ? !extra.length && (!out || out.endsWith(".json")) :
-      recipe==="--copy-movement" ? out && (extra.length===3 || extra.length===4 && extra[3].endsWith(".json")) &&
+    const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
+    const valid=(recipe==="--movement" || recipe==="--objects") ? !extra.length && (!out || out.endsWith(".json")) :
+      (recipe==="--copy-movement" || objectEdit) ? out && (extra.length===3 || extra.length===4 && extra[3].endsWith(".json")) &&
       (extra[2]==="preview" || extra[2].endsWith(".json")) :
       recipe==="--assign-keyblade" ? (extra.length===2 || extra.length===3 && extra[2].endsWith(".json")) &&
       (extra[1]==="preview" || extra[1].endsWith(".json")) :
@@ -879,8 +1001,8 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
-    if ([Combat.battle,Combat.system].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+    if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
       if (!fs.existsSync(file) || fs.statSync(file).size!==size) return null;
@@ -893,20 +1015,42 @@ if (typeof require === "function" && require.main===module) {
     async function loadScenes(sheet) {
       const scenes=new Map();
       for (const key of Combat.archivePaths) {
-        const include=Object.hasOwn(Combat.systemFields,sheet) ? key===Combat.system :
+        const include=sheet==="objects" ? key===Combat.objectFile : Object.hasOwn(Combat.systemFields,sheet) ? key===Combat.system :
           key.startsWith(sheet==="spawns" ? "ard/" : "msn/");
         if (!include || !fs.existsSync(path.join(root,key))) continue;
         scenes.set(key,Combat.encounter(key,await Combat.source(read,key)));
       }
       return scenes;
     }
-    if (recipe==="--movement" || recipe==="--copy-movement") {
+    async function objectScenes() {
+      return new Map([...await loadScenes("objects"),...await loadScenes("prty"),...await loadScenes("spawns")]);
+    }
+    if (recipe==="--objects") {
+      const p=out ? readRecipe(out) : Combat.blank();
+      const scenes=await objectScenes();
+      console.log(JSON.stringify(Combat.objectReport(scenes,p),null,2));
+    } else if (objectEdit) {
+      const swap=recipe==="--swap-object";
+      const [to,group,output,input]=extra, p=input ? readRecipe(input) : Combat.blank();
+      const scenes=output==="preview" ? await objectScenes() : await loadScenes("objects");
+      const {recipe:next,changes}=Combat.copyObject(scenes,p,out,to,group,swap);
+      if (output==="preview") {
+        const before=Combat.objectReport(scenes,p), after=Combat.objectReport(scenes,next);
+        const affected=(swap ? [out,to] : [to]).map(id=>({before:before.objects[id],after:after.objects[id]}));
+        console.log(JSON.stringify({roomsScanned:before.roomsScanned,systemLoaded:before.systemLoaded,affected,changes},null,2));
+      } else {
+        if (!changes.length) throw Error("Object settings already match. No file written.");
+        if (Combat.targets(next).length) await Combat.build(read,next);
+        fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
+        console.log(changes.length,"object edits written to",output);
+      }
+    } else if (recipe==="--movement" || recipe==="--copy-movement") {
       const [to,group,output]=extra, input=recipe==="--movement" ? out : extra[3];
       const p=input ? Combat.validate(readRecipe(input)) : Combat.blank();
       const view=await Combat.source(read,Combat.system);
       const rows=Combat.applyEncounter(Combat.system,new DataView(view.buffer.slice(0)),p);
       const objects=(recipe==="--movement" || output==="preview") && fs.existsSync(path.join(root,Combat.objectFile)) ?
-        Combat.movementLinks(rows,await Combat.source(read,Combat.objectFile)) : null;
+        Combat.movementLinks(rows,await Combat.source(read,Combat.objectFile),p) : null;
       if (recipe==="--movement") {
         const report={};
         for (const [id,row] of rows) {
@@ -1025,7 +1169,7 @@ if (typeof require === "function" && require.main===module) {
         console.log(JSON.stringify({path:out,object:Number(ids),checks:branches.map(([pc,action,effect])=>({pc,action,effect}))},null,2));
         return;
       }
-      if (!Combat.archivePaths.includes(out)) throw Error("Choose 03system.bin or a supported room, mission or enemy script path.");
+      if (!Combat.archivePaths.includes(out)) throw Error("Choose 03system.bin, 00objentry.bin or a supported room, mission or enemy script path.");
       const rows=Combat.encounter(out,await Combat.source(read,out));
       for (const [id,row] of rows) console.log(id,row.label,JSON.stringify(Object.fromEntries(row.fields.map(k=>[k,row.field(k)]))));
     } else if (!recipe) {
