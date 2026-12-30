@@ -550,6 +550,8 @@
     } else if (row.itemType===19) {
       note.textContent="Ability item. Flag1 is the combo stat. Stat stores AP and category.";
       if (original) links.append(objectButton("Edit ability",()=>findAbility(id.slice(5))));
+    } else if (id==="sstm/0") {
+      note.textContent="These settings affect every user of each ability. DriveBerserkAttack adds Strength. ComboDamageUp is a percentage per swing for ground and air. ReactionDamageUp and ElementUp are percentages per copy.";
     } else if (id.startsWith("cmd/")) {
       note.textContent="Command edits apply to every use. Linked items only show references from the item table.";
     } else {
@@ -831,13 +833,15 @@
     remove.onclick=()=>{tr.remove();runPresses();};
     tr.insertCell().append(remove);
   }
+  $("editBoosts").onclick=()=>goToSystem("sstm/0");
   let contactSide="edited";
   function contactInput() {
     const number=id=>!$(id).value && !$(id).validity.badInput ? null : $(id).valueAsNumber;
     return $("contactOn").checked ? {contact:{link:$("contactLink").checked,from:number("contactFrom"),
       until:number("contactUntil"),expectHits:number("expectHits"),expectPower:number("expectPower"),
       enemy:$("damageRow").value==="" ? undefined : {row:Number($("damageRow").value),
-        level:number("enemyLevel"),playerLevel:number("playerLevel"),expectDamage:number("expectDamage")}}} : {};
+        level:number("enemyLevel"),playerLevel:number("playerLevel"),expectDamage:number("expectDamage"),
+        difficulty:$("damageDifficulty").value,boosts:$("applyBoosts").checked}}} : {};
   }
   function paintContacts() {
     const {original,edited,input}=chainRun, report=chainRun[contactSide].contact;
@@ -861,6 +865,23 @@
       edit("Magic "+d.magic,"lvup",d.levelRow,"Magic");
       panel.append(node("small","Defense "+d.defense+" · Stat floor "+d.floor+" · Cap "+(d.cap ?? "none")+
         " · General "+d.general+"%. Choose damage to edit the enemy’s weakness."));
+    }
+    const stages=$("damageRows");
+    stages.replaceChildren();
+    $("damageStages").hidden=!report.hits[0]?.modifiers;
+    if (!$("damageStages").hidden) for (const h of report.hits) {
+      const m=h.modifiers, tr=stages.insertRow();
+      function cell(value,note) {
+        const td=tr.insertCell();
+        td.textContent=value;
+        if (note) td.append(node("small",note));
+      }
+      cell(h.frame);
+      cell(m.base,h.usesMagic ? "Magic" : "Strength");
+      cell(m.afterDifficulty,m.difficulty+"%");
+      cell(m.afterElement,h.element+" +"+m.element+"%");
+      cell("+"+m.bonus+"%",m.kind);
+      cell(h.damage);
     }
     if (expectHits!==null || expectPower!==null || input.contact.enemy?.expectDamage!=null) {
       const err=edited.contact.failed;
@@ -940,7 +961,7 @@
     const ids=id=>$(id).value.trim().split(/[\s,]+/).filter(Boolean).map(x=>/^\d+$/.test(x) ? Number(x) : NaN);
     const presses=Array.from($("chainInputs").rows,tr=>Object.fromEntries(Array.from(tr.querySelectorAll("input"),el=>
       [el.name,el.name==="hit" ? el.checked : el.name==="expect" && !el.value && !el.validity.badInput ? null : el.valueAsNumber])));
-    return Combat.chainCase({player:Number($("chainPlayer").value),air:$("chainAir").value==="air",target:$("chainTarget").value,
+    return Combat.chainCase({player:Number($("chainPlayer").value),charging:$("charging").checked,air:$("chainAir").value==="air",target:$("chainTarget").value,
       cos:$("chainCos").valueAsNumber,gear:ids("chainGear"),extraItems:ids("chainExtras"),presses,...contactInput()});
   }
   function setChain(c) {
@@ -955,6 +976,9 @@
     $("enemyLevel").value=e?.level ?? 1;
     $("playerLevel").value=e?.playerLevel ?? 1;
     $("expectDamage").value=e?.expectDamage ?? "";
+    $("charging").checked=!!c.charging;
+    $("damageDifficulty").value=e?.difficulty ?? "Standard";
+    $("applyBoosts").checked=!!e?.boosts;
     contactSide="edited";
     $("chainPlayer").value=c.player;
     $("chainGear").value=c.gear.join(" ");
@@ -986,7 +1010,8 @@
     body.replaceChildren();
     $("contactPanel").hidden=true;
     $("contactControls").hidden=!$("contactOn").checked;
-    for (const id of ["enemyLevel","playerLevel","expectDamage"]) $(id).disabled=$("damageRow").value==="";
+    for (const id of ["enemyLevel","playerLevel","expectDamage","damageDifficulty","applyBoosts"]) $(id).disabled=$("damageRow").value==="";
+    $("editBoosts").disabled=!scenes.get(Combat.system)?.has("sstm/0");
     const auto=$("contactOn").checked && $("contactLink").checked;
     $("chainStep").hidden=true;
     $("chainLimits").textContent="";
@@ -1003,7 +1028,8 @@
       const c=chainInput(), before=Combat.runChain(original,scenes,Combat.blank(),c);
       const after=Combat.runChain(original,scenes,recipe,c);
       chainRun={input:c,original:before,edited:after};
-      const limits=({limits:l})=>"Ground "+l.ground+" · Air "+l.air+" · Finishers "+l.finishers+" · Combo Master "+(l.master ? "on" : "off");
+      const limits=({limits:l})=>"Ground "+l.ground+" · Air "+l.air+" · Finishers "+l.finishers+" · Combo Master "+(l.master ? "on" : "off")+
+        (l.berserk ? " · Berserk +"+l.berserk+" Strength · No finishers" : "");
       $("chainLimits").textContent=(limits(before)===limits(after) ? "" : "Original · "+limits(before)+" → Edited · ")+limits(after)+
         " · Equipped items "+(after.items.join(", ") || "none");
       const checks=after.steps.filter(s=>s.matches!==null).length;
@@ -1080,7 +1106,7 @@
     $("chainAttacks").onclick=()=>goToAttack("route "+selected.row);
   }
   $("chainInputs").oninput=$("contactControls").oninput=$("contactOn").oninput=runPresses;
-  for (const id of ["chainCos","chainGear","chainExtras","chainTarget","chainPlayer","chainAir"]) $(id).oninput=runPresses;
+  for (const id of ["charging","chainCos","chainGear","chainExtras","chainTarget","chainPlayer","chainAir"]) $(id).oninput=runPresses;
   $("addPress").onclick=()=>{
     const last=$("chainInputs").rows[$("chainInputs").rows.length-1];
     const fields=Array.from(last.querySelectorAll("input"));
@@ -1121,7 +1147,7 @@
     $("chainPlayer").focus();
   };
   let routes,originalRoutes,routePick;
-  const routeKeys=["group","target","swing","limit","air","window","edge","current","finisher","distance","dy","cos","height","jumpHeight","abilities"];
+  const routeKeys=["group","target","swing","limit","air","window","noFinish","edge","current","finisher","distance","dy","cos","height","jumpHeight","abilities"];
   const routeInput=k=>$("route"+k[0].toUpperCase()+k.slice(1));
   const describePick=s=>s ? s.row+" · ID "+s.id+" · motion "+s.motion+" · slot "+s.slot+" · "+s.via : "No matching row";
   function routeSettings() {

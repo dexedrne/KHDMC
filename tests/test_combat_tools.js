@@ -611,6 +611,55 @@ async function test() {
       {playerLevel:1.5},{expectDamage:-1},{expectDamage:"14"},{unknown:true}])
       assert.throws(()=>damage([],invalid));
     assert.equal(simulate().contact.damage,undefined);
+    assert.throws(()=>damage([],{difficulty:"Easy"}),/difficulty/);
+    assert.throws(()=>damage([],{boosts:1}),/boosts/);
+    assert.throws(()=>run({charging:1}),/MP Charge/);
+    assert.throws(()=>damage([],{boosts:true}),/sstm/);
+    const settings=Buffer.alloc(388);
+    for (const [offset,n] of [[292,2],[312,10],[316,50],[340,20]]) settings.writeInt32LE(n,offset);
+    const boostItems=Buffer.alloc(8+7*24+8);
+    boostItems.writeUInt32LE(7,4);
+    for (const [i,id] of [390,391,392,395,408,409,410].entries()) {
+      boostItems.writeUInt16LE(id,8+i*24);
+      boostItems[10+i*24]=19;
+    }
+    const systemBar=bar([["item",boostItems],["pref",bar([["sstm",settings]])]]);
+    const boostScenes=new Map(chainScenes);
+    boostScenes.set(system,catalog.encounter(system,new DataView(Uint8Array.from(systemBar).buffer)));
+    const boostCsv="Row,ComboDamageUp,ElementUp\nsstm/0,20,30";
+    const {recipe:boostRecipe}=catalog.importCsv(null,p,boostCsv,boostScenes);
+    assert.equal(boostRecipe.edits.length,2);
+    const systemApi=createCombatTools({...catalog.data,files:{[system]:[systemBar.length,createHash("sha256").update(systemBar).digest("hex")]}});
+    const modified=(await systemApi.build(()=>systemBar,boostRecipe)).get("installed/"+system);
+    const exact=Buffer.from(systemBar);
+    exact.writeInt32LE(20,exact.length-388+312);
+    exact.writeInt32LE(30,exact.length-388+340);
+    assert.deepEqual(Buffer.from(modified),exact);
+    const recovered=await systemApi.recover(()=>systemBar,[system],()=>modified);
+    assert.deepEqual(recovered.edits,boostRecipe.edits);
+    assert.throws(()=>catalog.importCsv(null,p,boostCsv.replace(",20,",",-1,"),boostScenes),/nonnegative/);
+    const boostView=new DataView(view.buffer.slice(0));
+    catalog.tune(boostView,{...p,edits:[["lvup","0/0","Strength",40],["atkp","1","Element",1],["atkp","1","Kind",1]]});
+    const boosts=(edits=[],options={},extraItems=[390,390,391,392,408,395],charging=false)=>
+      catalog.runChain(boostView,boostScenes,{...p,edits},{extraItems,charging,
+        contact:{enemy:{...enemy,boosts:true,difficulty:"Critical",...options}},presses:[{frame:0}]});
+    const first=boosts().contact.hits[0];
+    assert.deepEqual(first.modifiers,{base:4,difficulty:125,afterDifficulty:5,element:20,afterElement:6,kind:"ground",bonus:20});
+    assert.equal(first.damage,8);
+    assert.equal(boosts(boostRecipe.edits).contact.hits[0].damage,10);
+    assert.throws(()=>boosts([[system,"sstm/0","ComboDamageUp",2147483647],[system,"sstm/0","ElementUp",2147483647]]),/precise/);
+    assert.equal(boosts([["atkp","1","Kind",2]]).contact.hits[0].modifiers.bonus,10);
+    assert.equal(boosts([["atkp","1","Kind",4]]).contact.hits[0].damage,9);
+    assert.equal(boosts([["atkp","1","Kind",7]]).contact.hits[0].modifiers.kind,"ground");
+    assert.equal(boosts([],{boosts:false,difficulty:"Beginner"}).contact.hits[0].damage,6);
+    assert.equal(boosts([],{boosts:false,difficulty:"Proud"}).contact.hits[0].damage,4);
+    assert.equal(boosts([["enmp","0","FireWeakness",0]]).contact.hits[0].damage,0);
+    assert.throws(()=>boosts([["atkp","1","Type",6]]),/unsupported/);
+    for (const el of [2,3]) assert.equal(boosts([["atkp","1","Element",el]],{},[407+el]).contact.hits[0].damage,6);
+    const charged=boosts([],{},[395],true);
+    assert.equal(charged.contact.damage.strength,42);
+    assert.equal(charged.steps[0].scenario.noFinish,true);
+    assert.equal(boosts([[system,"sstm/0","DriveBerserkAttack",0]],{},[395],true).steps[0].scenario.noFinish,undefined);
     weapon(Array(5).fill([0,8,7]));
     const full=simulate().contact.hits;
     assert.equal(full.filter(h=>h.full).length,1);
@@ -651,6 +700,8 @@ async function test() {
     assert.equal(pick({target:"free"}).id,42);
     assert.equal(pick({current:151}).id,42);
     assert.equal(pick({swing:1,window:true}).id,27);
+    assert.equal(pick({swing:5,window:true,finisher:2,noFinish:true}).id,5);
+    assert.throws(()=>pick({noFinish:1}),/noFinish/);
     assert.equal(pick({swing:1,current:153}).via,"Sub");
     assert.equal(pick({swing:1,current:153}).id,6);
     assert.equal(pick({finisher:2,abilities:[]}).via,"Default");

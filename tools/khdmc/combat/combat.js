@@ -253,6 +253,8 @@ function createCombatTools(data) {
   };
   const floats=names=>Object.fromEntries(names.map((k,i)=>[k,[4*i,"f"]]));
   const systemFields={
+    // 03system pref/sstm, signed words in builder/kh2params/tables.py order.
+    sstm:{DriveBerserkAttack:[292,"i"],ComboDamageUp:[312,"i"],ReactionDamageUp:[316,"i"],ElementUp:[340,"i"]},
     // The growth groups above follow the on-disk float order.
     fmab:floats(Object.values(movementGroups.fmab).flat()),
     prty:floats(["WalkSpeed","RunSpeed","JumpHeight","TurnSpeed","HangHeight","HangMargin","StunTime",
@@ -416,6 +418,7 @@ function createCombatTools(data) {
             if (objectGroups.spawns.includes(key) && stored) check(rows.has("objects/"+stored),"Unknown spawn object "+stored);
           }
           if (path===system) {
+            if (fields===systemFields.sstm) check(stored>=0,key+" must be nonnegative.");
             if (key==="Ability" && stored) check(rows.get("item/"+stored)?.itemType===19,"Choose an ability item ID or zero.");
             if (key==="Command" && stored) check(rows.has("cmd/"+stored),"Unknown command ID.");
             if (key==="Stat" && itemType>=2 && itemType<=13) check(rows.has("stat/"+stored),"Unknown equipment stat ID.");
@@ -451,6 +454,12 @@ function createCombatTools(data) {
           const pref=member(view,i);
           for (let j=0;j<pref.getUint32(4,true);j++) {
             const table=memberName(pref,j);
+            if (table==="sstm") {
+              const settings=member(pref,j);
+              check(!rows.has("sstm/0") && settings.byteLength===97*4,"Invalid sstm settings.");
+              add("sstm/0","Ability boosts",settings,0,systemFields.sstm);
+              continue;
+            }
             if (!Object.hasOwn(movementGroups,table)) continue;
             const part=member(pref,j), count=part.getUint32(0,true);
             const start=4+count*4, fields=systemFields[table], stride=Object.keys(fields).length*4;
@@ -741,7 +750,7 @@ function createCombatTools(data) {
     137:"Upper Slash",138:"Scan",158:"Aerial Recovery",162:"Combo Plus",163:"Air Combo Plus",
     262:"Slapshot",263:"Dodge Slash",264:"Slide Dash",265:"Guard Break",266:"Explosion",
     267:"Finishing Leap",268:"Counterguard",269:"Aerial Sweep",270:"Aerial Spiral",271:"Horizontal Slash",
-    272:"Aerial Finish",273:"Retaliating Slash",390:"Combo Boost",391:"Air Combo Boost",393:"Finishing Plus",
+    272:"Aerial Finish",273:"Retaliating Slash",390:"Combo Boost",391:"Air Combo Boost",392:"Reaction Boost",393:"Finishing Plus",
     394:"Negative Combo",395:"Berserk Charge",402:"Leaf Bracer",405:"Draw",408:"Fire Boost",409:"Blizzard Boost",
     410:"Thunder Boost",411:"Item Boost",412:"MP Rage",413:"MP Haste",414:"Defender",415:"Second Chance",
     416:"Once More",421:"MP Hastera",422:"MP Hastega",539:"Combo Master",542:"Damage Control",
@@ -900,14 +909,15 @@ function createCombatTools(data) {
   // One accepted attack press, using the selection rules in core/combo.lua.
   // Timing gates, special commands and motion availability are outside this preview.
   function pickRoute(groups,input) {
-    const defaults={group:1,air:false,swing:1,limit:3,finisher:1,window:false,current:0,edge:false,
+    const defaults={group:1,air:false,swing:1,limit:3,finisher:1,window:false,current:0,edge:false,noFinish:false,
       abilities:[],target:"locked",distance:80,dy:-60,height:0,cos:1,jumpHeight:185};
     check(input && typeof input==="object" && !Array.isArray(input) && Object.keys(input).every(k=>Object.hasOwn(defaults,k)),
       "Unknown route setting.");
     const c={...defaults,...input};
     const group=groups.find(g=>g.aliases.includes(c.group));
     check(group,"Choose a known combo group.");
-    for (const k of ["air","edge","window"]) check(typeof c[k]==="boolean","Invalid "+k);
+    for (const k of ["air","edge","window","noFinish"]) check(typeof c[k]==="boolean","Invalid "+k);
+    if (!c.noFinish) delete c.noFinish;
     for (const k of ["swing","limit","finisher","current"])
       check(Number.isInteger(c[k]) && c[k]>=(k==="current" ? 0 : 1) && c[k]<=65535,"Invalid "+k);
     check(Array.isArray(c.abilities) && c.abilities.every(x=>Number.isInteger(x) && x>=1 && x<=65535),
@@ -924,8 +934,9 @@ function createCombatTools(data) {
       if (f.Ability && !c.abilities.includes(f.Ability)) return "Needs stat "+f.Ability;
       if (Boolean(f.Flags & 1)!==c.air) return c.air ? "Ground only" : "Air only";
       if (f.Flags & 4) {
+        if (c.noFinish) return "Berserk Charge";
         if (!c.window && c.swing+f.ComboOffset<c.limit) return "Too early for finisher";
-      } else if ((c.swing>=c.limit || c.window) && c.finisher>1) return "Finisher required";
+      } else if (!c.noFinish && (c.swing>=c.limit || c.window) && c.finisher>1) return "Finisher required";
       if (f.Type===3) return "";
       if (f.Type!==1 && f.Type!==2) return "Special input";
       if (f.Type===1 && c.target!=="locked") return "Needs lock";
@@ -1136,7 +1147,7 @@ function createCombatTools(data) {
       return out;
     }
     let active=[], cursor=0, stop=0, connected=false, power=0, drive=0, revenge=0;
-    function start(frame,slot,body) {
+    function start(frame,slot,body,swing) {
       for (const w of active) windows[w.index].stop=Math.min(w.end,frame);
       connected=false;
       cursor=Math.max(frame,config.from);
@@ -1144,7 +1155,7 @@ function createCombatTools(data) {
       active=sources(slot,body).map(({order,...w})=>{
         const index=windows.length;
         const reason=!order.length ? "Missing SubId 0" : !atkp.field(order[0],"Power") ? "Zero power" : "";
-        windows.push({...w,slot,swing:frame,start:frame+w.start,end:frame+w.end,stop:Math.min(stop,frame+w.end),reason});
+        windows.push({...w,slot,swing:frame,...(config.enemy?.boosts && {count:swing}),start:frame+w.start,end:frame+w.end,stop:Math.min(stop,frame+w.end),reason});
         const copies=reason ? [] : Array.from({length:w.twin ? 2 : 1},(_,i)=>({next:frame+w.start+i,n:0}));
         return {index,order,copies,end:Math.min(stop,frame+w.end)};
       });
@@ -1186,9 +1197,29 @@ function createCombatTools(data) {
     }
     return {start,advance,finish};
   }
+  const dealt={Beginner:150,Standard:100,Proud:100,Critical:125};
+  // Difficulty.on_enemy then Strike.boosts. Each stage rounds separately.
+  function modifyDamage(base,enemy,hit,atkp,count,limits,boost) {
+    function scale(value,pct) {
+      const product=value*pct;
+      check(Number.isSafeInteger(product),"Damage modifiers exceed the precise calculation range.");
+      return Math.ceil(product/100);
+    }
+    const type=atkp.field(hit.row,"Type"), bits=atkp.field(hit.row,"Kind");
+    check(type!==5 && type!==6,"Fixed and percentage damage are unsupported on attack row "+hit.row+".");
+    const difficulty=dealt[enemy.difficulty ?? "Standard"];
+    const afterDifficulty=scale(base,difficulty);
+    const element=boost[hit.element] ?? 0;
+    const afterElement=scale(afterDifficulty,100+element);
+    const kind=(bits&1) && boost.ground ? "ground" : (bits&2) && boost.air ? "air" :
+      (bits&4) && boost.reaction ? "reaction" : null;
+    const bonus=!afterElement || !kind ? 0 : kind==="reaction" ? boost.reaction : Math.min(limits[kind],count)*boost[kind];
+    hit.modifiers={base,difficulty,afterDifficulty,element,afterElement,kind,bonus};
+    return scale(afterElement,100+bonus);
+  }
   // Base solo damage from core/bossfight.lua and core/damage.lua. Continue
   // after lethal hits so two recipes can be compared over the same span.
-  function projectDamage(view,{plrp,lvup,enmp,atkp},player,gear,enemy,report) {
+  function projectDamage(view,{plrp,lvup,enmp,atkp},player,gear,enemy,report,limits,boost) {
     const row=String(enemy.row);
     check(enmp?.ids.includes(row),"Unknown enemy row.");
     const field=k=>enmp.field(row,k);
@@ -1219,23 +1250,30 @@ function createCombatTools(data) {
       const resistance=field(element+"Weakness") & 255;
       const usesMagic=atkp.field(hit.row,"CriticalAdjust")===1;
       const stat=Math.max(floor,Math.min(cap || Infinity,(usesMagic ? magic : strength)-defense));
-      const damage=Math.ceil(hit.power*stat*resistance*general/1000000);
+      Object.assign(hit,{element,resistance,usesMagic,stat});
+      const base=Math.ceil(hit.power*stat*resistance*general/1000000);
+      const damage=enemy.boosts || enemy.difficulty ?
+        modifyDamage(base,enemy,hit,atkp,report.windows[hit.window].count,limits,boost) : base;
       total+=damage;
+      check(Number.isSafeInteger(total),"Damage total exceeds the precise calculation range.");
       if (ko===null && total>=hp) ko=hit.frame;
-      Object.assign(hit,{element,resistance,usesMagic,stat,damage,remaining:Math.max(0,hp-total)});
+      hit.damage=damage;
+      hit.remaining=Math.max(0,hp-total);
     }
     report.damage={row,id:field("Id"),hp,defense,floor,cap:cap || null,general,levelRow,strength,magic,
       total,remaining:Math.max(0,hp-total),ko};
     if (enemy.expectDamage!==null && total!==enemy.expectDamage) report.failed.push("damage");
   }
   function chainCase(input) {
-    const defaults={player:0,air:false,target:"locked",cos:1,gear:[],extraItems:[],presses:[],contact:undefined};
+    const defaults={player:0,air:false,target:"locked",cos:1,gear:[],extraItems:[],charging:false,presses:[],contact:undefined};
     function options(obj,base) {
       check(obj && typeof obj==="object" && !Array.isArray(obj) && Object.keys(obj).every(k=>Object.hasOwn(base,k)),
         "Unknown chain setting.");
       return {...base,...obj};
     }
     const c=options(input,defaults);
+    check(typeof c.charging==="boolean","Choose whether MP Charge is active.");
+    if (!c.charging) delete c.charging;
     if (c.contact!==undefined) {
       const v=options(c.contact,{from:0,until:null,link:true,expectHits:null,expectPower:null,enemy:undefined});
       check(Number.isSafeInteger(v.from) && v.from>=0 && (v.until===null || Number.isSafeInteger(v.until) && v.until>v.from),
@@ -1243,7 +1281,11 @@ function createCombatTools(data) {
       check(typeof v.link==="boolean" && [v.expectHits,v.expectPower].every(x=>x===null || Number.isSafeInteger(x) && x>=0),
         "Check hit mode and use nonnegative whole hit and power totals or leave them blank.");
       if (v.enemy!==undefined) {
-        const e=options(v.enemy,{row:null,level:1,playerLevel:1,expectDamage:null});
+        const e=options(v.enemy,{row:null,level:1,playerLevel:1,expectDamage:null,difficulty:"Standard",boosts:false});
+        check(typeof e.difficulty==="string" && Object.hasOwn(dealt,e.difficulty),"Unknown damage difficulty.");
+        check(typeof e.boosts==="boolean","Choose whether to apply equipped boosts.");
+        if (e.difficulty==="Standard") delete e.difficulty;
+        if (!e.boosts) delete e.boosts;
         check(Number.isSafeInteger(e.row) && e.row>=0,"Choose an enemy row.");
         check([e.level,e.playerLevel].every(n=>Number.isInteger(n) && n>=1 && n<=99),"Use levels from 1 to 99.");
         check(e.expectDamage===null || Number.isSafeInteger(e.expectDamage) && e.expectDamage>=0,
@@ -1305,6 +1347,22 @@ function createCombatTools(data) {
     const copies=id=>items.filter(n=>n===id).length;
     const limits={ground:Math.max(1,3+copies(162)-copies(394)),air:Math.max(1,3+copies(163)-copies(394)),
       finishers:1+copies(393),master:items.includes(539)};
+    const boost={};
+    if (c.charging || c.contact?.enemy?.boosts) {
+      const settings=csvTable(null,p,"sstm",scenes).records.get("sstm/0");
+      if (c.charging) {
+        limits.berserk=copies(395)*settings.field("DriveBerserkAttack");
+        bonuses.attack+=limits.berserk;
+      }
+      if (c.contact?.enemy?.boosts) {
+        boost.ground=copies(390)*settings.field("ComboDamageUp");
+        boost.air=copies(391)*settings.field("ComboDamageUp");
+        boost.reaction=copies(392)*settings.field("ReactionDamageUp");
+        boost.Fire=copies(408)*settings.field("ElementUp");
+        boost.Ice=copies(409)*settings.field("ElementUp");
+        boost.Thunder=copies(410)*settings.field("ElementUp");
+      }
+    }
     const grid=tune(new DataView(original.buffer.slice(0)),p);
     const groups=routeGroups(grid.ptya);
     const preview=c.contact && contactPreview(scenes,p,grid.atkp,c.contact);
@@ -1349,23 +1407,23 @@ function createCombatTools(data) {
         step.gate=!combo && !window ? "Window closed" : !hit && !limits.master ? "Miss" : "Finisher limit";
       }
       if (accepted) {
-        const picked=pickRoute(groups,{air,swing,finisher,window,limit:air ? limits.air : limits.ground,
+        const picked=pickRoute(groups,{air,swing,finisher,window,noFinish:!!limits.berserk,limit:air ? limits.air : limits.ground,
           current:running ? active.selected.motion : 0,abilities:[...stats],distance,dy,target:c.target,cos:c.cos});
         const selected=picked.selected;
         check(selected?.motion,"No playable route at frame "+frame+".");
         clip(selected.slot);
-        preview?.start(frame,selected.slot,bodies.get(selected.slot));
         step.selected=selected;
         step.scenario=picked.scenario;
         active=step;
         const row=groups.find(g=>g.group===picked.group).rows.find(r=>r.row===selected.row);
         if (!air && row.fields.Jump>0) {air=true;swing=finisher=1;}
+        preview?.start(frame,selected.slot,bodies.get(selected.slot),swing);
       }
       step.matches=expect===null ? null : expect===(step.selected?.motion ?? 0);
       steps.push(step);
     }
     const contact=preview?.finish();
-    if (c.contact?.enemy) projectDamage(original,grid,c.player,bonuses,c.contact.enemy,contact);
+    if (c.contact?.enemy) projectDamage(original,grid,c.player,bonuses,c.contact.enemy,contact,limits,boost);
     return {items,stats:[...stats],limits,clips:[...clips.values()],steps,
       ...(contact && {contact}),
       failed:steps.filter(s=>s.matches===false).map(s=>s.frame)};

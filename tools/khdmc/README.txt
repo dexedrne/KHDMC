@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.39
+KHDMC Combat Tools 1.40
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -210,8 +210,8 @@ after Defense using ten-thousandths of scaled HP. Each hit multiplies
 power by that stat and the low bytes of the elemental and general
 weakness percentages, divides by 1,000,000 and rounds up.
 
-This is a solo base estimate. It skips difficulty, ability boosts,
-scripted invulnerability and phase changes. The first lethal frame is
+This solo estimate skips scripted invulnerability and phase changes.
+Standard difficulty and base damage are the defaults. A lethal hit is
 marked KO. The chain continues counting damage past zero HP. A zero
 damage hit can still enable a follow-up if its power is positive.
 
@@ -220,6 +220,50 @@ level and playerLevel from 1 to 99. Both default to 1. Optional
 expectDamage checks the entire chain including overkill. The report
 includes contact.damage and per-hit damage, stat and remaining HP.
 Omit enemy to keep the power-only timeline.
+
+Tune damage boosts
+------------------
+
+1. In Combo chains, open examples/boost-chain.json with the same four
+   files. The four hits deal 152 damage against 204 HP on Critical.
+2. Open examples/fire-finish.json as a recipe. It changes attack row
+   156 to fire and raises ComboDamageUp from 10 to 20. The same four
+   hits deal 208 damage. The target reaches zero HP on frame 101.
+3. Expand Damage per hit. At frame 71 the base hit deals 34. Critical
+   raises it to 43, Fire Boost to 52 and Combo Boost to 84. Each step
+   rounds up. The fourth swing also gets 60% because the ground limit
+   is three. Switch to Original to see the unedited values.
+4. Select Edit boost values or choose Ability boosts in Equipment &
+   commands. Set ElementUp to 40 and Apply row. The chain now deals
+   236 damage. Undo restores the original check. These four settings
+   affect every user of the abilities. Use whole nonnegative values.
+5. Turn on MP Charge to try the same presses with Berserk Charge.
+   Normal swings replace the finishers and Strength rises by two.
+   Inspect route shows which rows the change ruled out. Select Use
+   edited results before saving to test this version of the chain.
+
+In chain JSON set contact.enemy.difficulty to Beginner, Standard,
+Proud or Critical for 150%, 100%, 100% or 125% outgoing damage. Set
+contact.enemy.boosts to true to use equipped abilities from the
+player, gear and extraItems. These settings only affect the preview.
+Test ordinary power-based attacks. Fixed and percentage damage are
+unsupported. A modified hit lists its calculation in modifiers.
+
+The sstm/0 row in 03system.bin supplies these values per copy.
+
+- ElementUp adds a percentage for Fire (408), Blizzard (409) or
+  Thunder (410) on a matching attack element.
+- ComboDamageUp adds a percentage for each swing up to the relevant
+  combo limit. Attack Kind bit 1 uses Combo Boost (390) and bit 2
+  uses Air Combo Boost (391). Jumping into an air combo resets the
+  swing count to one.
+- ReactionDamageUp adds a percentage for Reaction Boost (392) on
+  Kind bit 4. Only the first applicable bonus among ground, air and
+  reaction applies after the element bonus.
+- DriveBerserkAttack adds Strength with Berserk Charge (395). Set
+  charging to true at the top of a chain to simulate MP Charge for
+  every press, even without an enemy. A positive bonus blocks
+  finishers in route selection. Magic damage keeps its own stat.
 
 Test combo priority
 -------------------
@@ -771,7 +815,7 @@ changes stay intact.
 The editor only imports changes it can reproduce byte for byte.
 
 The inventory checks paths and sizes for all 4,861 files. Direct editing
-covers 12 battle tables, 5 system tables, the object table, the style
+covers 12 battle tables, 6 system tables, the object table, the style
 controller, 83 enemy scripts, 254 room archives, 118 mission archives,
 99 motion files with triggers, 234 models with collision shapes and
 supported Keyblade swaps. Native code and music are inventory only.
@@ -797,6 +841,8 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --edit-ability 265 all 266 preview
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
+    node combat.js "/path/to/mod" --chain ../examples/boost-chain.json ../examples/fire-finish.json
+    node combat.js "/path/to/mod" --export-csv sstm boosts.csv
     node combat.js "/path/to/mod" --chain ../examples/ground-chain.json ../examples/loadout.json
     node combat.js "/path/to/mod" --chain ../examples/air-chain.json ../examples/timing.json
     node combat.js "/path/to/mod" --routes
@@ -891,7 +937,7 @@ A case JSON object accepts the following settings. Omitted keys use
 these defaults. The editor starts with the included finisher case.
 
     group 1, swing 1, limit 3, finisher 1, current 0
-    air false, window false, edge false, abilities []
+    air false, window false, edge false, noFinish false, abilities []
     target "locked" (also "free" or "none")
     distance 80, dy -60, height 0, cos 1, jumpHeight 185
 
@@ -1031,7 +1077,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.38.
+Open project reads projects saved by Tools 1.0 through 1.39.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1527,7 +1573,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.39.0-GMod.zip
+extract KHDMC-Combat-Tools-1.40.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
