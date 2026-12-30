@@ -114,6 +114,26 @@ async function test() {
   const full={...scene,edits:Array.from({length:2048},(_,i)=>["atkp",String(i),"Power",1])};
   assert.throws(()=>batchEdit(room,0,"Delay",1,full),/2,048/);
   assert.equal(full.edits.length,2048);
+  const timing={...scene,edits:[...scene.edits.slice(0,1),...scene.edits.slice(2),[room,"0/0/0","Delay",12]]};
+  const retime=(p,mode,...args)=>batchTools.editSpawns(groups,p,"all",0,mode,...args);
+  const shifted=retime(timing,"Shift",5);
+  assert.deepEqual(shifted.changes.map(c=>c.slice(1)),[["Delay",12,17],...Array(4).fill(["Delay",0,5])]);
+  assert.deepEqual(retime(shifted.recipe,"Shift",-5).recipe,timing);
+  const waves=retime(timing,"Stagger",3,7,1);
+  assert.deepEqual(waves.timing[0],{group:room+"#0/0",before:[[0,1],[12,1]],after:[[3,1],[10,1]]});
+  assert.equal(waves.timing.length,4);
+  assert.deepEqual(waves.changes.find(c=>c[0]===spawnId),[spawnId,"Delay",12,10]);
+  assert.equal(waves.changes.filter(c=>c[3]===3).length,4);
+  assert.equal(retime(waves.recipe,"Stagger",3,7,1).changes.length,0);
+  assert.deepEqual(retime(timing,"Stagger",0,7,2).recipe.edits,timing.edits.slice(0,-1));
+  assert.equal(retime(swap,"Stagger",5,7,1).matched,4);
+  const tied=retime(batchTools.blank(),"Stagger",0,4,1);
+  assert.deepEqual(tied.changes,[["spawns/"+room+"#0/0/1","Delay",0,4]]);
+  for (const args of [["Shift",-1],["Shift",32760],["Stagger",-1,1,1],["Stagger",32767,1,1],
+    ["Stagger",0,0,1],["Stagger",0,1,0],["Stagger",0,1,1.5],["Stagger",0,1]])
+    assert.throws(()=>retime(timing,...args));
+  assert.equal(timing.edits.at(-1)[3],12);
+  assert.equal(sourceRow.field("Delay"),0);
   const spawnChange=update("Row,Delay,X\n"+spawnId+",0,2.5");
   assert.deepEqual(spawnChange.changes,[[spawnId,"Delay",-2,0],[spawnId,"X",1.25,2.5]]);
   assert.deepEqual(spawnChange.recipe.edits,[[room,"0/0/0","X",2.5],...scene.edits.slice(2)]);

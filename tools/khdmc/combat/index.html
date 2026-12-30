@@ -55,6 +55,11 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #impactPreview th:first-child{width:36%}
 #impactPreview details{overflow-wrap:anywhere;margin:8px 0}
 #impactStats{display:block;margin:8px 0;font-weight:600}
+#wavePreview .list{max-height:22vh}
+#wavePreview span{display:inline-block;background:#252d38;border-radius:4px;padding:2px 5px;margin:2px;font-variant-numeric:tabular-nums}
+#wavePreview td:last-child span{background:#243c34;color:var(--green)}
+#wavePreview:not([hidden])+.list{max-height:25vh}
+#batchStatus{overflow-wrap:anywhere}
 dialog::backdrop{background:#000a}
 dialog .list{max-height:50vh;margin-bottom:16px}
 summary{cursor:pointer;color:var(--blue)}
@@ -137,8 +142,13 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <h3 id="batchTitle"></h3>
 <p>Set one field on every spawn with this exact object ID in the chosen scope. Apply individual row edits first.</p>
 <label>Scope<select id="batchScope"></select></label>
-<div class="fields"><label>Field<select id="batchField"></select></label>
-<label>New value<input id="batchValue" type="number" required></label></div>
+<div class="fields"><label>Operation<select id="batchField"></select></label>
+<label><span id="batchLabel">New value</span><input id="batchValue" type="number" required></label></div>
+<div class="fields" id="waveFields" hidden>
+<label>Gap between waves<input id="waveGap" type="number" min="1" max="32767" required disabled></label>
+<label>Spawns per wave<input id="waveSize" type="number" min="1" value="1" required disabled></label>
+</div>
+<p id="timingHint" hidden></p>
 <p class="warn" id="batchWarning" hidden>Changing an object ID keeps the original arguments and triggers. Check that the replacement works with them.</p>
 <button id="batchPreview">Preview spawn edits</button>
 <p id="batchStatus" role="status"></p>
@@ -212,10 +222,15 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <dialog id="csvPreview" class="panel" aria-labelledby="csvTitle">
 <h2 id="csvTitle"></h2>
 <p id="editNotice"></p>
+<div id="wavePreview" hidden>
+<h3>Wave timing</h3>
+<small>Delay × matching spawns, in original file units</small>
+<div class="list"><table><thead><tr><th>Group</th><th>Current</th><th>New</th></tr></thead><tbody id="waveRows"></tbody></table></div>
+</div>
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.25 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.26 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

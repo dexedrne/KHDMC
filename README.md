@@ -2,7 +2,7 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Combat Tools 1.25](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.25.0/KHDMC-Combat-Tools-1.25.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.25.0/KHDMC-Combat-Tools-1.25.0-GMod.zip)
+**[Download KHDMC Combat Tools 1.26](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.26.0/KHDMC-Combat-Tools-1.26.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.26.0/KHDMC-Combat-Tools-1.26.0-GMod.zip)
 
 Extract the ZIP and choose an offline editor. Both run without Garry’s Mod.
 
@@ -14,6 +14,8 @@ Extract the ZIP and choose an offline editor. Both run without Garry’s Mod.
 
 **Edit matching spawns** — In **Encounters**, choose a spawn, set a field such as Delay or Level and choose **Preview spawn edits**. The editor matches the current object ID in that room. You can narrow the scope to one group or expand it to all verified rooms. Review each change, then apply or undo the whole batch in one step.
 
+**Time a wave** — Choose **Shift delays** to move matching spawns earlier or later while keeping their spacing. Choose **Stagger waves** to set the first delay, gap and spawns per wave. Each group starts its own sequence. Preview the counts at each delay before applying.
+
 **Edit a spreadsheet** — Export a battle table or open **Encounters** and choose **Room spawns**, **Mission settings** or **Mission commands**. Each encounter sheet covers all verified archives in your folder. Edit the numbers, keep the `Row` keys and `NA` cells intact and click **Import CSV** to preview the changes. Keep spreadsheets private because they contain game data. Share the JSON recipe.
 
 **Undo and redo** — The combat editor keeps the last 50 recipe changes in the current tab. A whole CSV import or recipe merge takes one step. Save the recipe before reloading or closing the editor.
@@ -24,7 +26,7 @@ Try `examples/combat-recipe.json` or use **Compare edited file** to import exist
 
 **Battle Lab** — Open `Battle Lab.html`. Under **Combos**, try **Flash deflect**. Move the incoming strike from frame 21 to 22. The swing gives way to Reflect. Choose **Flash counter** to practice the counterattack, or **Slapshot** for a quick close-range opener. Change the fighter or buffer and select the preset again to rebuild its timing. **Defense** has counter drills, **Recovery** covers knockback and **Encounters** has group fights and waves. Select **All** to browse every preset.
 
-Battle Lab opens projects from 1.0 through 1.24. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
+Battle Lab opens projects from 1.0 through 1.25. Export Lua to use your fighter settings with KHDMC 0.16.0. The [optional bridge](tools/khdmc/README.txt) upgrades 0.3.0 through 0.15.0. Timed enemy patterns and multi-target scripts run in the standalone editor and command-line runner.
 
 ## Combat preview
 

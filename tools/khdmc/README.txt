@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.25
+KHDMC Combat Tools 1.26
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -95,6 +95,27 @@ Edit matching spawns
 
 An Object change keeps existing positions, arguments and event triggers.
 Check that the replacement can use them. Script selections stay separate.
+
+Time a wave
+-----------
+
+In Encounters, select a spawn and scope as above. Under Operation, use
+Shift delays to add the same offset to each matching spawn. For example,
+an offset of -10 moves delays of 60 and 90 to 50 and 80.
+
+Choose Stagger waves to replace the current spacing. A first delay of
+10, gap of 15 and wave size of 3 give eight matching spawns three waves.
+Three get delay 10, three get delay 25 and two get delay 40. Each group
+in each room starts its own sequence. Earlier delays go first. Ties
+follow file order. Applied object and timing edits count.
+
+Preview spawn edits shows each delay and the number of matching spawns
+at that delay, including unchanged rows. The table below it lists only
+the changes. Times use the original file units. Events and triggers still
+control which groups run. Both timing operations require resulting delays
+from 0 through 32,767. A single out-of-range result stops the entire edit.
+Recipes store the resulting Delay fields, so applying a saved recipe
+does not repeat an offset.
 
 Undo and redo recipe changes
 ----------------------------
@@ -214,6 +235,9 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --audit
     node combat.js "/path/to/mod" --enemy-spawns
     node combat.js "/path/to/mod" --enemy-spawns combined.json
+    node combat.js "/path/to/mod" --edit-spawns ard/us/ca05.ard 1109 Shift -10 preview
+    node combat.js "/path/to/mod" --edit-spawns ard/us/ca05.ard 1109 Stagger 10 15 3 preview
+    node combat.js "/path/to/mod" --edit-spawns ard/us/ca05.ard 1109 Stagger 10 15 3 waves.json
     node combat.js "/path/to/mod" --edit-spawns ard/us/ca05.ard 1109 Delay 12 preview
     node combat.js "/path/to/mod" --edit-spawns ard/us/ca05.ard 1109 Delay 12 wave.json
     node combat.js "/path/to/mod" --edit-spawns "ard/us/ca05.ard#8/0" 1109 Level 20 preview wave.json
@@ -241,8 +265,16 @@ unmatched scripts for that selection. Without a recipe the selection
 is empty. Keep this report private. It contains local spawn data.
 
 For --edit-spawns, supply a room path, a quoted room#member/group or
-all, then the current object ID, field, integer value and either preview
-or a fresh .json filename. Append an existing recipe to edit its values.
+all, then the current object ID and one of these operations.
+
+    Field value           Set one field to an integer
+    Shift offset          Add an integer to each delay
+    Stagger start gap size    Set the first delay, gap and spawns per wave
+
+Use a positive integer for the gap (up to 32,767) and wave size. Finish
+with preview or a fresh .json filename. Append an existing recipe to
+edit its values. Shift and Stagger previews include a timing array with
+before and after [delay, count] pairs per group.
 Preview prints a private report with the number of verified rooms,
 matching spawns, changed rooms and each change. It writes no files.
 A new recipe must pass a local build check if it has any targets.
@@ -284,7 +316,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.24.
+Open project reads projects saved by Tools 1.0 through 1.25.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -780,7 +812,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.25.0-GMod.zip
+extract KHDMC-Combat-Tools-1.26.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

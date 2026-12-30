@@ -296,11 +296,21 @@
     if (!result.changes.length) return status("The CSV matches your current values.");
     previewChanges(result,"CSV import","These values will replace the current recipe values. Check for older edits before applying.");
   });
-  function previewChanges({recipe:next,changes},label,notice) {
+  function previewChanges({recipe:next,changes,timing},label,notice) {
     const source=local, snapshot=recipe;
     const dialog=$("csvPreview"), body=$("csvChanges");
     $("csvTitle").textContent=label+" · "+changes.length+" change"+(changes.length===1?"":"s");
     $("editNotice").textContent=notice;
+    $("wavePreview").hidden=!timing;
+    $("waveRows").replaceChildren();
+    for (const {group,before,after} of timing || []) {
+      const row=$("waveRows").insertRow();
+      row.insertCell().textContent=group;
+      for (const counts of [before,after]) {
+        const cell=row.insertCell();
+        for (const [delay,n] of counts) cell.append(node("span",delay+" × "+n));
+      }
+    }
     body.replaceChildren();
     for (const values of changes) {
       const tr=body.insertRow();
@@ -317,7 +327,7 @@
     };
     status();
     dialog.showModal();
-    body.closest(".list").scrollTop=0;
+    for (const list of dialog.querySelectorAll(".list")) list.scrollTop=0;
   }
   function fields() {
     $("field").replaceChildren();
@@ -382,8 +392,16 @@
     recordFields();
   }
   for (const key of Combat.spawnFields) $("batchField").add(new Option(key,key));
+  $("batchField").add(new Option("Shift delays","Shift"));
+  $("batchField").add(new Option("Stagger waves","Stagger"));
   $("batchField").onchange=()=>{
-    $("batchWarning").hidden=$("batchField").value!=="Object";
+    const mode=$("batchField").value, stagger=mode==="Stagger", shift=mode==="Shift";
+    $("batchWarning").hidden=mode!=="Object";
+    $("batchLabel").textContent=stagger ? "First delay" : shift ? "Delay offset" : "New value";
+    $("waveFields").hidden=$("waveGap").disabled=$("waveSize").disabled=!stagger;
+    $("timingHint").hidden=!stagger && !shift;
+    $("timingHint").textContent=shift ? "Add a signed offset to each current delay. Use a negative number for earlier arrivals." :
+      "Start each group separately. Earlier delays go first, with ties in file order. Use the original delay units.";
     $("batchValue").value="";
     $("batchStatus").textContent="";
   };
@@ -395,7 +413,7 @@
     $("batchScope").replaceChildren(new Option("This room · "+path,path),
       new Option("This group · "+group,path+"#"+group),new Option("All verified rooms · "+verified,"all"));
     $("batchField").onchange();
-    $("batchScope").onchange=$("batchValue").oninput=()=>{$("batchStatus").textContent="";};
+    $("batchForm").oninput=()=>{$("batchStatus").textContent="";};
     $("batchForm").onsubmit=e=>{
       e.preventDefault();
       const message=$("batchStatus");
@@ -403,11 +421,12 @@
       try {
         if ([...$("recordFields").querySelectorAll("input")].some(box=>box.value!==box.defaultValue))
           throw Error("Apply or revert your pending row edits first.");
-        const scope=$("batchScope"), field=$("batchField").value;
-        const result=Combat.editSpawns(scenes,recipe,scope.value,object,field,$("batchValue").valueAsNumber);
-        if (!result.changes.length) return message.textContent="All matching spawns already have this value.";
+        const scope=$("batchScope"), mode=$("batchField").value;
+        const result=Combat.editSpawns(scenes,recipe,scope.value,object,mode,$("batchValue").valueAsNumber,
+          $("waveGap").valueAsNumber,$("waveSize").valueAsNumber);
+        if (!result.changes.length) return message.textContent="All matching spawns already have the requested values.";
         message.textContent="";
-        previewChanges(result,"Object "+object+" · "+field,scope.selectedOptions[0].textContent+" · "+
+        previewChanges(result,"Object "+object+" · "+mode,scope.selectedOptions[0].textContent+" · "+
           result.matched+" matched · "+result.rooms+" room"+(result.rooms===1?"":"s")+" changed. Check these values before applying.");
       } catch(e) {message.textContent=e.message;}
     };
