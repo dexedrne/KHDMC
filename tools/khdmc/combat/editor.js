@@ -1722,6 +1722,7 @@
   }
   function setDrive(c) {
     for (const k of driveKeys) driveControl(k)[typeof c[k]==="boolean" ? "checked" : "value"]=c[k];
+    $("driveMission").value=c.mission ?? "";
     driveChain=c.chain;
     $("driveInputs").replaceChildren();
     c.events.forEach(driveRow);
@@ -1732,6 +1733,12 @@
     $("noDrive").hidden=ready;
     $("drivePanel").hidden=!ready;
     if (!ready) return;
+    const select=$("driveMission"), previous=select.value;
+    select.replaceChildren(new Option("No mission · ×1",""));
+    for (const [path,rows] of scenes)
+      if (path.startsWith("msn/") && rows.has("header")) select.add(new Option(path,path));
+    if (previous && !scenes.has(previous)) select.add(new Option("Missing · "+previous,previous));
+    select.value=previous;
     if ($("driveInputs").rows.length) runDrive();
     else setDrive(Combat.driveCase({points:300,events:[{frame:0,action:"Valor"},{frame:60,action:"hit",row:157},
       {frame:90,action:"big"},{frame:240,action:"wait"}]}));
@@ -1742,6 +1749,9 @@
   function runDrive() {
     const body=$("driveInputs"),message=$("driveStatus");
     driveRun=null;
+    $("driveMissionNote").textContent=$("driveMission").length===1 ?
+      "Include msn mission files to test their Anti multipliers." : "The mission multiplier scales Anti chances in battle.";
+    $("editDriveMission").hidden=true;
     $("driveAdd").disabled=body.rows.length>=64;
     $("driveDetach").hidden=!driveChain;
     $("driveSource").textContent=driveChain ? driveChain.presses.length+" saved combo presses" :
@@ -1756,7 +1766,7 @@
         tr.querySelector("[name=count]").disabled=!multiple;
         return {...values,action,row:row ? values.row : null,count:multiple ? values.count : 1,expect:tr.expect};
       });
-      const input={events,chain:driveChain};
+      const input={events,chain:driveChain,mission:$("driveMission").value || undefined};
       for (const k of driveKeys) {
         const el=driveControl(k);
         input[k]=el.type==="checkbox" ? el.checked : el.valueAsNumber;
@@ -1770,7 +1780,7 @@
       message.className="warn";
       message.textContent=e.message;
     }
-    for (const id of ["saveDrive","saveDriveRun","drivePin"]) $(id).disabled=!driveRun;
+    for (const id of ["saveDrive","saveDriveRun","drivePin","exportDrive"]) $(id).disabled=!driveRun;
     if (driveRun) paintDrive(driveRun);
   }
   function paintDrive({input,original,edited}) {
@@ -1781,10 +1791,17 @@
     for (const [name,id] of Object.entries(Combat.driveCommands))
       costs.append(objectButton(name+" "+diff(original.costs[name],edited.costs[name]),()=>goToSystem("cmd/"+id)));
     costs.append(objectButton("Gauge settings",()=>goToSystem("sstm/0")));
-    odds.append(node("small","Anti chances"));
+    odds.append(node("small","Base Anti chances"));
+    if (input.mission) {
+      $("editDriveMission").hidden=false;
+      $("driveMissionNote").textContent="Anti multiplier · "+diff(original.multiplier+"×",edited.multiplier+"×");
+    }
     for (const r of edited.chances) {
-      odds.append(objectButton(r.points+"+ pts",()=>goToBattle("fmlv",r.row,"Exp")),
+      const tier=node("span",undefined,"actions");
+      tier.append(objectButton(r.points+"+ pts",()=>goToBattle("fmlv",r.row,"Exp")),
         objectButton(r.percent+"%",()=>goToBattle("fmlv",r.row,"Unk1")));
+      if (input.mission) tier.append(node("small","→ "+Math.min(100,r.percent*edited.multiplier)+"%"));
+      odds.append(tier);
     }
     for (const [i,s] of edited.steps.entries()) {
       const tr=$("driveTimeline").insertRow(),event=tr.insertCell(),{row,action}=input.events[i];
@@ -1811,7 +1828,20 @@
       }
     }
   }
-  $("driveInputs").oninput=$("driveSetup").oninput=runDrive;
+  $("driveMission").onchange=$("driveInputs").oninput=$("driveSetup").oninput=runDrive;
+  $("editDriveMission").onclick=()=>{
+    $("archive").value=$("driveMission").value;
+    show("encounterPage","");
+    $("record").value="header";
+    recordFields();
+    $("recordFields").querySelector('[name="AntiformMultiplier"]').focus();
+  };
+  $("exportDrive").onclick=()=>{
+    try {
+      download("drive.lua",Combat.driveLua(original,scenes,recipe,driveRun.input));
+      status("Saved Drive rules and replay. Call Drive.replay() to check the exported sequence.");
+    } catch(e) {status(e.message,true);}
+  };
   $("driveAdd").onclick=()=>{
     const last=$("driveInputs").lastChild.querySelector("[name=frame]").valueAsNumber;
     const tr=driveRow({frame:(last || 0)+60,action:"wait",row:null,count:1,relaxed:false,expect:null});

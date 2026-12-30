@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.53.0"
+RELEASE = "KHDMC-Combat-Tools-1.54.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -82,6 +82,8 @@ def packages():
         "examples/volley.json": tool("combat/volley.json"),
         "examples/homing.json": tool("combat/homing.json"),
         "examples/frost.json": tool("combat/frost.json"),
+        "examples/mission-drive.json": tool("combat/mission-drive.json"),
+        "examples/mission-odds.json": tool("combat/mission-odds.json"),
         "examples/drive.json": tool("combat/drive.json"),
         "examples/anti.json": tool("combat/anti.json"),
         "examples/drive-chain.json": tool("combat/drive-chain.json"),
@@ -112,7 +114,7 @@ def packages():
         "examples/equipment.json": tool("combat/equipment.json"),
         "examples/keyblades.json": tool("combat/keyblades.json"),
     }
-    for name in ("battle.js", "run.js", "duel.lua", "contacts.lua", "style-demo.lua"):
+    for name in ("battle.js", "run.js", "duel.lua", "contacts.lua", "style-demo.lua", "combat-demo.lua"):
         files["scripts/" + name] = tool(name)
     for name in ("battle.lua", "profiles.lua"):
         files["scripts/" + name] = sources[LUA + "kh2sora/core/" + name]
@@ -138,10 +140,26 @@ def modified_models(folder):
     return assets
 
 
-def build(output, models):
+def lua_pack(folder, files):
+    scripts = {name.removeprefix("scripts/"): data for name, data in files.items()
+               if name.endswith(".lua") or name.endswith(".txt")}
+    editor = ROOT / TOOLS / "combat"
+    with TemporaryDirectory() as tmp:
+        for name in ("style", "drive"):
+            output = Path(tmp) / (name + ".lua")
+            case = [editor / "drive.json"] if name == "drive" else []
+            run(["node", editor / "combat.js", folder, "--" + name + "-lua", *case, output,
+                 editor / (name + "-tuning.json")], check=True)
+            scripts[output.name] = output.read_bytes()
+    return scripts
+
+
+def build(output, models, lua=None):
     if output.exists():
         raise SystemExit("Choose a new output directory.")
     bundles = packages()
+    if lua:
+        bundles["-Lua"] = lua_pack(lua, bundles[""])
     if models:
         bundles["-Keyblades"] = modified_models(models)
     output.mkdir(parents=True, exist_ok=False)
@@ -164,5 +182,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New output directory")
     parser.add_argument("--keyblades", type=Path, help="Optional folder containing the modified Keyblade assets")
+    parser.add_argument("--lua", type=Path, help="Build the Lua pack from a compatible folder with both system and battle tables")
     args = parser.parse_args()
-    build(args.output, args.keyblades)
+    build(args.output, args.keyblades, args.lua)

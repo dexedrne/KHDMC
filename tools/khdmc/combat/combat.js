@@ -1625,7 +1625,9 @@ end
 `;
   }
   function driveCase(input) {
-    const c=options(input,{bars:9,points:0,level:1,boss:false,charging:false,anti:0,seed:1,chain:undefined,events:[]});
+    const c=options(input,{bars:9,points:0,level:1,boss:false,charging:false,anti:0,seed:1,mission:undefined,chain:undefined,events:[]});
+    check(c.mission===undefined || typeof c.mission==="string" && c.mission.startsWith("msn/") && archives.has(c.mission),
+      "Choose a supported Drive mission.");
     const valid=(x,min,max)=>Number.isInteger(x) && x>=min && x<=max;
     check(valid(c.bars,3,9) && valid(c.points,0,c.bars*100),"Choose 3–9 bars and start within the gauge.");
     check(valid(c.level,1,7) && valid(c.anti,0,65535) && valid(c.seed,1,4294967295),
@@ -1654,7 +1656,7 @@ end
     });
     return c;
   }
-  function runDrive(original,scenes,p,input) {
+  function drivePlan(original,scenes,p,input) {
     const c=driveCase(input);
     const {atkp,przt,fmlv}=tune(new DataView(original.buffer.slice(0)),validate(p));
     const commands=csvTable(null,p,"cmd",scenes).records;
@@ -1670,6 +1672,19 @@ end
       ({row,points:fmlv.field(row,"Exp"),percent:fmlv.field(row,"Unk1")}));
     check(chances.length && chances.every(r=>r.points>=0 && r.percent<=100),"Check form 6 Anti thresholds and percentages.");
     const hits=c.chain ? runChain(original,scenes,p,{...c.chain,charging:c.charging}).contact.hits : [];
+    let multiplier=1;
+    if (c.mission) {
+      const header=scenes.get(c.mission)?.get("header");
+      check(header,"Include "+c.mission+" to test its Anti multiplier.");
+      const edit=p.edits.find(([file,id,key])=>file===c.mission && id==="header" && key==="AntiformMultiplier");
+      multiplier=header.field("AntiformMultiplier",edit?.[3],true);
+    }
+    return {c,atkp,przt,field,costs,chances,hits,multiplier};
+  }
+  function runDrive(original,scenes,p,input) {
+    return simulateDrive(drivePlan(original,scenes,p,input));
+  }
+  function simulateDrive({c,atkp,przt,field,costs,chances,hits,multiplier}) {
     const cap=c.bars*100,steps=[],failed=[];
     let points=c.points,form="Base",left=0,total=0,anti=c.anti,seed=c.seed,last=0,cursor=0;
     function revert() {
@@ -1742,7 +1757,7 @@ end
             const chance=chances.find(r=>anti>=r.points);
             // The script rolls before adding a point. Field entries advance the seed too.
             seed=Math.imul(seed,0x10dcd)>>>0;
-            roll={value:Math.floor(seed/0x28f5c29),chance:chance?.percent ?? 0,row:chance?.row};
+            roll={value:Math.floor(seed/0x28f5c29),chance:Math.min(100,(chance?.percent ?? 0)*multiplier),row:chance?.row};
             anti++;
             if (!relaxed && roll.value<roll.chance) {
               form=result="Anti";
@@ -1759,7 +1774,172 @@ end
       if (matches===false) failed.push(i+1);
       steps.push({frame,action,result,points,form,left,total,anti,roll,drain,drop,contacts:cursor-start,actual,matches});
     }
-    return {cap,costs,chances,contacts:cursor,steps,failed};
+    return {cap,costs,chances,...(c.mission && {multiplier}),contacts:cursor,steps,failed};
+  }
+  function driveLua(original,scenes,p,input) {
+    const plan=drivePlan(original,scenes,p,input);
+    const {c,hits,costs,chances,field,multiplier}=plan;
+    const {steps}=simulateDrive(plan);
+    const settings=["DriveEnemy","ChangeTimeEnemy","DriveTime","DriveTimeRelax","ChangeTimeAddRate",
+      "ChangeTimeSubRate","MpDriveRate","AntiFormDriveCount","AntiFormSubCount","FinalFormSubCount"];
+    const fields=settings.map(k=>[k,field(k)]);
+    check(fields.every(([,n])=>Number.isFinite(n) && n>=0) && field("DriveTime")>0 &&
+      Math.max(9,field("AntiFormDriveCount")+1)*field("DriveTime")<=Number.MAX_SAFE_INTEGER,
+      "Check Drive settings before Lua export.");
+    // Only fixed action names, numbers and booleans enter the Lua source.
+    const pairs=entries=>entries.map(([k,v])=>k+" = "+v).join(", ");
+    const start=["bars","points","level","seed","anti","boss","charging"].map(k=>[k,c[k]]);
+    const events=[];
+    let cursor=0;
+    for (const [i,s] of steps.entries()) {
+      const {frame,action,count,relaxed,expect}=c.events[i];
+      const opts=relaxed ? ["relaxed = true"] : [];
+      for (let j=0;j<s.contacts;j++) {
+        const hit=hits[cursor++];
+        events.push(`    {${hit.frame}, "hit", {${[...opts,"drain = "+hit.drive].join(", ")}}},`);
+      }
+      if (count!==1) opts.push("count = "+count);
+      if (action==="hit") opts.push("drain = "+s.drain);
+      if (action==="drop") opts.push("small = "+s.drop[0]/count,"big = "+s.drop[1]/count);
+      const [points,form,left,anti]=expect ?? s.actual;
+      events.push(`    {${frame}, "${action}", {${opts.join(", ")}}, {${points}, "${form}", ${left}, ${anti}}},`);
+    }
+    return `-- KHDMC Combat Tools | local Drive = dofile("drive.lua")
+-- local gauge = Drive.new({points = 300})
+-- local state = gauge:step(0, "Valor")
+local Drive = {}
+local cost = { ${pairs(Object.entries(costs))} }
+local odds = { ${chances.map(r=>"{"+r.points+", "+r.percent+"}").join(", ")} }
+local rule = {
+${fields.map(([k,v])=>"    "+k+" = "+(Number.isSafeInteger(v) ? v+".0" : v)+",").join("\n")}
+}
+local function number(n, lo, hi, name)
+    assert(type(n) == "number" and n >= lo and n <= hi and n % 1 == 0, "invalid " .. name)
+    return n
+end
+local function flag(v, default)
+    if v == nil then return default end
+    assert(type(v) == "boolean", "expected a boolean")
+    return v
+end
+local function optional(v, default, lo, hi, name)
+    if v == nil then return default end
+    return number(v, lo, hi, name)
+end
+
+function Drive.new(options)
+    local o = options or {}
+    local cap = optional(o.bars, 9, 3, 9, "bars") * 100
+    local points = optional(o.points, 0, 0, cap, "points")
+    local level = optional(o.level, 1, 1, 7, "level")
+    local anti = optional(o.anti, 0, 0, 65535, "anti")
+    local seed = optional(o.seed, 1, 1, 4294967295, "seed")
+    local multiplier = optional(o.multiplier, ${multiplier}, 0, 255, "multiplier")
+    local boss, charging = flag(o.boss, false), flag(o.charging, false)
+    local last, form, left, total = 0, "Base", 0, 0
+    local gauge = {}
+    local function revert()
+        form, left, total = "Base", 0, 0
+    end
+    local function gain(amount, count, charge)
+        local each = math.floor(amount * (charge and rule.MpDriveRate or 1))
+        points = math.min(cap, points + math.min(cap, each) * count)
+    end
+    local function orbs(size, count, charge)
+        local change = size * rule.ChangeTimeAddRate
+        if form == "Anti" then
+            if change == 0 then return end
+            local used = math.min(count, math.ceil(left / change))
+            left, count = left - used * change, count - used
+            if left <= 0 then revert() end
+        end
+        if form == "Base" then gain(size, count, charge)
+        elseif form ~= "Anti" then left = math.min(total, left + change * count) end
+    end
+    function gauge:step(frame, action, event)
+        local e = event or {}
+        number(frame, last, 9007199254740991, "frame")
+        local multiple = action == "hit" or action == "small" or action == "big" or action == "drop"
+        assert(multiple or action == "wait" or action == "revert" or (cost[action] and action ~= "Anti"), "invalid action")
+        local count = optional(e.count, 1, 1, multiple and 999 or 1, "count")
+        local field = flag(e.relaxed, false)
+        local target, charge = flag(e.boss, boss), flag(e.charging, charging)
+        if action == "hit" then number(e.drain, 0, 255, "drain") end
+        if action == "drop" then
+            number(e.small, 0, 255, "small")
+            number(e.big, 0, 255, "big")
+        end
+        left = left - (frame - last) * (field and rule.DriveTimeRelax or 1)
+        if left <= 0 then revert() end
+        last = frame
+        local result, roll = action, nil
+        if action == "hit" then
+            local spend = e.drain * rule.ChangeTimeSubRate * (target and 1 or rule.ChangeTimeEnemy)
+            while count > 0 and form ~= "Base" do
+                left, count = left - spend, count - 1
+                if left <= 0 then revert() end
+            end
+            gain(e.drain * (target and 1 or rule.DriveEnemy), count, charge)
+        elseif action == "drop" then
+            orbs(1, count * e.small, charge)
+            orbs(3, count * e.big, charge)
+        elseif action == "small" or action == "big" then
+            orbs(action == "big" and 3 or 1, count, charge)
+        elseif action == "revert" then
+            if form == "Base" then result = "No form"
+            elseif form == "Anti" and not field then result = "Anti locked"
+            else revert() end
+        elseif action ~= "wait" then
+            if form ~= "Base" then result = "In form"
+            elseif points < cost[action] * 100 then result = "Need " .. cost[action] .. " bars"
+            else
+                form = action
+                if action == "Final" then anti = math.max(0, anti - rule.FinalFormSubCount)
+                else
+                    local chance = 0
+                    for _, pair in ipairs(odds) do
+                        if anti >= pair[1] then chance = math.min(100, pair[2] * multiplier) break end
+                    end
+                    seed = (seed * 0x10dcd) % 4294967296
+                    roll = {value = math.floor(seed / 0x28f5c29), chance = chance}
+                    anti = anti + 1
+                    if not field and roll.value < chance then
+                        form, result = "Anti", "Anti"
+                        anti = math.max(0, anti - rule.AntiFormSubCount)
+                    end
+                end
+                points = math.max(0, points - cost[form] * 100)
+                total = (form == "Anti" and rule.AntiFormDriveCount + 1 or level + 2) * rule.DriveTime
+                left = total
+            end
+        end
+        return {frame = frame, action = action, result = result, points = points, form = form,
+            frames = math.ceil(left), left = left, total = total, anti = anti, roll = roll}
+    end
+    return gauge
+end
+
+-- Projected combo hits precede their event. Only events with checks produce rows.
+local events = {
+${events.join("\n")}
+}
+function Drive.replay()
+    local gauge = Drive.new({ ${pairs(start)} })
+    local rows, failed = {}, {}
+    for _, e in ipairs(events) do
+        local state = gauge:step(e[1], e[2], e[3])
+        local want = e[4]
+        if want then
+            rows[#rows + 1] = state
+            state.matches = state.points == want[1] and state.form == want[2] and
+                state.frames == want[3] and state.anti == want[4]
+            if not state.matches then failed[#failed + 1] = #rows end
+        end
+    end
+    return rows, failed
+end
+return Drive
+`;
   }
   const cureForms=["Base","Wisdom","Master","Final"];
   const remedies={"item/1":"Potion","item/2":"Hi-Potion","item/3":"Ether","item/4":"Elixir",
@@ -3020,7 +3200,7 @@ end
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -3035,7 +3215,9 @@ if (typeof require === "function" && require.main===module) {
     const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
     const attackAction=recipe==="--remap-attack" ? "remap" : recipe==="--scale-attack" ? "scale" : null;
     const attackOutput=attackAction==="remap" ? 2 : 1;
-    const valid=recipe==="--style-lua" ? out?.endsWith(".lua") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
+    const valid=recipe==="--drive-lua" ? out?.endsWith(".json") && extra[0]?.endsWith(".lua") &&
+        (extra.length===1 || extra.length===2 && extra[1].endsWith(".json")) :
+      recipe==="--style-lua" ? out?.endsWith(".lua") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
       (recipe==="--style" || recipe==="--drive" || recipe==="--chain" || recipe==="--mp" || recipe==="--volley" || recipe==="--spread" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
       recipe==="--spell-view" ? out && /^\d+$/.test(extra[1]) && /^\d+$/.test(extra[2]) &&
         ([3,7].includes(extra.length) || [4,8].includes(extra.length) && extra.at(-1).endsWith(".json")) &&
@@ -3072,7 +3254,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --style case.json [recipe.json] | --style-lua new.lua [recipe.json] | --drive case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --style case.json [recipe.json] | --style-lua new.lua [recipe.json] | --drive case.json [recipe.json] | --drive-lua case.json new.lua [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -3132,12 +3314,19 @@ if (typeof require === "function" && require.main===module) {
         console.log(JSON.stringify(result,null,2));
         if (result.failed.length) process.exitCode=2;
       }
-    } else if (recipe==="--chain" || recipe==="--drive") {
+    } else if (recipe==="--chain" || recipe==="--drive" || recipe==="--drive-lua") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
-      const drive=recipe==="--drive",test=(drive ? Combat.driveCase : Combat.chainCase)(readRecipe(out));
+      const drive=recipe!=="--chain",test=(drive ? Combat.driveCase : Combat.chainCase)(readRecipe(out));
+      if (drive && test.mission) scenes.set(test.mission,Combat.encounter(test.mission,await Combat.source(read,test.mission)));
       const chain=drive ? test.chain : test;
       const required=!chain ? [] : chain.contact ? [Combat.chainMotion,Combat.chainWeapon] : [Combat.chainMotion];
       for (const path of required) scenes.set(path,Combat.encounter(path,await Combat.source(read,path)));
+      if (recipe==="--drive-lua") {
+        const module=Combat.driveLua(original,scenes,extra[1] ? readRecipe(extra[1]) : Combat.blank(),test);
+        fs.writeFileSync(extra[0],module,{flag:"wx"});
+        console.log("Drive module and replay written to",extra[0]);
+        return;
+      }
       const result=(drive ? Combat.runDrive : Combat.runChain)(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),test);
       console.log(JSON.stringify(result,null,2));
       if (result.failed.length || result.contact?.failed.length) process.exitCode=2;

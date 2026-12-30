@@ -133,6 +133,44 @@ async function test() {
     assert.equal(run(anti,[["fmlv","0","Unk1",0]]).steps[0].form,"Valor");
     assert.equal(run({...anti,seed:30000}).steps[0].form,"Valor");
     assert.equal(run({...anti,points:299}).steps[0].roll,undefined);
+    const trial=require("../tools/khdmc/combat/mission-drive.json");
+    const odds=require("../tools/khdmc/combat/mission-odds.json");
+    assert.throws(()=>run(trial),/Include msn/);
+    const missionHeader=Buffer.alloc(28);
+    missionHeader[14]=2;
+    scenes.set(trial.mission,catalog.encounter(trial.mission,data([["info",missionHeader,2]])));
+    const r=run(trial);
+    assert.equal(r.multiplier,2);
+    assert.deepEqual(r.steps[0].roll,{chance:50,value:48,row:"0"});
+    assert.equal(r.steps[3].result,"Anti locked");
+    assert.deepEqual(run(trial,odds.edits).failed,[]);
+    const withRate=n=>run(trial,[[trial.mission,"header","AntiformMultiplier",n]]).steps[0];
+    assert.equal(withRate(0).roll.chance,0);
+    assert.equal(withRate(255).roll.chance,100);
+    assert.throws(()=>withRate(256),/range/);
+    assert.throws(()=>run({...trial,mission:"msn/../other.bar"}),/supported Drive mission/);
+    assert.equal(run({...trial,events:[{frame:0,action:"Valor",relaxed:true}]}).steps[0].form,"Valor");
+    const lua=catalog.driveLua(original,scenes,odds,trial);
+    assert.match(lua,/function Drive.replay/);
+    assert(!lua.includes(trial.mission));
+    assert.throws(()=>catalog.driveLua(original,scenes,odds,{events:[{frame:0,action:'hit"'}]}),/Drive action/);
+    assert.throws(()=>catalog.driveLua(original,scenes,{...odds,edits:[[system,"sstm/0","DriveTime",0]]},
+      {events:[{frame:0,action:"wait"}]}),/Drive settings/);
+    const {spawnSync}=require("node:child_process");
+    const replay=spawnSync("lua",["-"],{encoding:"utf8",input:`local D=(function()
+${lua}
+end)()
+local rows, failed = D.replay()
+assert(#failed == 0 and #rows == 4)
+assert(rows[1].roll.value == 48 and rows[1].roll.chance == 25)
+local g = D.new({points = 507, anti = 10, seed = 30000, multiplier = 2})
+assert(g:step(0, "Valor").form == "Anti")
+assert(g:step(10, "revert").result == "Anti locked")
+assert(g:step(11, "revert", {relaxed = true}).form == "Base")
+assert(not pcall(g.step, g, 12, "hit", {drain = 256}))
+assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 24)
+`});
+    if (replay.error?.code!=="ENOENT") assert.equal(replay.status,0,replay.stderr || replay.error?.message);
     const entry={frame:0,action:"Final"},hit={frame:0,action:"hit",row:157,count:3};
     const full={points:900,anti:12,events:[entry,{frame:10,action:"wait",relaxed:true}]};
     assert.deepEqual(run(full).steps[1].actual,[400,"Final",1795,2]);

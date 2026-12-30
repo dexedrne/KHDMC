@@ -295,7 +295,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 :is(#driveTimeline,#styleTimeline) .track i{min-width:0}
 :is(#driveTimeline,#styleTimeline) td:last-child i{background:var(--green)}
 :is(#driveTimeline,#styleTimeline) tr:nth-child(odd){background:#14181e}
-#driveCosts,#driveOdds,:is(#drivePanel,#styleReplay) .list,.driveChecks{margin:12px 0}
+#driveMission{max-width:100%}#drivePanel label:has(#driveMission){min-width:0;flex:1 1 210px}\n#driveCosts,#driveOdds,:is(#drivePanel,#styleReplay) .list,.driveChecks{margin:12px 0}
 :is(#drivePanel,#styleReplay) .list{max-height:580px}
 :is(#drivePanel,#styleReplay) .actions button{font-size:13px;padding:7px}
 #styleReplay{margin-top:16px}
@@ -511,7 +511,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section>
 <div class="row"><h2>Drive and form time</h2><div class="actions">
 <button id="openDrive">Open test</button><input id="driveFile" type="file" accept=".json" hidden>
-<button id="saveDrive">Save test</button><button id="saveDriveRun">Save results</button></div></div>
+<button id="saveDrive">Save test</button><button id="saveDriveRun">Save results</button><button class="primary" id="exportDrive">Export Lua gauge</button></div></div>
 <p>One bar holds 100 points. In a form, hits spend time and orbs restore it. Anti loses time from both. Blue shows the original gauge and green shows the edit.</p>
 <div class="fields" id="driveSetup">
 <label>Max bars<input id="dBars" type="number" min="3" max="9"></label>
@@ -522,6 +522,9 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label><input id="dBoss" type="checkbox"> Boss target</label>
 <label><input id="dCharging" type="checkbox"> MP Charge</label>
 </div>
+<div class="actions"><label>Mission<select id="driveMission"><option value="">No mission · ×1</option></select></label>
+<button id="editDriveMission" hidden>Edit multiplier</button></div>
+<small id="driveMissionNote"></small>
 <div id="driveCosts" class="actions"></div>
 <div id="driveOdds" class="actions"></div>
 <small>Select a cost or an Anti threshold to edit the source row. Rolls below the matching percentage trigger Anti in battle.</small>
@@ -534,7 +537,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="row"><small id="driveSource"></small><button id="driveDetach">Detach combo</button></div>
 <p id="driveStatus" role="status"></p>
 <div class="actions driveChecks"><button id="drivePin">Use edited results</button><button id="driveClear">Clear checks</button></div>
-<small>Save a test to replay the same events, seed and checks. Add a Wait to inspect a later frame. Form entry and expiry are immediate in this test.</small>
+<small>Export Lua gauge saves the edited rules and this replay in one standalone script. Linked combo hits use the projected frames and drain amounts. Save a test to replay the same events, seed and checks. Add a Wait to inspect a later frame. Form entry and expiry are immediate in this test.</small>
 </section>
 <section>
 <h2>Gauge after each event</h2>
@@ -1121,7 +1124,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.53</footer>
+<footer>KHDMC Combat Tools 1.54</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

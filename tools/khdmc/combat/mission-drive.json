@@ -1,0 +1,12 @@
+{
+  "points": 507,
+  "anti": 10,
+  "seed": 30000,
+  "mission": "msn/us/BB04_MS201.bar",
+  "events": [
+    {"frame": 0, "action": "Valor", "expect": [207, "Valor", 1800, 11]},
+    {"frame": 100, "action": "hit", "row": 157, "expect": [207, "Valor", 1664, 11]},
+    {"frame": 120, "action": "small", "expect": [207, "Valor", 1656, 11]},
+    {"frame": 200, "action": "revert", "expect": [207, "Base", 0, 11]}
+  ]
+}

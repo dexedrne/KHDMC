@@ -1,8 +1,20 @@
-KHDMC Combat Tools 1.53
+KHDMC Combat Tools 1.54
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
 Battle Lab.html to try combat scripts. Both run offline in a desktop browser.
+
+For the standalone Lua pack, extract the ZIP and run these commands
+inside the extracted folder with Lua 5.1 or newer or LuaJIT.
+
+    lua combat-demo.lua axel 4
+    lua combat-demo.lua axel 5
+
+Axel starts with 276 Drive points. Leave reach on frame 4 and he has
+288. Stay through frame 5 and his second contact earns the last 12
+points needed for Wisdom. The example sets 16 drain per hit and awards
+four style points per point of attack power. Change onHit to plug in
+your own scoring. Try roxas, xion or kairi in place of axel.
 
 Combat editor
 -------------
@@ -517,7 +529,7 @@ To try the eight example checks from the scripts folder, run
 The module works with Lua 5.1, LuaJIT and current Lua. Your script
 supplies events and draws the display. For a local OpenKH build, the
 style settings instead patch the controller in obj/P_EX020.mdlx.
-Use version 1.53 or later for recipes containing a meter object.
+Meter recipes require the style editor introduced in version 1.53.
 
 Style test format
 
@@ -565,6 +577,52 @@ because each gain rounds down separately. The chain is saved with the
 test. Drive recalculates contacts for each recipe, including hits on
 the action frame before that action. Detach combo removes these hits.
 
+Test mission odds
+
+Choose a folder containing the two tables and msn/us/BB04_MS201.bar.
+Open examples/mission-drive.json as a test. Valor rolls 48 against a
+25% base chance doubled to 50%. Anti triggers and prevents a battle
+revert. Load examples/mission-odds.json as a recipe. The multiplier
+falls to one and the same roll keeps Valor. Choose Edit multiplier
+to open the mission header. Set AntiformMultiplier and Apply row.
+The chances beside each threshold include the selected multiplier,
+capped at 100%. A zero multiplier prevents Anti.
+
+Export a Lua gauge
+
+Export Lua gauge saves drive.lua with your edited costs, form time,
+hit and orb rules, Anti odds, mission multiplier and current replay.
+The export resolves attack and drop rows into numbers. Linked combo
+hits keep their projected timing. Export again after changing a combo.
+The standalone Lua pack includes this module built from drive.json
+and drive-tuning.json. It runs without a game or editor.
+
+    local Drive = dofile("drive.lua")
+    local gauge = Drive.new({points = 288})
+    local hit = gauge:step(0, "hit", {drain = 16})
+    local entry = gauge:step(1, "Wisdom")
+    print(hit.points, entry.form, entry.frames)
+    local rows, failed = Drive.replay()
+    assert(#failed == 0)
+
+Drive.new() creates a fresh gauge. Its optional table takes the same
+starting settings as a test, plus multiplier (0–255) to override the
+exported mission multiplier. The embedded replay has its own gauge.
+
+- Call gauge:step(frame, action, options) in increasing frame order.
+  Ties run in call order. Pass a whole frame from zero. Use the test
+  actions below. Instead of row, hit takes drain and drop takes both
+  small and big orb counts. These three values range from 0 to 255.
+  Options include count, relaxed and per-event boss and charging.
+- Each call returns a snapshot with points, form, left, total, frames
+  (rounded up), anti, action, frame and result. Check result for
+  refusals. When a roll occurs, roll.value and roll.chance show the
+  draw and effective percentage.
+- Drive.replay() returns one snapshot per test event and a list of
+  failed event numbers starting at one. Saved checks are preserved.
+  Events without checks use the edited results at export time. Lua
+  replays already resolved hits. They do not calculate collisions.
+
 Drive test format
 
 - bars (3–9, default 9), points (0 to bars x 100, default 0), level
@@ -572,6 +630,8 @@ Drive test format
   (1–4294967295, default 1) are integers. boss and charging default
   to false. Optional chain takes a combo test with contact enabled.
   The Drive charging switch applies throughout, including the combo.
+- Optional mission is a verified mission path such as msn/us/BB04_MS201.bar.
+  It multiplies the Anti percentage. Omit it for a multiplier of one.
 - Supply 1–64 events in order. Each has a whole frame (0–999999) and
   action. Ties run in list order. Use hit with a zero-based atkp row
   or drop with a przt row. Both use the row number in row, not the
@@ -599,7 +659,8 @@ to zero, subtracts AntiFormSubCount and starts with
 and subtracts FinalFormSubCount.
 
 Entry and expiry are immediate. The test skips transition animations,
-party and mission restrictions. Linked combos project contacts only.
+party checks and mission rules beyond the Anti multiplier. Linked
+combos project contacts only.
 They keep their moveset through form changes and skip enemy damage
 and combo expectations.
 
@@ -1190,8 +1251,8 @@ a harder move_slide range of 12–36 instead of 20–60.
   check in play. Timing edits leave branch selection unchanged.
 
 Save a recipe to share the settings. Building the example ZIP locally
-requires obj/B_CA020.mdlx and obj/M_EX610.mdlx. Use version 1.53 or
-later for timing recipes. The fields RegularMin, RegularMax, HardFixed,
+requires obj/B_CA020.mdlx and obj/M_EX610.mdlx. Timing recipes need
+version 1.52 or later. The fields RegularMin, RegularMax, HardFixed,
 HardMin and HardMax use the same path and check PC as Harder. Values
 must be whole numbers in the exact range 1 to 16777216.
 
@@ -1487,6 +1548,8 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js . --style-lua style.lua ../examples/style-tuning.json
     node combat.js "/path/to/mod" --drive ../examples/drive.json ../examples/drive-tuning.json
     node combat.js "/path/to/mod" --drive ../examples/anti.json
+    node combat.js "/path/to/mod" --drive ../examples/mission-drive.json ../examples/mission-odds.json
+    node combat.js "/path/to/mod" --drive-lua ../examples/drive.json drive.lua ../examples/drive-tuning.json
     node combat.js "/path/to/mod" --mp ../examples/rescue.json ../examples/early-items.json
     node combat.js "/path/to/mod" --mp ../examples/cure.json ../examples/party-heal.json
     node combat.js "/path/to/mod" --mp ../examples/casts.json ../examples/quick-charge.json
@@ -1730,6 +1793,13 @@ offline catalog. No game files, network or package install are required.
 Open tools/khdmc/combat/index.html or tools/khdmc/index.html directly
 to test editor changes. The builder packages the editors, scripts, tests,
 examples, licenses and optional bridge from an explicit file list.
+
+To also build the standalone Lua pack, use Node.js and a compatible
+folder containing 00battle.bin and 03system.bin. The pack includes
+only scripts, examples, instructions and license notices. If lua is on
+the path, the source tests also run an exported gauge.
+
+    python3 tools/khdmc/build.py dist-with-lua --lua "/path/to/mod"
 
 To also rebuild the separate modified asset pack, supply the extracted
 Keyblades folder or your compatible source folder. This step uses Node.js.
@@ -2241,7 +2311,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.53.0-GMod.zip
+extract KHDMC-Combat-Tools-1.54.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
