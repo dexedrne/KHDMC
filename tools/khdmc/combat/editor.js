@@ -378,7 +378,7 @@
     if (!result.changes.length) return status("The CSV matches your current values.");
     previewChanges(result,"CSV import","These values will replace the current recipe values. Check for older edits before applying.");
   });
-  function previewChanges({recipe:next,changes,timing},label,notice) {
+  function previewChanges({recipe:next,changes,timing},label,notice,review=true) {
     const source=local, snapshot=recipe;
     const dialog=$("csvPreview"), body=$("csvChanges");
     $("csvTitle").textContent=label+" · "+changes.length+" change"+(changes.length===1?"":"s");
@@ -403,7 +403,7 @@
       dialog.close();
       if (source!==local || snapshot!==recipe) return status("Settings changed. Preview the changes again.",true);
       if (change(next,label)) {
-        show("reviewPage");
+        if (review) show("reviewPage");
         status("Applied "+changes.length+" change"+(changes.length===1?"":"s")+". Save your recipe to keep them.");
       }
     };
@@ -993,6 +993,71 @@
     $("saveMatchups").onclick=()=>download("KHDMC-matchups.csv",csv.join("\r\n")+"\r\n");
   }
   $("changesOnly").onchange=paintMatchups;
+  let bladeRuns,bladeFrame;
+  function bladeInspector() {
+    $("bladeInspector").hidden=!bladeRuns;
+    if (!bladeRuns) return;
+    const {original,edited}=bladeRuns,slider=$("bladeFrame"),jumps=$("bladeJumps");
+    const ranges=[...original.ranges,...edited.ranges];
+    slider.max=$("bladeNumber").max=Math.max(0,...ranges.map(r=>r.end-1));
+    jumps.replaceChildren();
+    const starts=new Set(bladeRuns[contactSide].ranges.map(r=>r.start).sort((a,b)=>a-b));
+    if (starts.size) jumps.append(node("small","Windows"));
+    for (const f of starts) jumps.append(objectButton("F"+f,()=>inspectBlade(f)));
+    inspectBlade(bladeFrame ?? edited.ranges[0]?.start ?? original.ranges[0]?.start ?? 0);
+  }
+  function inspectBlade(frame) {
+    if (!bladeRuns) return;
+    const slider=$("bladeFrame"),max=Number(slider.max);
+    frame=bladeFrame=Math.max(0,Math.min(max,frame));
+    slider.value=$("bladeNumber").value=frame;
+    $("bladeBack").disabled=!frame;
+    $("bladeNext").disabled=frame===max;
+    for (const b of $("bladeJumps").querySelectorAll("button")) b.setAttribute("aria-pressed",b.textContent==="F"+frame);
+    const a=bladeRuns.original.inspect(frame),b=bladeRuns.edited.inspect(frame);
+    const {point,samples,fit}=contactSide==="edited" ? b : a;
+    drawContacts($("bladeView"),frame,point,chainRun.input.contact.keys,bladeRuns.original.ranges,bladeRuns.edited.ranges,"#ddf6ff",[],contactSide==="edited" && fit);
+    const coords=values=>values.map(n=>Number(n.toFixed(1))).join(", ")+" cm";
+    $("bladeStatus").replaceChildren(node("span","Original · "+a.status),node("br"),node("strong","Edited · "+b.status),
+      node("p","F"+frame+" · Target X, Y, Z · "+coords([point.x,point.y,point.z])));
+    const rows=$("bladeRows");
+    rows.replaceChildren();
+    for (const s of samples) {
+      const tr=rows.insertRow(),cell=tr.insertCell();
+      if (s===fit) tr.className="fit";
+      cell.append(objectButton(s.model.slice(4,-5)+" #"+s.id.slice(6),()=>goToHits(s.model,s.id.slice(6))),
+        node("br"),node("small","Slot "+s.slot+" · ID "+s.attack));
+      tr.insertCell().textContent=s.r+" cm";
+      const outcome=tr.insertCell();
+      outcome.textContent=s.count ? units(s.count,"hit") : s.inside ? "Overlap" : s.radius ? "Needs "+s.radius+" cm" : "Clear";
+      if (s.count) outcome.className="accent";
+      outcome.append(node("br"),node("small",coords(s.center)));
+    }
+    const edit=contactSide==="edited";
+    $("bladeFit").hidden=!edit || !fit;
+    $("fitNote").textContent=!edit ? "Switch to Edited to preview a change." : !fit ?
+      "Choose a miss with Reach on to fit a sphere." : "Smallest increase · #"+fit.id.slice(6)+" from "+fit.r+" to "+fit.radius+" cm";
+  }
+  $("bladeFrame").oninput=e=>inspectBlade(e.target.valueAsNumber);
+  $("bladeNumber").onchange=e=>inspectBlade(e.target.validity.valid && e.target.value ? e.target.valueAsNumber : bladeFrame);
+  $("bladeBack").onclick=()=>inspectBlade(bladeFrame-1);
+  $("bladeNext").onclick=()=>inspectBlade(bladeFrame+1);
+  $("bladeCsv").onclick=()=>{
+    try {
+      download("blade-"+contactSide+".csv",bladeRuns[contactSide].csv());
+      status("Exported "+contactSide+" shapes. Keep the pose samples local.");
+    } catch(e) {status(e.message,true);}
+  };
+  $("bladeFit").onclick=()=>{
+    try {
+      const edit=bladeRuns.edited.resize(bladeFrame);
+      const hits=edit.hits.slice(0,32).map(f=>"F"+f);
+      if (edit.hits.length>32) hits.push("and "+(edit.hits.length-32)+" more");
+      previewChanges(edit,"Fit sphere at F"+bladeFrame,edit.model+" · Changes every use of this shape. "+
+        "New hit frames · "+(hits.join(", ") || "none")+(edit.damage==null ? "" : " · "+edit.damage+" damage")+
+        (edit.hits.includes(bladeFrame) ? "" : ". Overlaps here, but no hit lands on this frame."),false);
+    } catch(e) {status(e.message,true);}
+  };
   function paintContacts() {
     const {original,edited,input}=chainRun, report=chainRun[contactSide].contact;
     const format=q=>units(q.hits.length,"hit")+" · "+q.power+" power · "+q.drive+" drive · "+q.revenge+" revenge"+
@@ -1002,6 +1067,7 @@
     totals.replaceChildren(node("div","Original · "+format(original.contact)),node("strong","Edited · "+format(edited.contact)));
     const {expectHits,expectPower,from}=input.contact;
     $("shapeHead").hidden=!input.contact.blade;
+    bladeInspector();
     const d=report.damage, panel=$("damageStats");
     panel.hidden=$("damageHead").hidden=$("hpHead").hidden=!d;
     panel.replaceChildren();
@@ -1083,7 +1149,8 @@
         tr.insertCell().append(b);
       };
       mark(tracks[hit.window],hit.frame,hit.frame+1,"land");
-      tr.insertCell().textContent=hit.frame;
+      if (bladeRuns) button(hit.frame,()=>{inspectBlade(hit.frame);$("bladeFrame").focus();});
+      else tr.insertCell().textContent=hit.frame;
       button(w.attack,()=>{
         const id=recipe.edits.find(([path,row,k])=>path===w.path && row===w.row && k==="Param1")?.[3] ??
           scenes.get(w.path).get(w.row).field("Param1");
@@ -1154,6 +1221,7 @@
     sweepChecks=e?.expectSweep ? {[e.sweep]:e.expectSweep} : {};
     $("changesOnly").checked=false;
     contactSide="edited";
+    bladeFrame=undefined;
     $("chainPlayer").value=c.player;
     $("chainGear").value=c.gear.join(" ");
     $("chainExtras").value=c.extraItems.join(" ");
@@ -1210,10 +1278,13 @@
       hit.hidden=auto;
       hit.nextElementSibling?.remove();
     }
-    chainRun=null;
+    chainRun=bladeRuns=null;
     try {
-      const c=chainInput(), before=Combat.runChain(original,chainScenes(),Combat.blank(),c);
-      const after=Combat.runChain(original,chainScenes(),recipe,c);
+      const c=chainInput(),records=chainScenes();
+      if (c.contact?.blade) bladeRuns={original:Combat.bladeTrace(original,records,Combat.blank(),c),
+        edited:Combat.bladeTrace(original,records,recipe,c)};
+      const before=bladeRuns?.original.result ?? Combat.runChain(original,records,Combat.blank(),c);
+      const after=bladeRuns?.edited.result ?? Combat.runChain(original,records,recipe,c);
       chainRun={input:c,original:before,edited:after};
       const limits=({limits:l,after})=>(after===undefined ? "" : "Slash from F"+Math.ceil(after)+" · ")+"Ground "+l.ground+" · Air "+l.air+" · Finishers "+l.finishers+" · Combo Master "+(l.master ? "on" : "off")+
         (l.berserk ? " · Berserk +"+l.berserk+" Strength · No finishers" : "");
@@ -2190,32 +2261,35 @@
     const w=mpRun?.edited.window;
     if (!w) return;
     const frame=Number($("targetFrame").value),point=Combat.windowPoint(w,frame);
-    const canvas=$("targetView"),ctx=canvas.getContext("2d");
     const outcomes=w.contacts.filter(h=>h.frame===frame).map(h=>h.result);
     if (w.refused.some(h=>h.frame===frame)) outcomes.push("Suppressed");
     if (point.locked) outcomes.push("Recovering");
     const color=point.dodge ? "#c6adff" : point.guard ? "#78daff" : "#ddf6ff";
     const value=outcomes.length ? outcomes.join(" + ") : !point.active ? "Outside window" : point.dodge ? "Dodge" : point.shape ? "In reach" : "Clear";
     $("targetNote").textContent="F"+frame+" · "+value+" · "+[point.x,point.y,point.z].map(n=>Math.round(n)).join(", ")+" cm";
+    const base=mpRun.original.window;
+    drawContacts($("targetView"),frame,point,w.keys,base.ranges || [base],w.ranges || [w],color,[mpRun.original,mpRun.edited]);
+  }
+  function drawContacts(canvas,frame,point,keys,before,after,color,runs=[],fit) {
+    const ctx=canvas.getContext("2d"),windows=[...before,...after];
     let extent=200;
-    const base=mpRun.original.window,windows=[...(base.ranges || [base]),...(w.ranges || [w])];
-    for (const run of [mpRun.original,mpRun.edited]) for (const k of trails.get(run) || [])
-      extent=Math.max(extent,Math.abs(k.x)+30,Math.abs(k.z)+30,Math.abs(k.y)+200);
-    for (const k of w.keys) extent=Math.max(extent,Math.abs(k.x)+30,Math.abs(k.z)+30,Math.abs(k.y)+200);
+    const include=k=>{extent=Math.max(extent,Math.abs(k.x)+30,Math.abs(k.z)+30,Math.abs(k.y)+200);};
+    for (const run of runs) for (const k of trails.get(run) || []) include(k);
+    for (const k of keys) include(k);
     for (const win of windows) for (const s of win.shapes) for (const [x,y,z] of s.track || [s.at])
       extent=Math.max(extent,Math.abs(x)+s.r,Math.abs(y)+s.h,Math.abs(z)+s.r);
     const scale=202/extent;
     ctx.clearRect(0,0,960,480);
-    ctx.font="bold 24px system-ui";
+    ctx.font="bold 29px system-ui";
     for (const side of [false,true]) {
       const origin=side ? 720 : 240;
       const u=(x,z)=>origin+(side ? z : -x)*scale,v=(y,z)=>252-(side ? y : z)*scale;
       ctx.fillStyle="#b7c7dc";ctx.fillText(side ? "Side  +Y" : "Top  +Z",origin-210,34);
       ctx.lineWidth=2;ctx.strokeStyle="#354356";
       ctx.beginPath();ctx.moveTo(origin-216,252);ctx.lineTo(origin+216,252);ctx.moveTo(origin,44);ctx.lineTo(origin,462);ctx.stroke();
-      for (const win of windows) {
+      for (const [index,win] of windows.entries()) {
         if (frame<win.start || frame>=win.end) continue;
-        const edited=win===w || w.ranges?.includes(win);
+        const edited=index>=before.length;
         ctx.setLineDash(edited ? [] : [10,8]);
         ctx.strokeStyle=edited ? "#bcf662" : "#ffb575";ctx.lineWidth=4;
         for (const s of win.shapes) {
@@ -2225,11 +2299,19 @@
           ctx.stroke();
         }
       }
+      if (fit) {
+        const [x,y,z]=fit.center;
+        ctx.save();
+        ctx.beginPath();ctx.rect(origin-216,44,432,418);ctx.clip();
+        ctx.strokeStyle="#88c9ff";ctx.lineWidth=5;ctx.setLineDash([5,7]);
+        ctx.beginPath();ctx.arc(u(x,z),v(y,z),fit.radius*scale,0,2*Math.PI);ctx.stroke();
+        ctx.restore();
+      }
       ctx.setLineDash([]);ctx.beginPath();ctx.strokeStyle="#91b6d3";ctx.lineWidth=3;
-      for (const k of w.keys) ctx.lineTo(u(k.x,k.z),v(k.y,k.z));
+      for (const k of keys) ctx.lineTo(u(k.x,k.z),v(k.y,k.z));
       ctx.stroke();
-      for (const run of [mpRun.original,mpRun.edited]) if (trails.get(run)) {
-        const before=run===mpRun.original;
+      for (const run of runs) if (trails.get(run)) {
+        const before=run===runs[0];
         ctx.setLineDash(before ? [10,8] : []);
         ctx.strokeStyle=before ? "#ffb575" : "#bcf662";ctx.lineWidth=4;
         ctx.beginPath();

@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.63
+KHDMC Combat Tools 1.64
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -326,11 +326,52 @@ The test samples whole frames and skips walls and enemy animation.
 
 The builder covers slots 604, 608, 612, 616, 620, 676, 692, 724, 728,
 732, 736 and 784 on the 229-bone rig with the blade on joint 172.
-Other moves may use a different skeleton. The editor reports a missing slot if your
-test needs it. A controller can receive different inputs at runtime.
+Other moves may use a different skeleton. The editor reports a
+missing slot if your test needs it. A controller can receive different inputs at runtime.
 Blade.unposed lists unavailable slots for this loadout. When such a
 move runs, step.unposed gives its slot and it produces no projected
 hits. Switch to Assume overlap to test routes without a pose.
+
+Inspect and fit a missed swing
+------------------------------
+
+1. Use the pose from Test animated blade hitboxes. Start with a blank
+   recipe and open examples/blade-chain.json. Under Blade contact,
+   enter frame 23. The top and side views share a scale. Orange
+   dashes show the original, green shows the edit and the white
+   target follows the path. The table gives each center in X, Y, Z
+   order. Click a shape to edit its offsets in Hitboxes.
+2. The dotted blue circle shows the smallest whole-cm increase among
+   active spheres. At frame 23, shape 7 needs 82 cm. Choose Preview
+   radius. The dialog shows the new hit frames and total damage
+   before you apply the recipe change. Radius and Height move
+   together if they matched. The edit affects every use of this
+   shape. Other shapes keep their sizes.
+3. Apply to retest. The result changes from Clear to Hit and the
+   combo deals 65 damage. Use Undo to return to 48 damage. Jump to
+   another window or select a frame in Projected hits. After a hit,
+   the shape can still overlap during the repeat delay.
+4. Original and Edited switch the table and Save blade CSV. Each
+   CSV row covers one active attack shape on one frame. Enabled
+   checks the contact span and Reach. Overlap checks geometry even
+   with Reach off. Hits counts actual projected copies. The last
+   column gives the minimum larger sphere radius for overlap, or
+   stays blank for overlaps, ellipsoids and out-of-range values.
+   CSV export supports 65536 samples per chain. Keep it local.
+
+The fit uses the chosen frame with contact enabled and all active
+shapes clear. An earlier contact can change the combo route or start
+a cooldown. Always check the new hit frames before applying a fit.
+
+From scripts, preview a fit, save a new recipe and export its samples.
+
+    node combat.js "/path/to/mod" --fit-blade ../examples/blade-chain.json 23 preview
+    node combat.js "/path/to/mod" --fit-blade ../examples/blade-chain.json 23 fit.json
+    node combat.js "/path/to/mod" --chain ../examples/blade-chain.json fit.json
+    node combat.js "/path/to/mod" --blade-path ../examples/blade-chain.json swing.csv fit.json
+
+Both --fit-blade and --blade-path take an optional existing recipe
+as the last argument. Choose a fresh output file for each export.
 
 Run a combo controller in Lua
 -----------------------------
@@ -2896,7 +2937,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.63.0-GMod.zip
+extract KHDMC-Combat-Tools-1.64.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

@@ -90,7 +90,20 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #mpInputs input[name=frame]{min-width:72px}
 #mpInputs select{min-width:170px}
 #targetPanel{margin-top:16px}
-#targetView{display:block;width:100%;background:#10151e;border-radius:10px;margin:12px 0}
+#bladeInspector{border-block:1px solid var(--line);padding:16px 0;margin:16px 0}
+#bladeInspector .row{gap:6px}
+#bladeInspector .actions{gap:6px}
+#bladeInspector .grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+#bladeInspector button{font-size:13px;padding:6px 10px}
+#bladeInspector #bladeNumber{width:84px}
+#bladeInspector #bladeFrame{margin:10px 0}
+#bladeInspector #bladeRows td{padding:6px}
+#bladeInspector #bladeRows .fit{background:#1e3343}
+#bladeStatus{font-variant-numeric:tabular-nums}
+#bladeStatus strong{color:var(--green)}
+#bladeStatus span{color:var(--warn)}
+@media(max-width:850px){#bladeInspector .grid{display:block}}
+#bladeView,#targetView{display:block;width:100%;background:#10151e;border-radius:10px;margin:12px 0}
 #targetResults{max-height:190px;overflow:auto;margin-top:10px}
 #targetResults p{margin:8px 0}
 #moreRanges{margin:12px 0;padding:10px 12px;background:#10151e;border-radius:10px}
@@ -210,7 +223,7 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #damageStages summary{cursor:pointer;color:var(--blue)}
 #damageStages td small{display:block;font-size:12px}
 #contactHits .accent{font-variant-numeric:tabular-nums}
-@media(min-width:960px){#contactPanel:has(#damageStats:not([hidden])) .grid{grid-template-columns:2fr 3fr}}
+@media(min-width:960px){#contactPanel:has(#damageStats:not([hidden]))>.grid{grid-template-columns:2fr 3fr}}
 #contactBars{display:grid;gap:5px}
 #contactBars button{text-align:left;font-size:13px}
 #contactBars .track{background:#11151b;height:13px;margin-top:6px}
@@ -523,6 +536,27 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p>Assume overlap counts active frames in reach. With a blade selected, blue spans show frames when a shape touches the enemy. Power, DriveDrain and RevengeDamage are sums of battle fields. Actual damage and collision depend on gameplay.</p>
 <div id="contactTotals" role="status"></div>
 <div id="damageStats" class="actions" hidden></div>
+<div id="bladeInspector" hidden>
+<div class="row"><h3>Blade contact</h3><div class="actions">
+<button id="bladeBack" aria-label="Previous frame">−1</button>
+<label>Frame <input id="bladeNumber" type="number" min="0" value="0"></label>
+<button id="bladeNext" aria-label="Next frame">+1</button>
+<button id="bladeCsv">Save blade CSV</button>
+</div></div>
+<div class="grid">
+<div>
+<canvas id="bladeView" width="960" height="480" role="img" aria-label="Original and edited hitboxes against the target from above and from the side"></canvas>
+<input id="bladeFrame" type="range" min="0" value="0" aria-label="Blade inspection frame">
+<div id="bladeJumps" class="actions" role="group" aria-label="Jump to an attack window"></div>
+</div>
+<div>
+<div id="bladeStatus" role="status"></div>
+<small>Dashed orange shows the original. Green shows the edit. White marks the target. A dotted blue circle previews the suggested radius. Switch Original or Edited above to change rows and CSV.</small>
+<div class="list"><table><thead><tr><th>Hitbox</th><th>Radius</th><th>Result</th></tr></thead><tbody id="bladeRows"></tbody></table></div>
+<div class="actions"><button id="bladeFit" class="primary">Preview radius</button><small id="fitNote"></small></div>
+</div>
+</div>
+</div>
 <details id="damageStages" hidden><summary>Damage per hit</summary><div class="list"><table>
 <thead><tr><th>Frame</th><th>Base</th><th>Difficulty</th><th>Element</th><th>Ability</th><th>Total</th></tr></thead>
 <tbody id="damageRows"></tbody></table></div></details>
