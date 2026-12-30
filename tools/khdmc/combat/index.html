@@ -229,6 +229,13 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 #boltTimeline .track i:last-child{top:7px;background:var(--green)}
 #boltTimeline .track:after{width:2px}
 #boltInfo{display:block;margin:10px 0 16px}
+#vBars{font-size:14px;font-variant-numeric:tabular-nums}
+#vBars .track{margin:4px 0 9px}
+#vBars .track:after{display:none}
+#vBars .track i{height:100%;top:0;min-width:0}
+#vBars .track:last-child i{background:var(--green)}
+#vStats{gap:6px;margin-bottom:8px}
+#vStats button{font-size:13px;padding:5px 8px}
 #volleyResults strong{color:var(--green)}
 #volleyResults td,#volleyResults th{padding:5px;white-space:nowrap}
 #volleyResults table button{padding:4px 8px}
@@ -420,7 +427,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div id="matchLegend" class="row"><small>HP left · 0–100%</small><small><span class="accent">┄ Original</span> / <strong>━ Edited</strong></small></div>
 <svg id="matchChart" viewBox="0 -2 100 104" preserveAspectRatio="none" aria-hidden="true"><path id="matchEdited"/><path id="matchOriginal"/></svg>
 <div class="row"><small id="matchStart"></small><small id="matchEnd"></small></div>
-<p>Select a matchup to load it into the hit timeline. <b>Use edited results</b> pins HP, damage and KO checks for all rows.</p>
+<p>Select a matchup to inspect its hits. <b>Use edited results</b> pins HP, damage and KO checks for all rows.</p>
 <label><input type="checkbox" id="changesOnly"> Only show changed results or failed checks</label>
 <div class="list"><table><thead><tr><th id="matchAxis"></th><th>DEF</th><th>HP</th><th>Damage</th><th>HP left</th><th>KO frame</th><th id="matchCheck">Check</th></tr></thead>
 <tbody id="matchRows"></tbody></table></div>
@@ -654,6 +661,23 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label><input id="vlock" type="checkbox"> <span id="vlockLabel">Wisdom lock-on</span></label>
 </div>
 <label><input id="vplayer" type="checkbox"> Player immunity between projectiles (30 frames)</label>
+<hr>
+<label>Enemy damage<select id="vEnemy"><option value="">Off</option></select></label>
+<div id="vMatch" hidden>
+<div class="fields">
+<label>Player row<select id="vCaster"></select></label>
+<label>Difficulty<select id="vDifficulty"></select></label>
+<label>Player level<input id="vLevel" type="number" min="1" max="99" value="1"></label>
+<label>Enemy level<input id="vEnemyLevel" type="number" min="1" max="99" value="1"></label>
+<label>Equipment IDs<input id="vGear" placeholder="Include both weapons"></label>
+<label>Extra ability IDs<input id="vExtras" placeholder="409 or 410"></label>
+<label>Compare matchups<select id="vSweep"></select></label>
+<label>Expected damage<input id="vDamage" type="number" min="0" placeholder="Optional"></label>
+</div>
+<label><input id="vBoosts" type="checkbox"> Apply equipped boosts</label>
+<p>List the equipment active at cast time. For two weapons, enter both IDs. Include ability 409 for Blizzard Boost or 410 for Thunder Boost if needed.</p>
+<button id="vBoostEdit">Edit boost values</button>
+</div>
 </div>
 <hr>
 <div class="actions"><button id="openVolley">Open test</button><input id="volleyFile" type="file" accept=".json" hidden>
@@ -671,6 +695,11 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section id="volleyResults">
 <div class="row"><h2 id="volleyTitle">Flight paths</h2><div class="actions"><label><input id="volleyFull" type="checkbox"> Full paths</label><button id="volleyTop" aria-pressed="true">Top</button><button id="volleySide" aria-pressed="false">Side</button></div></div>
 <p id="volleySummary"></p>
+<div id="vHealth" hidden>
+<div id="vBars"></div>
+<div class="actions" id="vStats"></div>
+<small>Damage continues past zero HP to compare the full cast. Select damage to edit the enemy’s weakness.</small>
+</div>
 <canvas id="volleyView" width="1080" height="540" role="img" aria-label="Original and edited spell positions with target"></canvas>
 <div class="row"><label for="volleyFrame">Frame after cast</label><output id="volleyCounter"></output></div>
 <input id="volleyFrame" type="range" value="0" min="0">
@@ -682,7 +711,8 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </div>
 <h3 id="volleyHeading">Hits · attack 248</h3>
 <small>Choose a frame to inspect contact or power to edit an attack. Raw power excludes damage calculations.</small>
-<div class="list"><table><thead><tr><th>Run</th><th>Frame</th><th id="volleyPart">Shard</th><th id="boltAttack" hidden>Attack</th><th>Sub ID</th><th>Power</th></tr></thead><tbody id="volleyHits"></tbody></table></div>
+<div class="list"><table><thead><tr><th>Run</th><th>Frame</th><th id="volleyPart">Shard</th><th id="boltAttack" hidden>Attack</th><th>Sub ID</th><th>Power</th><th id="vDmgHead" hidden>Damage</th><th id="vHpHead" hidden>HP left</th></tr></thead><tbody id="volleyHits"></tbody></table></div>
+<div id="vMore" class="actions"></div>
 </section>
 </div>
 </div>
@@ -931,7 +961,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.46 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.47 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

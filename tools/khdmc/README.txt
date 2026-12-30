@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.46
+KHDMC Combat Tools 1.47
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -260,6 +260,49 @@ enemy row order, starting at row 0 for the roster. The --chain report
 includes contact.sweep. A mismatch adds "matchups" to contact.failed
 and exits with code 2. The comparison CSV is for analysis. Use the
 lvpm table CSV for importing level edits.
+
+Test Blizzard and Thunder damage
+---------------------------------
+
+1. Select a compatible folder containing 00battle.bin and 03system.bin.
+   In Spell volleys, open examples/thunder-damage.json as a test. The
+   original cast deals 48 damage and leaves the enemy with 3 HP.
+2. Load examples/quick-bolts.json with Open recipe. Return to Spell
+   volleys. The edited cast hits five times for 16 damage each. Hit
+   four defeats the enemy on frame 25. Both runs count every accepted
+   hit, including hits after the first KO, for a consistent comparison.
+3. Choose Compare 128 spreads. This opponent goes from 7 to 11 KOs.
+   Replay new KO and Replay lost KO load seeds where the outcome
+   changed. The test keeps your original checks as you switch seeds.
+4. Under Compare matchups, check all enemy rows or change which levels
+   vary. Selecting a row loads its HP and damage in the hit table.
+   Choose a damage value to edit the enemy's elemental weakness.
+   Select Use edited results and Save test to pin hit order, total
+   damage and the selected comparison. Export comparison CSV saves
+   the original and edited results for analysis.
+
+To add damage to your own Blizzard or Thunder test, choose an enemy
+row. Player row controls the character and equipped abilities. Enter
+equipment item IDs for all active weapons and gear at cast time.
+Forms do not add equipment automatically. With Apply equipped boosts
+on, item 409 adds Blizzard Boost and 410 adds Thunder Boost. Extra
+ability IDs add copies to any already equipped. Spells have no swing
+count. Player immunity only changes contact timing.
+
+Damage uses the same solo main HP, level stats, Defense, minimum and
+maximum damage, resistances and difficulty as Combo chains. It uses
+the attack row's stat and element. The projection skips scripted
+invulnerability, boss phases, extra HP pools and live map collisions.
+Use Off for a hit test without enemy stats.
+
+Test JSON can include matchup with player (player row), gear and
+extraItems (item ID lists), and enemy. The enemy fields work like
+contact.enemy in Combo chains. The top-level player flag still means
+player immunity. --volley adds damage, per-hit damage and HP left,
+and an optional sweep. A failed check returns exit code 2. --spread
+uses the selected matchup only and ignores expectations. It adds mean
+damage, KO counts and each seed's damage and first KO frames to the
+comparison. A null KO frame means the enemy survived.
 
 Compare Thunder casts
 ----------------------
@@ -1134,6 +1177,8 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/boost-chain.json ../examples/fire-finish.json
+    node combat.js "/path/to/mod" --volley ../examples/thunder-damage.json ../examples/quick-bolts.json
+    node combat.js "/path/to/mod" --spread ../examples/thunder-damage.json ../examples/quick-bolts.json
     node combat.js "/path/to/mod" --volley ../examples/thunder.json ../examples/quick-bolts.json
     node combat.js "/path/to/mod" --spread ../examples/thunder.json ../examples/quick-bolts.json
     node combat.js "/path/to/mod" --volley ../examples/volley.json ../examples/homing.json
@@ -1387,7 +1432,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.45.
+Open project reads projects saved by Tools 1.0 through 1.46.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1883,7 +1928,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.46.0-GMod.zip
+extract KHDMC-Combat-Tools-1.47.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

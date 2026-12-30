@@ -1,0 +1,28 @@
+{
+  "spell": "thunder",
+  "id": "magi/31",
+  "x": 450,
+  "y": 80,
+  "z": 0,
+  "drift": 10,
+  "lock": true,
+  "floor": 0,
+  "seed": 21345,
+  "matchup": {
+    "player": 1,
+    "gear": [480],
+    "extraItems": [410],
+    "enemy": {
+      "row": 1, "level": 20, "playerLevel": 50,
+      "difficulty": "Critical", "boosts": true,
+      "sweep": "enemy", "expectDamage": 80
+    }
+  },
+  "expect": [
+    [1, 1, 250, 7936, 100],
+    [9, 2, 250, 7936, 100],
+    [17, 3, 250, 7936, 100],
+    [25, 4, 250, 7936, 100],
+    [33, 5, 250, 7936, 100]
+  ]
+}

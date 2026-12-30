@@ -881,8 +881,10 @@
         difficulty:$("damageDifficulty").value,boosts:$("applyBoosts").checked}}} : {};
   }
   function paintMatchups() {
-    const {original,edited,input}=chainRun, enemy=input.contact.enemy;
-    const before=original.contact.sweep, after=edited.contact.sweep;
+    const spell=page==="volleyPage";
+    const {original,edited,input}=spell ? volleyRun : chainRun;
+    const enemy=(spell ? input.matchup : input.contact).enemy;
+    const before=(spell ? original : original.contact).sweep, after=(spell ? edited : edited.contact).sweep;
     const roster=enemy.sweep==="roster", body=$("matchRows");
     const axis={enemy:"Enemy lv.",player:"Player lv.",both:"Both lv.",roster:"Row"}[enemy.sweep];
     const value=r=>roster ? r.row : enemy.sweep==="player" ? r.playerLevel : r.level;
@@ -912,6 +914,15 @@
         tr.dataset.selected="";
       b.setAttribute("aria-label","Inspect enemy row "+r.row+" level "+r.level+" against player level "+r.playerLevel);
       b.onclick=()=>{
+        if (spell) {
+          $("vEnemy").value=r.row;
+          $("vEnemyLevel").value=r.level;
+          $("vLevel").value=r.playerLevel;
+          if (enemy.expectSweep) $("vDamage").value=enemy.expectSweep[i][1];
+          runVolley();
+          if (volleyRun) $("volleyFrame").focus();
+          return;
+        }
         $("damageRow").value=r.row;
         $("enemyLevel").value=r.level;
         $("playerLevel").value=r.playerLevel;
@@ -1098,17 +1109,20 @@
     chainStep=0;
     runPresses();
   }
+  function matchupRows(enemy,select) {
+    const previous=enemy.value,last=select.value;
+    enemy.replaceChildren(new Option("Off",""),...(edited.enmp?.ids ?? []).map(id=>
+      new Option("Row "+id+" · ID "+edited.enmp.field(id,"Id"),id,false,id===previous)));
+    select.replaceChildren(...edited.plrp.ids.map(id=>new Option("Row "+id+" · Character "+edited.plrp.field(id,"Character"),id,false,id===last)));
+  }
   function loadChain() {
+    $("contactPanel").before($("matchups"));
     const ready=!!chainReady();
     $("noChain").hidden=ready;
     $("chainPanel").hidden=!ready;
     if (!ready) return;
     $("contactHelp").hidden=scenes.has(Combat.chainWeapon);
-    const enemy=$("damageRow"), previous=enemy.value;
-    enemy.replaceChildren(new Option("Off",""),...(edited.enmp?.ids ?? []).map(id=>
-      new Option("Row "+id+" · ID "+edited.enmp.field(id,"Id"),id,false,id===previous)));
-    const select=$("chainPlayer"), last=select.value;
-    select.replaceChildren(...edited.plrp.ids.map(id=>new Option("Row "+id+" · Character "+edited.plrp.field(id,"Character"),id,false,id===last)));
+    matchupRows($("damageRow"),$("chainPlayer"));
     if (!$("chainInputs").rows.length) setChain(Combat.chainCase({presses:[0,21,22,48,78,108].map(frame=>({frame}))}));
     else runPresses();
   }
@@ -1261,6 +1275,54 @@
   let mpRun;
   let volleyRun, volleyExpect=null, sideView=false;
   const volleyInputs={};
+  let volleyChecks={};
+  $("vBoostEdit").onclick=()=>goToSystem("sstm/0");
+  for (const [to,from] of [["vDifficulty","damageDifficulty"],["vSweep","sweep"]])
+    $(to).replaceChildren(...Array.from($(from).options,o=>o.cloneNode(true)));
+  function setVolleyMatch(m) {
+    const e=m?.enemy;
+    $("vCaster").value=m?.player ?? 0;
+    $("vEnemy").value=e?.row ?? "";
+    $("vLevel").value=e?.playerLevel ?? 1;
+    $("vEnemyLevel").value=e?.level ?? 1;
+    $("vGear").value=m?.gear.join(" ") ?? "";
+    $("vExtras").value=m?.extraItems.join(" ") ?? "";
+    $("vBoosts").checked=!!e?.boosts;
+    $("vDifficulty").value=e?.difficulty ?? "Standard";
+    $("vDamage").value=e?.expectDamage ?? "";
+    $("vSweep").value=e?.sweep ?? "";
+    volleyChecks=e?.expectSweep ? {[e.sweep]:e.expectSweep} : {};
+    $("changesOnly").checked=false;
+  }
+  function volleyMatch() {
+    if (!$("vEnemy").value) return;
+    const sweep=$("vSweep").value || undefined;
+    return {player:Number($("vCaster").value),gear:ids("vGear"),extraItems:ids("vExtras"),
+      enemy:{row:Number($("vEnemy").value),level:optional("vEnemyLevel"),playerLevel:optional("vLevel"),
+        difficulty:$("vDifficulty").value,boosts:$("vBoosts").checked,expectDamage:optional("vDamage"),
+        sweep,expectSweep:volleyChecks[sweep]}};
+  }
+  function volleyHealth(a,b) {
+    const d=b.damage;
+    $("vHealth").hidden=$("vDmgHead").hidden=$("vHpHead").hidden=!d;
+    if (!d) return;
+    const bars=$("vBars");
+    bars.replaceChildren();
+    for (const [label,r] of [["Original",a.damage],["Edited",d]]) {
+      const track=node("div",undefined,"track"),fill=node("i");
+      fill.style.width=100*r.remaining/r.hp+"%";
+      track.append(fill);
+      bars.append(node("div",label+" · "+r.total+" damage · "+r.remaining+"/"+r.hp+" HP"+
+        (r.ko===null ? "" : " · KO frame "+r.ko)),track);
+    }
+    const level=$("vEnemyLevel").value;
+    const link=(label,name,row,key)=>objectButton(label,()=>goToBattle(name,row,key));
+    $("vStats").replaceChildren(link("Enemy "+d.id,"enmp",d.row,"Health[0]"),
+      link("Magic "+d.magic,"lvup",d.levelRow,"Magic"),link("Defense "+d.defense,"lvpm",level,"Defense"));
+    const hit=b.hits[0];
+    if (hit) $("vStats").append(node("small",hit.element+" "+hit.resistance+"% · General "+d.general+"%"+
+      (hit.modifiers?.element ? " · Boost +"+hit.modifiers.element+"%" : "")));
+  }
   const volleyNumbers=["x","y","z","r","h","drift","gap","shot","wall","seed","floor"];
   const isThunder=()=>$("volleySpell").value==="thunder";
   function chooseVolley(spell,id) {
@@ -1285,6 +1347,7 @@
     $("vlock").checked=c.lock;
     $("vplayer").checked=c.player;
     volleyExpect=c.expect;
+    setVolleyMatch(c.matchup);
     runVolley();
     if (volleyRun) {
       $("volleyFrame").value=volleyRun.edited.hits[0]?.frame ?? $("volleyFrame").max;
@@ -1292,10 +1355,13 @@
     }
   }
   function loadVolley() {
+    $("volleyPage").append($("matchups"));
+    $("matchups").hidden=true;
     const ready=!!edited?.atkp && scenes.has(Combat.system);
     $("noVolley").hidden=ready;
     $("volleyPanel").hidden=!ready;
     if (!ready) return;
+    matchupRows($("vEnemy"),$("vCaster"));
     const select=$("volleyId");
     if (!select.length) {
       for (const [id,row] of scenes.get(Combat.system)) {
@@ -1315,8 +1381,11 @@
     $("vgap").disabled=!id.startsWith("magi/3");
     $("vshot").disabled=!/^magi\/3[135]$/.test(id);
     volleyRun=null;
+    $("matchups").hidden=true;
+    $("vMatch").hidden=$("vEnemy").value==="";
     try {
       const params={id,lock:$("vlock").checked,player:$("vplayer").checked,expect:volleyExpect};
+      params.matchup=volleyMatch();
       if (thunder) params.spell="thunder";
       for (const k of volleyNumbers) {
         const field=$("v"+k);
@@ -1333,7 +1402,12 @@
         ", sub ID "+h.at(-2)+", power "+h.at(-1) : "no hit";
       const diff=b.mismatch;
       msg.textContent=diff ? "Hit "+diff.hit+" check failed. Expected "+describe(diff.expected)+". Got "+describe(diff.actual)+"." :
-        volleyExpect ? "Edited hits match the saved test." : "Use edited results to check hits on the next run.";
+        b.failed.length ? "Failed checks · "+b.failed.join(", ")+(b.failed.includes("damage") ? " · expected "+params.matchup.enemy.expectDamage+", got "+b.damage.total : "") :
+        volleyExpect ? "Edited hits match the saved test." :
+        params.matchup && (params.matchup.enemy.expectDamage!==null || params.matchup.enemy.expectSweep) ? "Damage checks passed." :
+        "Use edited results to check hits on the next run.";
+      volleyHealth(a,b);
+      if (b.sweep) paintMatchups();
       const summary=r=>r.hits.length+(r.hits.length===1 ? " hit · " : " hits · ")+r.power+" power · "+
         (thunder ? r.bolts.length+" bolts" : r.shards.filter(s=>s.stop==="wall").length+" blocked");
       $("volleySummary").replaceChildren("Original · "+summary(a),node("br"),node("strong","Edited · "+summary(b)));
@@ -1342,8 +1416,9 @@
       if (thunder) boltTimeline(a,b);
       const table=$("volleyHits");
       table.replaceChildren();
-      for (const [label,run] of [["Edited",b],["Original",a]]) {
-        for (const hit of run.hits) {
+      function addHits(label,run,start) {
+        const end=Math.min(start+200,run.hits.length);
+        for (const hit of run.hits.slice(start,end)) {
           const tr=table.insertRow();
           tr.insertCell().textContent=label;
           tr.insertCell().append(objectButton(hit.frame,()=>{slider.value=hit.frame;drawVolley();}));
@@ -1351,8 +1426,27 @@
           if (thunder) tr.insertCell().textContent=hit.attack;
           tr.insertCell().textContent=hit.sub;
           tr.insertCell().append(objectButton(hit.power,()=>goToBattle("atkp",hit.row,"Power")));
+          if (run.damage) {
+            const button=objectButton(hit.damage,()=>goToBattle("enmp",run.damage.row,hit.element+"Weakness"));
+            const m=hit.modifiers;
+            button.title=hit.element+" "+hit.resistance+"%"+(m ? " · base "+m.base+" · after difficulty "+m.afterDifficulty+
+              " · after element "+m.afterElement : "")+" · Edit weakness";
+            button.setAttribute("aria-label",hit.damage+" damage · "+button.title);
+            tr.insertCell().append(button);
+            tr.insertCell().textContent=hit.remaining;
+          }
+        }
+        if (end<run.hits.length) {
+          const button=objectButton("More "+label.toLowerCase()+" hits · "+(run.hits.length-end)+" left",()=>{
+            button.remove();
+            addHits(label,run,end);
+          });
+          $("vMore").append(button);
         }
       }
+      $("vMore").replaceChildren();
+      addHits("Edited",b,0);
+      addHits("Original",a,0);
       drawVolley();
     } catch(e) {
       volleyRun=null;
@@ -1366,17 +1460,27 @@
     for (const id of ["saveVolley","saveVolleyRun","volleyPin"]) $(id).disabled=!volleyRun;
   }
   $("compareSpreads").onclick=()=>{
-    const report=Combat.spreadTest(original,scenes,recipe,volleyRun.input);
+    let report;
+    try { report=Combat.spreadTest(original,scenes,recipe,volleyRun.input); }
+    catch(e) { $("spreadStats").replaceChildren(node("p",e.message,"warn"));return; }
     const {more,less,same,hits,editedHits,power,editedPower,samples}=report;
     const mean=(a,b)=>a.toFixed(2)+" → "+b.toFixed(2);
     $("spreadStats").replaceChildren(node("strong",more+" gained hits · "+less+" lost hits · "+same+" unchanged"),
       node("p","Mean hits "+mean(hits,editedHits)+" · mean power "+mean(power,editedPower)));
+    if (report.input.matchup) $("spreadStats").append(node("p","Mean damage "+mean(report.damage,report.editedDamage)+
+      " · KOs "+report.kos+" → "+report.editedKos+" of "+samples.length));
     const links=$("spreadLinks"),delta=s=>s.editedHits-s.hits;
     links.replaceChildren();
     for (const sign of [1,-1]) {
       const best=samples.reduce((a,b)=>sign*delta(b)>sign*delta(a) ? b : a);
       if (sign*delta(best)>0) links.append(objectButton("Replay "+(sign>0 ? "+" : "")+delta(best)+(Math.abs(delta(best))===1 ? " hit" : " hits"),()=>{
         setVolley({...volleyRun.input,seed:best.seed});
+      }));
+    }
+    if (report.input.matchup) for (const gain of [true,false]) {
+      const changed=samples.find(s=>gain ? s.ko===null && s.editedKo!==null : s.ko!==null && s.editedKo===null);
+      if (changed) links.append(objectButton(gain ? "Replay new KO" : "Replay lost KO",()=>{
+        setVolley({...volleyRun.input,seed:changed.seed});
       }));
     }
     links.append(objectButton("Save comparison",()=>json("thunder-spreads.json",report)));
@@ -1502,8 +1606,19 @@
     $("record").value=$("volleyId").value;
     recordFields();
   };
-  $("volleyPin").onclick=()=>{volleyExpect=volleyRun.edited.actual;runVolley();};
-  $("volleyClear").onclick=()=>{volleyExpect=null;runVolley();};
+  $("volleyPin").onclick=()=>{
+    const result=volleyRun.edited;
+    volleyExpect=result.actual;
+    $("vDamage").value=result.damage?.total ?? "";
+    if (result.sweep) volleyChecks[$("vSweep").value]=result.sweep.map(r=>[r.hp,r.total,r.ko]);
+    runVolley();
+  };
+  $("volleyClear").onclick=()=>{
+    volleyExpect=null;
+    volleyChecks={};
+    $("vDamage").value="";
+    runVolley();
+  };
   $("saveVolley").onclick=()=>json(isThunder() ? "thunder.json" : "volley.json",volleyRun.input);
   $("saveVolleyRun").onclick=()=>json(isThunder() ? "thunder-results.json" : "volley-results.json",volleyRun);
   input("openVolley","volleyFile",async ([file])=>{

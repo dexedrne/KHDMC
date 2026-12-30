@@ -1302,7 +1302,7 @@ function createCombatTools(data) {
       Object.assign(hit,{element,resistance,usesMagic,stat});
       const base=Math.ceil(hit.power*stat*resistance*general/1000000);
       const damage=enemy.boosts || enemy.difficulty ?
-        modifyDamage(base,enemy,hit,atkp,report.windows[hit.window].count,limits,boost) : base;
+        modifyDamage(base,enemy,hit,atkp,report.windows?.[hit.window].count ?? 0,limits,boost) : base;
       total+=damage;
       check(Number.isSafeInteger(total),"Damage total exceeds the precise calculation range.");
       if (ko===null && total>=hp) ko=hit.frame;
@@ -1338,6 +1338,25 @@ function createCombatTools(data) {
       "Unknown test setting.");
     return {...base,...obj};
   }
+  function enemyCase(input) {
+    const e=options(input,{row:null,level:1,playerLevel:1,expectDamage:null,difficulty:"Standard",boosts:false,
+      sweep:undefined,expectSweep:undefined});
+    if (e.sweep===undefined) delete e.sweep;
+    else check(["enemy","player","both","roster"].includes(e.sweep),"Unknown matchup comparison.");
+    if (e.expectSweep===undefined) delete e.expectSweep;
+    else check(e.sweep && Array.isArray(e.expectSweep) && e.expectSweep.every(row=>
+      Array.isArray(row) && row.length===3 && row.every((n,i)=>i===2 && n===null || Number.isSafeInteger(n) && n>=0)),
+      "Matchup checks need HP, damage and a KO frame or null for each row.");
+    check(typeof e.difficulty==="string" && Object.hasOwn(dealt,e.difficulty),"Unknown damage difficulty.");
+    check(typeof e.boosts==="boolean","Choose whether to apply equipped boosts.");
+    if (e.difficulty==="Standard") delete e.difficulty;
+    if (!e.boosts) delete e.boosts;
+    check(Number.isSafeInteger(e.row) && e.row>=0,"Choose an enemy row.");
+    check([e.level,e.playerLevel].every(n=>Number.isInteger(n) && n>=1 && n<=99),"Use levels from 1 to 99.");
+    check(e.expectDamage===null || Number.isSafeInteger(e.expectDamage) && e.expectDamage>=0,
+      "Use a nonnegative whole damage total or leave it blank.");
+    return e;
+  }
   function chainCase(input) {
     const defaults={player:0,air:false,target:"locked",cos:1,gear:[],extraItems:[],charging:false,presses:[],contact:undefined};
     const c=options(input,defaults);
@@ -1349,25 +1368,8 @@ function createCombatTools(data) {
         "Use a nonnegative first contact frame and a later end frame or leave the end blank.");
       check(typeof v.link==="boolean" && [v.expectHits,v.expectPower].every(x=>x===null || Number.isSafeInteger(x) && x>=0),
         "Check hit mode and use nonnegative whole hit and power totals or leave them blank.");
-      if (v.enemy!==undefined) {
-        const e=options(v.enemy,{row:null,level:1,playerLevel:1,expectDamage:null,difficulty:"Standard",boosts:false,
-          sweep:undefined,expectSweep:undefined});
-        if (e.sweep===undefined) delete e.sweep;
-        else check(["enemy","player","both","roster"].includes(e.sweep),"Unknown matchup comparison.");
-        if (e.expectSweep===undefined) delete e.expectSweep;
-        else check(e.sweep && Array.isArray(e.expectSweep) && e.expectSweep.every(row=>
-          Array.isArray(row) && row.length===3 && row.every((n,i)=>i===2 && n===null || Number.isSafeInteger(n) && n>=0)),
-          "Matchup checks need HP, damage and a KO frame or null for each row.");
-        check(typeof e.difficulty==="string" && Object.hasOwn(dealt,e.difficulty),"Unknown damage difficulty.");
-        check(typeof e.boosts==="boolean","Choose whether to apply equipped boosts.");
-        if (e.difficulty==="Standard") delete e.difficulty;
-        if (!e.boosts) delete e.boosts;
-        check(Number.isSafeInteger(e.row) && e.row>=0,"Choose an enemy row.");
-        check([e.level,e.playerLevel].every(n=>Number.isInteger(n) && n>=1 && n<=99),"Use levels from 1 to 99.");
-        check(e.expectDamage===null || Number.isSafeInteger(e.expectDamage) && e.expectDamage>=0,
-          "Use a nonnegative whole damage total or leave it blank.");
-        v.enemy=e;
-      } else delete v.enemy;
+      if (v.enemy!==undefined) v.enemy=enemyCase(v.enemy);
+      else delete v.enemy;
       c.contact=v;
     } else delete c.contact;
     check(Number.isSafeInteger(c.player) && c.player>=0 && typeof c.air==="boolean","Choose a player row and starting stance.");
@@ -1618,27 +1620,30 @@ function createCombatTools(data) {
     return {items,levelRow,maxHp,start,defense,general,threshold,ratio,strength,cap,floor,stat,hits,steps,
       remaining:hp,ko:hp===0 ? hits.length : null,failed};
   }
+  function damageBoosts(copies,settings) {
+    const boost={};
+    boost.ground=copies(390)*settings.field("ComboDamageUp");
+    boost.air=copies(391)*settings.field("ComboDamageUp");
+    boost.reaction=copies(392)*settings.field("ReactionDamageUp");
+    boost.Fire=copies(408)*settings.field("ElementUp");
+    boost.Ice=copies(409)*settings.field("ElementUp");
+    boost.Thunder=copies(410)*settings.field("ElementUp");
+    return boost;
+  }
   function runChain(original,scenes,p,input) {
     const c=chainCase(input), records=scenes.get(chainMotion);
     check(records,"Open a folder with "+chainMotion+".");
     const {items,stats,bonuses,copies}=equipped(original,scenes,p,c);
     const limits={ground:Math.max(1,3+copies(162)-copies(394)),air:Math.max(1,3+copies(163)-copies(394)),
       finishers:1+copies(393),master:items.includes(539)};
-    const boost={};
+    let boost={};
     if (c.charging || c.contact?.enemy?.boosts) {
       const settings=csvTable(null,p,"sstm",scenes).records.get("sstm/0");
       if (c.charging) {
         limits.berserk=copies(395)*settings.field("DriveBerserkAttack");
         bonuses.attack+=limits.berserk;
       }
-      if (c.contact?.enemy?.boosts) {
-        boost.ground=copies(390)*settings.field("ComboDamageUp");
-        boost.air=copies(391)*settings.field("ComboDamageUp");
-        boost.reaction=copies(392)*settings.field("ReactionDamageUp");
-        boost.Fire=copies(408)*settings.field("ElementUp");
-        boost.Ice=copies(409)*settings.field("ElementUp");
-        boost.Thunder=copies(410)*settings.field("ElementUp");
-      }
+      if (c.contact?.enemy?.boosts) boost=damageBoosts(copies,settings);
     }
     const grid=tune(new DataView(original.buffer.slice(0)),p);
     const groups=routeGroups(grid.ptya);
@@ -1884,7 +1889,15 @@ function createCombatTools(data) {
   function volleyCase(input) {
     const thunder=input?.spell==="thunder";
     const c=options(input,{id:"magi/11",x:1000,y:0,z:350,r:30,h:80,drift:0,lock:true,player:false,
-      ...(thunder ? {spell:"thunder",floor:0,seed:1} : {wall:null,gap:80,shot:1}),expect:null});
+      ...(thunder ? {spell:"thunder",floor:0,seed:1} : {wall:null,gap:80,shot:1}),expect:null,matchup:undefined});
+    if (c.matchup!==undefined) {
+      const m=options(c.matchup,{player:0,gear:[],extraItems:[],enemy:undefined});
+      check(Number.isSafeInteger(m.player) && m.player>=0,"Choose a player row.");
+      checkGear(m);
+      check(m.enemy,"Choose an enemy for the spell matchup.");
+      m.enemy=enemyCase(m.enemy);
+      c.matchup=m;
+    } else delete c.matchup;
     check(typeof c.id==="string" && /^magi\/(?:[13]?[0-5]|2[024])$/.test(c.id),"Choose a playable spell row. Master uses normal rows.");
     const distance=n=>Number.isFinite(n) && Math.abs(n)<=100000;
     check([c.x,c.y,c.z,c.r,c.h,c.drift].every(distance) && c.r>=0 && c.h>=0,
@@ -2041,12 +2054,21 @@ function createCombatTools(data) {
   function prepareVolley(original,scenes,p,c) {
     const records=csvTable(null,p,"magi",scenes).records,row=records.get(c.id);
     check(row,"Missing spell row "+c.id+".");
-    const {atkp}=tune(new DataView(original.buffer.slice(0)),p);
+    const grid=tune(new DataView(original.buffer.slice(0)),p),{atkp}=grid;
     // Base Thunder checks the normal row for ground placement even on finishers.
     const slot=Number(c.id.slice(5));
     const normal=c.spell==="thunder" && slot<6 && slot%2 ? records.get("magi/"+(slot-1)) : row;
     check(normal,"Missing normal row for "+c.id+".");
-    return (test,trace)=>volley(row.field,atkp,test,trace,normal.field);
+    const cast=(test,trace)=>volley(row.field,atkp,test,trace,normal.field);
+    if (!c.matchup) return cast;
+    const {player,enemy}=c.matchup,{bonuses,copies}=equipped(original,scenes,p,c.matchup);
+    const boost=enemy.boosts ? damageBoosts(copies,csvTable(null,p,"sstm",scenes).records.get("sstm/0")) : {};
+    return (test,trace)=>{
+      const result=cast(test,trace);
+      // SpellHit has no swing count. Ground and air combo boosts add nothing.
+      testDamage(grid,player,bonuses,enemy,result,{ground:0,air:0},boost);
+      return result;
+    };
   }
   function runVolley(original,scenes,p,input,trace=false) {
     const c=volleyCase(input);
@@ -2055,19 +2077,31 @@ function createCombatTools(data) {
   function spreadTest(original,scenes,p,input) {
     const c=volleyCase(input);
     check(c.spell==="thunder" && c.id.startsWith("magi/3"),"Select a Final Thunder cast to compare spreads.");
+    // Compare just the selected opponent. Single-cast checks and level sweeps stay in --volley.
+    c.expect=null;
+    if (c.matchup) {
+      c.matchup.enemy.expectDamage=null;
+      delete c.matchup.enemy.sweep;
+      delete c.matchup.enemy.expectSweep;
+    }
     const before=prepareVolley(original,scenes,blank(),c),after=prepareVolley(original,scenes,p,c);
     const samples=[];
     let seed=c.seed;
     for (let i=0;i<128;i++) {
-      const test={...c,seed,expect:null},a=before(test),b=after(test);
-      samples.push({seed,hits:a.hits.length,editedHits:b.hits.length,power:a.power,editedPower:b.power});
+      const test={...c,seed},a=before(test),b=after(test);
+      const sample={seed,hits:a.hits.length,editedHits:b.hits.length,power:a.power,editedPower:b.power};
+      if (c.matchup) Object.assign(sample,{damage:a.damage.total,editedDamage:b.damage.total,ko:a.damage.ko,editedKo:b.damage.ko});
+      samples.push(sample);
       // Continue after the angle, distance and height draws for each extra bolt.
       for (let j=1;j<a.bolts.length;j++) for (let k=0;k<3;k++) seed=nextSeed(seed);
     }
     const mean=k=>samples.reduce((sum,s)=>sum+s[k],0)/samples.length;
     const more=samples.filter(s=>s.editedHits>s.hits).length,less=samples.filter(s=>s.editedHits<s.hits).length;
-    return {input:{...c,expect:null},more,less,same:samples.length-more-less,hits:mean("hits"),editedHits:mean("editedHits"),
+    const result={input:c,more,less,same:samples.length-more-less,hits:mean("hits"),editedHits:mean("editedHits"),
       power:mean("power"),editedPower:mean("editedPower"),samples};
+    if (c.matchup) Object.assign(result,{damage:mean("damage"),editedDamage:mean("editedDamage"),
+      kos:samples.filter(s=>s.ko!==null).length,editedKos:samples.filter(s=>s.editedKo!==null).length});
+    return result;
   }
   function copyMovement(scenes,p,from,to,group) {
     const table=from.split("/")[0];

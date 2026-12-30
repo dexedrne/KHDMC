@@ -792,6 +792,47 @@ async function test() {
     const systemBar=bar([["item",boostItems],["pref",bar([["sstm",settings]])]]);
     const boostScenes=new Map(chainScenes);
     boostScenes.set(system,catalog.encounter(system,new DataView(Uint8Array.from(systemBar).buffer)));
+    {
+      const original=new DataView(view.buffer.slice(0));
+      const {atkp,lvup}=catalog.rows(original);
+      lvup.field("0/0","Magic",20);
+      for (const row of atkp.ids) {
+        atkp.field(row,"Id",248+Number(row));
+        atkp.field(row,"SubId",31*256);
+        atkp.field(row,"Power",100);
+        atkp.field(row,"Interval",0);
+        atkp.field(row,"Element",3);
+        atkp.field(row,"CriticalAdjust",1);
+        atkp.field(row,"Kind",1);
+      }
+      const spells=new Map(boostScenes),sys=new Map(spells.get(system));
+      spells.set(system,sys);
+      const values={ThunderRadius:170,ThunderGroundCheck:150,ThunderColumnHeight:340,
+        ThunderColumnRadius:30,ThunderDelay:6,ThunderDuration:10};
+      sys.set("magi/31",{field:(k,v)=>v ?? values[k]});
+      const test=require("../tools/khdmc/combat/thunder-damage.json");
+      const fast=require("../tools/khdmc/combat/quick-bolts.json");
+      const matchup={extraItems:[410,390],enemy:{...test.matchup.enemy,row:0,playerLevel:1,level:99,expectDamage:80}};
+      const check={...test,matchup};
+      const sample=catalog.runVolley(original,spells,fast,check);
+      assert.deepEqual(sample.hits.map(h=>h.damage),[16,16,16,16,16]);
+      assert.equal(sample.damage.ko,1);
+      assert.equal(sample.hits[0].modifiers.bonus,0);
+      assert.equal(sample.sweep.length,99);
+      assert.deepEqual(sample.failed,[]);
+      matchup.enemy.expectSweep=sample.sweep.map(r=>[r.hp,r.total,r.ko]);
+      const changed=catalog.runVolley(original,spells,{...p,edits:[...fast.edits,["enmp","0","ThunderWeakness",0]]},check);
+      assert.deepEqual(changed.failed,["damage","matchups"]);
+      assert.equal(changed.damage.ko,null);
+      const batch=catalog.spreadTest(original,spells,fast,check);
+      assert.equal(batch.damage,batch.hits*16);
+      assert.equal(batch.editedDamage,batch.editedHits*16);
+      assert.equal(batch.editedKos,batch.samples.filter(s=>s.editedDamage>=10).length);
+      assert.equal(batch.input.matchup.enemy.sweep,undefined);
+      assert.equal(matchup.enemy.expectSweep.length,99);
+      for (const bad of [null,{player:-1},{gear:[-1]},{enemy:{row:0,level:0}},{enemy:{row:0,sweep:"all"}}])
+        assert.throws(()=>catalog.volleyCase({...check,matchup:bad}));
+    }
     const boostCsv="Row,ComboDamageUp,ElementUp\nsstm/0,20,30";
     const {recipe:boostRecipe}=catalog.importCsv(null,p,boostCsv,boostScenes);
     assert.equal(boostRecipe.edits.length,2);
