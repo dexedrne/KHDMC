@@ -2015,25 +2015,23 @@ return Drive
     return c;
   }
   // The PC tables specify separate powers for the caster and other party members.
-  function castCure(atkp,records,slot,magic,party,hp) {
+  function cureTargets(atkp,records,slot,magic,party) {
     const id="magi/"+slot, row=records.get(id);
     check(row && atkp,"Missing spell or attack data for Cure.");
     const radius=row.field("CureRadius");
-    const targets=party.map(({maxHp,distance},i)=>{
+    const targets=party.map(({distance},i)=>{
       const attack=i ? 709 : 708;
       const row=atkp.ids.find(r=>atkp.field(r,"Id")===attack && atkp.field(r,"SubId")===slot*256);
       check(row!==undefined && atkp.field(row,"Type")===6,"Cure needs a healing attack "+attack+" with Sub ID "+slot*256+".");
       const power=atkp.field(row,"Power"), amount=Math.ceil(power*Math.max(1,magic)/100);
       const reached=!i || distance<radius;
-      const gain=reached ? Math.min(maxHp-hp[i],amount) : 0;
-      hp[i]+=gain;
-      return {row,attack,power,amount,reached,gain};
+      return {row,attack,power,amount,reached};
     });
     return {id,radius,targets};
   }
   // Resolve magc -> cmd after edits. Use the selected party row and local
   // ability settings with the spend, recharge and gain rules in core/mp.lua.
-  function runMp(original,scenes,p,input) {
+  function mpPlan(original,scenes,p,input) {
     const c=mpCase(input),{items,copies,bonuses}=equipped(original,scenes,p,c);
     const {plrp,magc,atkp,lvup}=tune(new DataView(original.buffer.slice(0)),p);
     const commands=csvTable(null,p,"cmd",scenes).records;
@@ -2047,34 +2045,66 @@ return Drive
     const rate=1+copies(413)*settings.field("MpHaste")+copies(421)*settings.field("MpHastera")+copies(422)*settings.field("MpHastega");
     const rage=copies(412)*settings.field("DamageAspir");
     const berserk=copies(395)*settings.field("DriveBerserkAttack");
-    const failed=[],steps=[];
-    let mp=start,charge=0,last=0,leafUntil=0,health,hp,records;
+    let health,records;
     if (c.health) {
       const levelRow=playerLevelRow(plrp,lvup,c.player,c.health.level);
       const party=[{hp:c.health.hp ?? maxHp,maxHp,distance:0},...c.health.allies];
       check(party[0].hp<=maxHp,"Starting HP exceeds max HP.");
       health={levelRow,magic:lvup.field(levelRow,"Magic")+bonuses.magic,party};
-      hp=party.map(a=>a.hp);
     }
+    const boost=Math.min(3,copies(411)),leaf=!!copies(402);
+    const hasItems=c.events.some(e=>Object.hasOwn(remedies,e.action));
+    const timing=hasItems && itemTiming(scenes,p,c.health?.form);
+    const consumables=hasItems && csvTable(null,p,"item",scenes).records;
+    const conversion=hasItems ? settings.field("MpToMpDrive") : 0;
+    function remedy(action) {
+      const id=Number(action.slice(5)),row=consumables.get(action);
+      check(row && scenes.get(system).get(action).itemType===0,"Missing recovery item "+id+".");
+      const cmd=commands.get("cmd/"+row.field("Command"));
+      check(cmd && cmd.field("Execute")===3 && cmd.field("Argument")===id,"Check the use command for "+remedies[action]+".");
+      const value=row.field("Flag1"),party=!!(row.field("Flag0")&2);
+      function amount(max) {
+        if (value===255) return max;
+        const n=max*value*(100+boost*settings.field("ItemUp"));
+        check(Number.isSafeInteger(n),"Reduce ItemUp for precise recovery.");
+        return Math.max(1,Math.ceil(n/10000));
+      }
+      const restoresMp=[3,4,6,7].includes(id);
+      return {id,name:remedies[action],value,party,
+        hp:health && ![3,6].includes(id) ? health.party.map((a,i)=>!i || party ? amount(a.maxHp) : 0) : null,
+        mp:restoresMp ? amount(maxMp) : 0,
+        allyMp:restoresMp && party && c.health ? c.health.allies.map(a=>a.maxMp ? amount(a.maxMp) : null) : null};
+    }
+    function spell(action,casting) {
+      const row=String(action),cmd=spellCommand(commands,magc,row);
+      const rule={command:magc.field(row,"Command"),cost:cmd.field("Cost")};
+      if (health && casting && magc.field(row,"Id")===3) {
+        const level=magc.field(row,"Level");
+        check(level>=1 && level<=3,"Cure needs spell level 1, 2 or 3.");
+        const slot=cureForms.indexOf(c.health.form)*10+(level-1)*2;
+        records ??= csvTable(null,p,"magi",scenes).records;
+        rule.cure=cureTargets(atkp,records,slot,health.magic,health.party);
+      }
+      return rule;
+    }
+    return {c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell};
+  }
+  function runMp(original,scenes,p,input) {
+    return simulateMp(mpPlan(original,scenes,p,input));
+  }
+  function simulateMp({c,items,maxHp,maxMp,start,duration,rate,rage,berserk,health,boost,leaf,timing,conversion,remedy,spell}) {
+    const failed=[],steps=[],hp=health?.party.map(a=>a.hp);
+    let mp=start,charge=0,last=0,leafUntil=0;
     const pending=[],stock=c.stock?.slice(),allyMp=c.health?.allies.map(a=>a.mp ?? null);
-    let timing,consumables,started,unspent;
+    let started,unspent;
     function busy(frame) {
       if (started===undefined) return false;
       const f=frame-started;
       return f<timing.length && (f<timing.free || f>=timing.end);
     }
-    const boost=Math.min(3,copies(411));
     function startItem(action,frame) {
-      if (!timing) {
-        timing=itemTiming(scenes,p,c.health?.form);
-        consumables=csvTable(null,p,"item",scenes).records;
-      }
-      const id=Number(action.slice(5)),row=consumables.get(action);
-      check(row && scenes.get(system).get(action).itemType===0,"Missing recovery item "+id+".");
-      const cmd=commands.get("cmd/"+row.field("Command"));
-      check(cmd && cmd.field("Execute")===3 && cmd.field("Argument")===id,"Check the use command for "+remedies[action]+".");
-      const result={id,name:remedies[action],value:row.field("Flag1"),party:!!(row.field("Flag0")&2),
-        spend:null,effect:null,outcome:"used"};
+      const rule=remedy(action),{id,name,value,party}=rule;
+      const result={id,name,value,party,spend:null,effect:null,outcome:"used"};
       if (hp?.[0]===0) result.outcome="KO";
       else if (busy(frame)) result.outcome="busy";
       else if (stock && !stock.includes(id)) result.outcome="empty";
@@ -2084,7 +2114,7 @@ return Drive
         unspent=result;
         result.spend=frame+timing.use;
         result.effect=result.spend+30;
-        pending.push(result);
+        pending.push({item:result,rule});
       }
       return result;
     }
@@ -2096,36 +2126,30 @@ return Drive
       unspent.outcome="cancelled";
       unspent=undefined;
     }
-    function resolve(item) {
+    function resolve({item,rule}) {
       if (hp?.[0]===0) {
         item.outcome="KO";
         item.effect=null;
         return;
       }
-      function amount(max) {
-        if (item.value===255) return max;
-        const n=max*item.value*(100+boost*settings.field("ItemUp"));
-        check(Number.isSafeInteger(n),"Reduce ItemUp for precise recovery.");
-        return Math.max(1,Math.ceil(n/10000));
-      }
-      if (health && ![3,6].includes(item.id)) {
+      if (rule.hp) {
         item.hp=health.party.map(({maxHp},j)=>{
-          const gain=j && !item.party ? 0 : Math.min(maxHp-hp[j],amount(maxHp));
+          const gain=Math.min(maxHp-hp[j],rule.hp[j]);
           hp[j]+=gain;
           return gain;
         });
       }
-      if ([3,4,6,7].includes(item.id)) {
-        const gain=amount(maxMp),before=mp;
+      if (rule.mp) {
+        const gain=rule.mp,before=mp;
         if (charge) {
-          item.cut=Math.min(charge,gain*settings.field("MpToMpDrive"));
+          item.cut=Math.min(charge,gain*conversion);
           charge-=item.cut;
           if (charge<=1e-6) {charge=0;mp=maxMp;}
         } else mp=Math.min(maxMp,mp+gain);
         item.mp=mp-before;
-        if (item.party && allyMp) item.allyMp=allyMp.map((value,j)=>{
+        if (rule.allyMp) item.allyMp=allyMp.map((value,j)=>{
           if (value===null) return null;
-          const max=c.health.allies[j].maxMp,add=Math.min(max-value,amount(max));
+          const max=c.health.allies[j].maxMp,add=Math.min(max-value,rule.allyMp[j]);
           allyMp[j]+=add;
           return add;
         });
@@ -2144,8 +2168,8 @@ return Drive
     }
     for (const {frame,action,paused,lost,expect,expectHp} of c.events) {
       // Apply due recovery before this frame's command, even during a recharge pause.
-      while (pending.length && pending[0].effect<=frame) {
-        advance(pending[0].effect,paused);
+      while (pending.length && pending[0].item.effect<=frame) {
+        advance(pending[0].item.effect,paused);
         resolve(pending.shift());
       }
       advance(frame,paused);
@@ -2167,10 +2191,9 @@ return Drive
           if (!charge) mp=Math.min(maxMp,mp+Math.floor(damage*rage/maxHp+1e-9));
         }
       } else if (action!=="wait") {
-        const cmd=spellCommand(commands,magc,String(action));
-        command=magc.field(String(action),"Command");
-        cost=cmd.field("Cost");
-        if (charge || hp?.[0]===0 || busy(frame)) result="blocked";
+        const blocked=charge || hp?.[0]===0 || busy(frame);
+        ({command,cost,cure}=spell(action,!blocked));
+        if (blocked) result="blocked";
         else if (cost===255 || cost>mp) {
           result="charge";
           mp=0;
@@ -2180,13 +2203,12 @@ return Drive
           mp-=cost;
         }
         if (result!=="blocked") interrupt();
-        if (health && result!=="blocked" && magc.field(String(action),"Id")===3) {
-          const level=magc.field(String(action),"Level");
-          check(level>=1 && level<=3,"Cure needs spell level 1, 2 or 3.");
-          const slot=cureForms.indexOf(c.health.form)*10+(level-1)*2;
-          records ??= csvTable(null,p,"magi",scenes).records;
-          cure=castCure(atkp,records,slot,health.magic,health.party,hp);
-          if (copies(402)) leafUntil=frame+60;
+        if (cure) {
+          cure.targets.forEach((target,j)=>{
+            target.gain=target.reached ? Math.min(health.party[j].maxHp-hp[j],target.amount) : 0;
+            hp[j]+=target.gain;
+          });
+          if (leaf) leafUntil=frame+60;
         }
       }
       const left=Math.max(0,Math.ceil((charge-1e-6)/rate));
@@ -2196,9 +2218,9 @@ return Drive
         ...(item ? {item} : {}),...(allyMp?.some(v=>v!==null) ? {allyMp:[...allyMp]} : {}),
         ...(health ? {hp:[...hp],leaf:Math.max(0,leafUntil-frame),cure} : {})});
     }
-    for (const item of pending) {
-      advance(item.effect,false);
-      resolve(item);
+    for (const entry of pending) {
+      advance(entry.item.effect,false);
+      resolve(entry);
     }
     for (const [i,s] of steps.entries()) {
       const {expectItem:expected,expectAllyMp}=c.events[i];
@@ -2211,6 +2233,216 @@ return Drive
     }
     return {items,maxHp,maxMp,start,duration,rate,rage,steps,failed,...(health ? {health} : {}),
       ...(timing ? {timing,boost,stock} : {})};
+  }
+  function mpLua(original,scenes,p,input) {
+    const plan=mpPlan(original,scenes,p,input);
+    const {c,maxHp,maxMp,start,duration,rate,rage,berserk,health,leaf,timing,conversion}=plan;
+    const {steps}=simulateMp(plan);
+    const party=health?.party ?? [];
+    // Only numbers, booleans and fixed action/outcome names go into the module.
+    function literal(n) {
+      if (Array.isArray(n)) return "{"+n.map(literal).join(", ")+"}";
+      if (n==null) return "false";
+      if (typeof n==="string") {
+        check(/^[A-Za-z0-9 /-]+$/.test(n),"Invalid MP action or outcome.");
+        return JSON.stringify(n);
+      }
+      check(typeof n==="boolean" || Number.isFinite(n) && n>=0,"Check MP settings before Lua export.");
+      return String(n);
+    }
+    const rules=[];
+    for (const action of new Set(steps.map(s=>s.action))) {
+      if (typeof action==="number") {
+        const {command,cost,cure}=plan.spell(action,true);
+        const gains=cure?.targets.map(t=>t.amount);
+        rules.push(`    [${action}] = {command = ${command}, cost = ${cost}, heal = ${literal(gains)}, radius = ${literal(cure?.radius)}},`);
+      } else if (Object.hasOwn(remedies,action)) {
+        const {id,name,hp,mp,allyMp}=plan.remedy(action);
+        rules.push(`    [${literal(action)}] = {id = ${id}, name = ${literal(name)}, hp = ${literal(hp)}, mp = ${literal(mp)}, ally = ${literal(allyMp)}},`);
+      }
+    }
+    const events=steps.map((s,i)=>{
+      const {frame,action,lost,paused,expect,expectHp,expectAllyMp,expectItem}=c.events[i];
+      const item=s.item && [s.item.outcome,s.item.spend,s.item.effect];
+      return "    "+literal([frame,action,lost,paused,expect ?? [s.mp,s.left],expectHp ?? s.hp,
+        expectAllyMp ?? s.allyMp,expectItem ?? item,s.result,s.berserk,s.leaf])+",";
+    });
+    return `-- KHDMC Combat Tools | local MP = dofile("mp.lua")
+-- local actor = MP.new()
+-- local state = actor:step(0, "hit", {lost = 5})
+local MP = {}
+local maxMp, maxHp, duration = ${maxMp}, ${maxHp}, ${duration}
+local rate, rage, berserk, conversion = ${[rate,rage,berserk,conversion].map(literal).join(", ")}
+local limits = ${literal(party.map(a=>a.maxHp))}
+local allyLimits = ${literal(c.health?.allies.map(a=>a.maxMp))}
+local distances = ${literal(c.health?.allies.map(a=>a.distance))}
+local use, free, stop, length = ${timing ? [timing.use,timing.free,timing.end,timing.length].map(literal).join(", ") : "0, 0, 0, 0"}
+local actions = {
+${rules.join("\n")}
+}
+local events = {
+${events.join("\n")}
+}
+local function copy(t)
+    if not t then return nil end
+    local out = {}
+    for i, v in ipairs(t) do out[i] = v end
+    return out
+end
+local function whole(n, high)
+    return type(n) == "number" and n >= 0 and n <= high and n % 1 == 0
+end
+local function recover(values, caps, gains, radius, positions)
+    if not gains then return end
+    for i, n in ipairs(gains) do
+        if n and (not radius or i == 1 or positions[i - 1] < radius) then
+            values[i] = math.min(caps[i], values[i] + n)
+        end
+    end
+end
+
+function MP.new(start)
+    if start == nil then start = ${start} end
+    assert(whole(start, maxMp), "Invalid initial MP")
+    local hp = ${literal(health?.party.map(a=>a.hp))}
+    local allies = ${literal(c.health?.allies.some(a=>a.maxMp) ? c.health.allies.map(a=>a.mp) : null)}
+    local stock = ${literal(c.stock)}
+    local mp, charge, last, shield = start, 0, -1, 0
+    local actor, pending, started, unspent = {}, {}
+    local function interrupt()
+        started = nil
+        if unspent then
+            local item = table.remove(pending).item
+            item.outcome, item.spend, item.effect = "cancelled", nil, nil
+            unspent = nil
+        end
+    end
+    local function reduce(amount)
+        charge = charge - amount
+        if charge <= 1e-6 then charge, mp = 0, maxMp end
+    end
+    local function advance(frame, paused)
+        if unspent and unspent.spend <= frame then
+            if stock then table.remove(stock, unspent.slot) end
+            unspent = nil
+        end
+        if charge > 0 and not paused then reduce((frame - last) * rate) end
+        last = frame
+    end
+    local function settle(frame, paused)
+        while pending[1] and pending[1].effect <= frame do
+            local entry = table.remove(pending, 1)
+            advance(entry.effect, paused)
+            local rule = entry.rule
+            if hp and hp[1] == 0 then
+                entry.item.outcome, entry.item.effect = "KO", nil
+            else
+                recover(hp, limits, rule.hp)
+                recover(allies, allyLimits, rule.ally)
+                if rule.mp > 0 then
+                    if charge > 0 then reduce(rule.mp * conversion)
+                    else mp = math.min(maxMp, mp + rule.mp) end
+                end
+            end
+        end
+        advance(frame, paused)
+    end
+
+    function actor:step(frame, action, opts)
+        assert(whole(frame, 9007199254740991 - use - 30) and frame > last, "Expected an increasing whole frame")
+        local rule = actions[action]
+        assert(rule or action == "hit" or action == "fill" or action == "wait", "Action missing from MP export")
+        if opts == nil then opts = {} end
+        assert(type(opts) == "table", "Expected hit or pause options")
+        local lost, paused = opts.lost, opts.paused
+        if lost == nil then lost = 0 end
+        assert(whole(lost, hp and 65535 or maxHp) and (action == "hit" or lost == 0), "Invalid HP lost")
+        assert(paused == nil or type(paused) == "boolean" and (not paused or last >= 0), "Invalid pause")
+        local positions = opts.distances
+        if positions ~= nil then
+            assert(rule and rule.heal and type(positions) == "table" and #positions == #distances, "Expected one distance per ally for Cure")
+            for i = 1, #distances do
+                local n = positions[i]
+                assert(type(n) == "number" and n >= 0 and n <= 100000, "Invalid ally distance")
+            end
+        end
+        settle(frame, paused)
+        local before, result, item = mp, action
+        local dead = hp and hp[1] == 0
+        local age = started and frame - started
+        local busy = age and age < length and (age < free or age >= stop)
+        if action == "fill" then
+            charge, mp = 0, maxMp
+        elseif action == "hit" then
+            if frame < shield then result = "Leaf Bracer"
+            else
+                local damage = hp and math.min(hp[1], lost) or lost
+                if damage > 0 then interrupt() end
+                if hp then hp[1] = hp[1] - damage end
+                if charge == 0 then mp = math.min(maxMp, mp + math.floor(damage * rage / maxHp + 1e-9)) end
+            end
+        elseif rule and rule.id then
+            local slot
+            if stock then
+                for i, id in ipairs(stock) do if id == rule.id then slot = i break end end
+            end
+            result = rule.name
+            item = {id = rule.id, name = result}
+            if dead then item.outcome = "KO"
+            elseif busy then item.outcome = "busy"
+            elseif stock and not slot then item.outcome = "empty"
+            else
+                interrupt()
+                started = frame
+                item.outcome, item.spend, item.effect = "used", frame + use, frame + use + 30
+                unspent = {slot = slot, item = item, rule = rule, spend = item.spend, effect = item.effect}
+                pending[#pending + 1] = unspent
+            end
+        elseif rule then
+            if charge > 0 or dead or busy then result = "blocked"
+            else
+                interrupt()
+                if rule.cost == 255 or rule.cost > mp then result, mp, charge = "charge", 0, duration
+                else result, mp = "cast", mp - rule.cost end
+                if rule.heal then
+                    recover(hp, limits, rule.heal, rule.radius, positions or distances)
+                    if ${leaf} then shield = frame + 60 end
+                end
+            end
+        end
+        return {frame = frame, action = action, result = result, before = before, mp = mp,
+            left = math.max(0, math.ceil((charge - 1e-6) / rate)), charging = charge > 0,
+            berserk = charge > 0 and berserk or 0,
+            hp = copy(hp), allyMp = copy(allies), leaf = hp and math.max(0, shield - frame) or nil,
+            stock = copy(stock), item = item, command = rule and rule.command, cost = rule and rule.cost}
+    end
+    return actor
+end
+
+local function matches(values, expected)
+    if not expected then return true end
+    for i, n in ipairs(expected) do if (values[i] or false) ~= n then return false end end
+    return true
+end
+function MP.replay()
+    local actor = MP.new()
+    local rows, failed = {}, {}
+    for i, e in ipairs(events) do
+        rows[i] = actor:step(e[1], e[2], {lost = e[3], paused = e[4]})
+    end
+    -- A later hit may cancel an item or knock out its user before recovery.
+    actor:step(events[#events][1] + use + 30, "wait")
+    for i, row in ipairs(rows) do
+        local e, item = events[i], row.item
+        row.matches = matches({row.mp, row.left}, e[5]) and matches(row.hp, e[6]) and
+            matches(row.allyMp, e[7]) and (not item or matches({item.outcome, item.spend, item.effect}, e[8])) and
+            row.result == e[9] and row.berserk == e[10] and (row.leaf or false) == e[11]
+        if not row.matches then failed[#failed + 1] = i end
+    end
+    return rows, failed
+end
+return MP
+`;
   }
   const taken={Beginner:50,Standard:100,Proud:200,Critical:400};
   function incomingCase(input) {
@@ -3200,7 +3432,7 @@ return Drive
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,mpCase,runMp,mpLua,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -3215,7 +3447,7 @@ if (typeof require === "function" && require.main===module) {
     const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
     const attackAction=recipe==="--remap-attack" ? "remap" : recipe==="--scale-attack" ? "scale" : null;
     const attackOutput=attackAction==="remap" ? 2 : 1;
-    const valid=recipe==="--drive-lua" ? out?.endsWith(".json") && extra[0]?.endsWith(".lua") &&
+    const valid=recipe==="--drive-lua" || recipe==="--mp-lua" ? out?.endsWith(".json") && extra[0]?.endsWith(".lua") &&
         (extra.length===1 || extra.length===2 && extra[1].endsWith(".json")) :
       recipe==="--style-lua" ? out?.endsWith(".lua") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
       (recipe==="--style" || recipe==="--drive" || recipe==="--chain" || recipe==="--mp" || recipe==="--volley" || recipe==="--spread" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
@@ -3254,7 +3486,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --style case.json [recipe.json] | --style-lua new.lua [recipe.json] | --drive case.json [recipe.json] | --drive-lua case.json new.lua [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --mp-lua case.json new.lua [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --style case.json [recipe.json] | --style-lua new.lua [recipe.json] | --drive case.json [recipe.json] | --drive-lua case.json new.lua [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -3291,15 +3523,21 @@ if (typeof require === "function" && require.main===module) {
         fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
         console.log(changes.length,spells ? "cost edits written to" : "level edits written to",output);
       }
-    } else if (recipe==="--incoming" || recipe==="--volley" || recipe==="--spread" || recipe==="--mp") {
+    } else if (recipe==="--incoming" || recipe==="--volley" || recipe==="--spread" || recipe==="--mp" || recipe==="--mp-lua") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
       const simulate=recipe==="--mp" ? Combat.runMp : recipe==="--volley" ? Combat.runVolley :
         recipe==="--spread" ? Combat.spreadTest : Combat.runIncoming;
       const input=readRecipe(out);
-      if (recipe==="--mp" && Combat.mpCase(input).events.some(e=>Object.hasOwn(Combat.remedies,e.action))) {
+      if ((recipe==="--mp" || recipe==="--mp-lua") && Combat.mpCase(input).events.some(e=>Object.hasOwn(Combat.remedies,e.action))) {
         const key=Combat.itemMotion(input.health?.form);
         if (Combat.archivePaths.includes(key) && fs.existsSync(path.join(root,key)))
           scenes.set(key,Combat.encounter(key,await Combat.source(read,key)));
+      }
+      if (recipe==="--mp-lua") {
+        const module=Combat.mpLua(original,scenes,extra[1] ? readRecipe(extra[1]) : Combat.blank(),input);
+        fs.writeFileSync(extra[0],module,{flag:"wx"});
+        console.log("MP module and replay written to",extra[0]);
+        return;
       }
       const result=simulate(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),input);
       console.log(JSON.stringify(result,null,2));

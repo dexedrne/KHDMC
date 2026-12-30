@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.54
+KHDMC Combat Tools 1.55
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -15,6 +15,16 @@ Axel starts with 276 Drive points. Leave reach on frame 4 and he has
 points needed for Wisdom. The example sets 16 drain per hit and awards
 four style points per point of attack power. Change onHit to plug in
 your own scoring. Try roxas, xion or kairi in place of axel.
+
+Run the potion timing demo from the same folder.
+
+    lua mp-demo.lua 17
+    lua mp-demo.lua 18
+
+On frame 17 a hit cancels the Mega-Potion and keeps it in stock.
+On frame 18 it has already been spent. At frame 48 the caster recovers
+36 HP and the ally recovers 18. Watch the Mega-Ether end MP Charge
+just in time for Fire on frame 168.
 
 Combat editor
 -------------
@@ -829,6 +839,52 @@ invalid inputs or 0 on success. The test assumes legal cast frames.
 It skips animation locks and offensive spell effects. Omit health
 to test MP alone.
 
+Export magic and recovery to Lua
+---------------------------------
+
+Load 00battle.bin and 03system.bin. In Magic & MP, open examples/mp.json
+as a test and examples/mp-tuning.json as a recipe. Choose Export Lua MP.
+The standalone pack includes this example as mp.lua. The generated
+script runs without game files. It includes the selected party and
+loadout, the spells and items in your test, and a replay. Add an
+event for each spell or item you want to call in your script.
+
+    local MP = dofile("mp.lua")
+    local rows, failed = MP.replay()
+    assert(#failed == 0, table.concat(failed, ", "))
+
+    local actor = MP.new()
+    local potion = actor:step(0, "item/5")
+    actor:step(18, "hit", {lost = 9})
+    local fire = actor:step(48, 0)
+    assert(potion.item.outcome == "used" and fire.hp[1] == 37)
+    local cure = actor:step(60, 18, {distances = {360}})
+    assert(cure.charging and cure.hp[2] == 20)
+
+MP.new() creates an independent actor. Pass a number to override
+starting MP. Use increasing whole frames at 60 fps, one action per
+frame. Spell numbers are Magic rows. Use "fill", "wait" or "hit"
+as in the test. Pass {paused = true} to pause natural recharge since
+the previous event. On Cure, supply one horizontal distance in cm
+per ally or omit distances to use the test positions. At 360 cm the
+ally is exactly on this recipe's radius and receives no healing.
+
+Read mp, left, charging and berserk on the returned state. For example,
+pass charging to a Drive gauge in the same folder.
+
+    local gauge = dofile("drive.lua").new()
+    local state = gauge:step(61, "hit", {drain = 16, charging = cure.charging})
+    print(state.points)
+
+HP includes the caster at hp[1]. Ally MP starts at allyMp[1], with
+false for untracked allies. stock lists remaining item IDs when limited.
+Keep the item record to see a later cancellation or KO. Step through
+the effect frame with "wait" to see delayed recovery. MP.replay()
+checks your expectations, freezes any unspecified results at export
+and returns the event rows and one-based indices of failed checks.
+For custom actions, adjust the local actions table in the Lua script
+or edit the test and export again.
+
 Test incoming damage
 --------------------
 
@@ -1550,6 +1606,8 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --drive ../examples/anti.json
     node combat.js "/path/to/mod" --drive ../examples/mission-drive.json ../examples/mission-odds.json
     node combat.js "/path/to/mod" --drive-lua ../examples/drive.json drive.lua ../examples/drive-tuning.json
+    node combat.js "/path/to/mod" --mp ../examples/mp.json ../examples/mp-tuning.json
+    node combat.js "/path/to/mod" --mp-lua ../examples/mp.json mp.lua ../examples/mp-tuning.json
     node combat.js "/path/to/mod" --mp ../examples/rescue.json ../examples/early-items.json
     node combat.js "/path/to/mod" --mp ../examples/cure.json ../examples/party-heal.json
     node combat.js "/path/to/mod" --mp ../examples/casts.json ../examples/quick-charge.json
@@ -1797,7 +1855,7 @@ examples, licenses and optional bridge from an explicit file list.
 To also build the standalone Lua pack, use Node.js and a compatible
 folder containing 00battle.bin and 03system.bin. The pack includes
 only scripts, examples, instructions and license notices. If lua is on
-the path, the source tests also run an exported gauge.
+the path, the source tests also run exported Drive and MP scripts.
 
     python3 tools/khdmc/build.py dist-with-lua --lua "/path/to/mod"
 
@@ -2311,7 +2369,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.54.0-GMod.zip
+extract KHDMC-Combat-Tools-1.55.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

@@ -1978,7 +1978,7 @@
       status.className="warn";
       status.textContent=e.message;
     }
-    for (const id of ["saveMp","saveMpRun","mpPin"]) $(id).disabled=!mpRun;
+    for (const id of ["saveMp","saveMpRun","mpPin","exportMp"]) $(id).disabled=!mpRun;
     if (mpRun) {
       paintMp(mpRun);
       if (track) paintHealth(mpRun);
@@ -2138,6 +2138,12 @@
       tr.expectItem=id==="mpPin" && step.item ? [step.item.outcome,step.item.spend,step.item.effect] : undefined;
     }
     runMp();
+  };
+  $("exportMp").onclick=()=>{
+    try {
+      download("mp.lua",Combat.mpLua(original,scenes,recipe,mpRun.input));
+      status("Saved MP rules and replay. Call MP.replay() to check the exported sequence.");
+    } catch(e) {status(e.message,true);}
   };
   $("saveMp").onclick=()=>json("mp.json",mpRun.input);
   $("saveMpRun").onclick=()=>json("mp-results.json",mpRun);

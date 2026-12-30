@@ -551,8 +551,8 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section>
 <div class="row"><h2>Magic &amp; MP</h2><div class="actions">
 <button id="openMp">Open test</button><input id="mpFile" type="file" accept=".json" hidden>
-<button id="saveMp">Save test</button><button id="saveMpRun">Save results</button></div></div>
-<p>Try a sequence of casts at 60 frames per second. Spending exactly the remaining MP leaves the next spell available. Spending more, or using an all-MP command, starts MP Charge.</p>
+<button id="saveMp">Save test</button><button id="saveMpRun">Save results</button><button class="primary" id="exportMp">Export Lua MP</button></div></div>
+<p>Try a sequence of casts at 60 frames per second. Spending exactly the remaining MP leaves the next spell available. Spending more, or using an all-MP command, starts MP Charge. Export Lua MP saves the spells and items in this test with a replay.</p>
 <div class="fields" id="mpSetup">
 <label>Player row<select id="mpPlayer"></select></label>
 <label>Party movement<select id="mpParty"></select></label>
@@ -1124,7 +1124,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.54</footer>
+<footer>KHDMC Combat Tools 1.55</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

@@ -21,6 +21,14 @@ function bar(parts) {
   });
   return b;
 }
+function luaCheck(module,test) {
+  const {spawnSync}=require("node:child_process");
+  const replay=spawnSync("lua",["-"],{encoding:"utf8",input:`local M=(function()
+${module}
+end)()
+${test}`});
+  if (replay.error?.code!=="ENOENT") assert.equal(replay.status,0,replay.stderr || replay.error?.message);
+}
 function add(path,parts) {
   const b=bar(parts);
   files[path]=[b.length,createHash("sha256").update(b).digest("hex")];
@@ -156,10 +164,7 @@ async function test() {
     assert.throws(()=>catalog.driveLua(original,scenes,odds,{events:[{frame:0,action:'hit"'}]}),/Drive action/);
     assert.throws(()=>catalog.driveLua(original,scenes,{...odds,edits:[[system,"sstm/0","DriveTime",0]]},
       {events:[{frame:0,action:"wait"}]}),/Drive settings/);
-    const {spawnSync}=require("node:child_process");
-    const replay=spawnSync("lua",["-"],{encoding:"utf8",input:`local D=(function()
-${lua}
-end)()
+    luaCheck(lua,`local D=M
 local rows, failed = D.replay()
 assert(#failed == 0 and #rows == 4)
 assert(rows[1].roll.value == 48 and rows[1].roll.chance == 25)
@@ -169,8 +174,7 @@ assert(g:step(10, "revert").result == "Anti locked")
 assert(g:step(11, "revert", {relaxed = true}).form == "Base")
 assert(not pcall(g.step, g, 12, "hit", {drain = 256}))
 assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 24)
-`});
-    if (replay.error?.code!=="ENOENT") assert.equal(replay.status,0,replay.stderr || replay.error?.message);
+`);
     const entry={frame:0,action:"Final"},hit={frame:0,action:"hit",row:157,count:3};
     const full={points:900,anti:12,events:[entry,{frame:10,action:"wait",relaxed:true}]};
     assert.deepEqual(run(full).steps[1].actual,[400,"Final",1795,2]);
@@ -1157,6 +1161,23 @@ assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 2
       assert.deepEqual(tuned.failed,[]);
       assert.deepEqual(tuned.steps.map(s=>s.leaf),[60,1,0,60]);
       assert.deepEqual(tuned.steps[3].cure.targets.map(t=>t.gain),[12,3,0]);
+      const module=catalog.mpLua(original,scenes,{...p,edits:changes},{...sample,events,maxMp:100});
+      assert.match(module,/function MP.replay/);
+      luaCheck(module,`
+local rows, bad = M.replay()
+assert(#rows == 4 and #bad == 0 and rows[2].result == "Leaf Bracer" and rows[3].hp[1] == 13)
+local a = M.new(19)
+assert(not pcall(a.step, a, 0, 2, {distances = {0}}))
+assert(not pcall(a.step, a, 0, 2, {distances = {0, -1}}))
+local s = a:step(0, 2, {distances = {360, 359.99}})
+assert(s.charging and s.hp[2] == 15 and s.hp[3] == 24)
+assert(not pcall(a.step, a, 0, "wait"))
+assert(not pcall(a.step, a, 1, 0))
+assert(a:step(59, "hit", {lost = 10, paused = true}).left == s.left)
+assert(a:step(60, "hit", {lost = 10}).hp[1] == 12 and s.hp[1] == 22)
+assert(M.new():step(0, 2).mp == 80)
+`);
+      assert.throws(()=>catalog.mpLua(original,scenes,p,{events:[{frame:0,action:'hit"'}]}),/Magic row/);
       const rage=run({extraItems:[402,412]});
       assert.deepEqual(rage.steps.map(s=>s.mp),[80,80,91,71]);
       const ko=run({extraItems:[],events:[{frame:0,action:"hit",lost:70},{frame:1,action:2}]});
@@ -1185,6 +1206,22 @@ assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 2
         [system,"sstm/0","ItemUp",50],[system,"sstm/0","MpToMpDrive",12]].filter(a=>!edits.some(b=>b[2]===a[2])).concat(edits)},
         {...input,maxMp:100,events,...opts});
       const potion={frame:0,action:"item/5"},wait={frame:48,action:"wait"};
+      const module=catalog.mpLua(spells,scenes,p,{...input,maxMp:100,events:[
+        {...potion,expectItem:["used",18,48]},{frame:17,action:"hit",lost:9},wait,
+        {frame:49,action:"item/6"},{frame:97,action:"wait",expectAllyMp:[60]}]});
+      luaCheck(module,`
+local rows, bad = M.replay()
+assert(#bad == 1 and bad[1] == 1 and rows[1].item.outcome == "cancelled")
+assert(rows[5].allyMp[1] == 60 and #rows[5].stock == 1)
+local a = M.new()
+local start = a:step(0, "item/5")
+assert(a:step(18, "hit", {lost = 9}).stock[1] == 6)
+assert(a:step(48, "wait").hp[1] > 1 and start.item.outcome == "used")
+assert(a:step(50, "item/5").item.outcome == "empty")
+assert(not pcall(a.step, a, 51, "hit", {lost = -1}))
+assert(a:step(51, "hit", {lost = 100}).hp[1] == 0)
+assert(a:step(52, "item/6").item.outcome == "KO")
+`);
       const before=use([potion,{frame:17,action:"hit",lost:9},wait]);
       assert.equal(before.steps[0].item.outcome,"cancelled");
       assert.deepEqual(before.stock,[5,6]);

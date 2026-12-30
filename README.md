@@ -2,19 +2,21 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Combat Tools 1.54](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.54.0/KHDMC-Combat-Tools-1.54.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.54.0/KHDMC-Combat-Tools-1.54.0-GMod.zip)
+**[Download KHDMC Combat Tools 1.55](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.55.0/KHDMC-Combat-Tools-1.55.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.55.0/KHDMC-Combat-Tools-1.55.0-GMod.zip)
 
-[Modified Keyblades](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip) · [Standalone source and tests](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.54.0/KHDMC-Combat-Tools-1.54.0-Source.zip) · [Browse source](tools/khdmc)
+[Modified Keyblades](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip) · [Standalone source and tests](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.55.0/KHDMC-Combat-Tools-1.55.0-Source.zip) · [Browse source](tools/khdmc)
 
 Extract the tools ZIP and choose an offline editor. Both run without Garry’s Mod.
 
 **KHDMC Combat Tools** — Open `KHDMC Combat Tools.html` and choose your compatible PC mod folder. Under **Encounters**, select a room to change spawn positions and delays or a mission to edit rewards and command parameters. You can also edit 13 battle tables, tune style ranks and choose harder enemy scripts. For battle tables alone, open `00battle.bin`.
 
-**[Download the standalone Lua pack](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.54.0/KHDMC-Combat-Tools-1.54.0-Lua.zip)** — Extract it and run `lua combat-demo.lua axel 4`, then `lua combat-demo.lua axel 5`. The second contact earns the last 12 Drive points needed for Wisdom. The pack includes fighter profiles, contact scoring, Drive and style scripts. It runs without game files.
+**[Download the standalone Lua pack](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.55.0/KHDMC-Combat-Tools-1.55.0-Lua.zip)** — Extract it and run `lua combat-demo.lua axel 4`, then `lua combat-demo.lua axel 5`. The second contact earns the last 12 Drive points needed for Wisdom. The pack includes fighter profiles, contact scoring, Drive, style and MP scripts. It runs without game files.
 
-**Test mission odds** — In **Drive**, open `examples/mission-drive.json` with `00battle.bin`, `03system.bin` and `msn/us/BB04_MS201.bar` loaded. The same roll of 48 triggers Anti at 50% and keeps Valor at 25% after loading `examples/mission-odds.json`. Use **Export Lua gauge** to save the edited rules and replay. [Download the example gauge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.54.0/drive.lua).
+**Try the potion timing demo** — Run `lua mp-demo.lua 17` and `lua mp-demo.lua 18`. The earlier hit cancels a Mega-Potion. One frame later, the party gets the heal. In **Magic & MP**, open `examples/mp.json` as a test and `examples/mp-tuning.json` as a recipe. Choose **Export Lua MP** to save your spell, recovery and item rules with a replay. [Download the example module](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.55.0/mp.lua).
 
-**Build a style meter** — [Download the example Lua meter](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.54.0/style.lua) or make your own. In **Style & EXP**, load `examples/style-tuning.json` as a recipe and `examples/style.json` as a test. Tune awards, decay and rank recovery. **Export Lua meter** gives you a standalone `style.lua` for your own combat scripts. The replay and Lua export work without game files.
+**Test mission odds** — In **Drive**, open `examples/mission-drive.json` with `00battle.bin`, `03system.bin` and `msn/us/BB04_MS201.bar` loaded. The same roll of 48 triggers Anti at 50% and keeps Valor at 25% after loading `examples/mission-odds.json`. Use **Export Lua gauge** to save the edited rules and replay. [Download the example gauge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.55.0/drive.lua).
+
+**Build a style meter** — [Download the example Lua meter](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.55.0/style.lua) or make your own. In **Style & EXP**, load `examples/style-tuning.json` as a recipe and `examples/style.json` as a test. Tune awards, decay and rank recovery. **Export Lua meter** gives you a standalone `style.lua` for your own combat scripts. The replay and Lua export work without game files.
 
 **Tune enemy timing** — Open `examples/pacing.json` and choose **Enemy scripts**. Search for `1107`, expand **script checks** and choose **Edit timing**. The example shortens the regular idle range from 15–45 to 8–23 and raises the harder wait from 2 to 6. Use **Preview timing** to scale an action across filtered files. Recipes and timing spreadsheets work offline without game files.
 
