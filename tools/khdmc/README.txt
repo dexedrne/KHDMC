@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.27
+KHDMC Combat Tools 1.28
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -82,6 +82,41 @@ includes all 450 weapon files across 24 slots. Shared W_EX010 motion
 files are grouped with the base slot. Keep any original game data local.
 These are source assets, separate from a compiled OpenKH mod. Models
 and textures retain their own terms. See the optional pack's credits.
+
+Assign Keyblades to a local OpenKH mod
+-------------------------------------
+
+1. Extract the modified Keyblades pack from 1.27. Choose its folder,
+   then open examples/keyblades.json and choose Build local ZIP for a
+   two-way swap of the Star Seeker and Hero's Crest slots.
+2. To make your own assignments, open Keyblades and keep Contents on
+   Modified models and HD textures. Pick the appearance first, then its
+   destination. Names identify the original equipment slots.
+3. Check Output paths and Preview assignment. Apply changes adds the
+   assignment to your recipe. Choose All slots to set all 18 appearances
+   at their original slots in one undo step. This replaces any existing
+   assignments to those slots. Review changes lets you remove one.
+4. Save recipe to share the assignments. Build local ZIP includes them
+   alongside any combat changes. The extracted pack covers 18 slots.
+   Other destinations and mixed combat recipes need your full compatible
+   source folder. Keep the built mod local.
+
+For a different destination, the builder replaces the geometry and
+embedded textures, keeping the destination collision and script data.
+It reads both models from the original folder, so a two-way swap works
+in either order. A matching WI model follows the destination. Assigning
+the original slot installs the complete modified file for that slot.
+Neither mode changes motion sets or sound banks.
+
+Only the appearance's supplied HD textures are copied. If the preview
+warns about remaining paths, another mod or the game can still supply
+textures there. Check the result in game. A different blade length can
+also make visual reach differ from the hit area.
+
+The optional blades object maps destination IDs to appearance IDs.
+Use 1.28 or later to load such recipes. Merge recipe flags conflicts at
+the same destination. Recover recipe checks complete assignments against
+the original files, including the expected WI models and DDS files.
 
 Find scripts and spawn rows
 ---------------------------
@@ -269,6 +304,11 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --audit
     node combat.js "/path/to/mod" --inspect obj/B_CA020.mdlx
     node combat.js "/path/to/mod" ../examples/behavior.json behavior.zip
+    node combat.js "/path/to/pack" --assign-keyblade W_EX010_50 W_EX010_30 preview
+    node combat.js "/path/to/pack" --assign-keyblade W_EX010_50 W_EX010_30 first.json
+    node combat.js "/path/to/pack" --assign-keyblade W_EX010_30 W_EX010_50 swap.json first.json
+    node combat.js "/path/to/pack" swap.json local-swap.zip
+    node combat.js "/path/to/pack" --assign-keyblade all all originals.json
     node combat.js "/path/to/mod" --keyblades
     node combat.js "/path/to/modified-pack" --keyblades W_EX010_30 modified slot.zip
     node combat.js "/path/to/mod" --enemy-spawns
@@ -294,6 +334,10 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+For --assign-keyblade, give the appearance ID first and destination ID
+second. Use preview for the file plan or a new JSON filename to check
+the build and save a recipe. An optional existing recipe goes last.
 
 Use --enemy-spawns to print a local JSON report of verified rooms,
 object IDs, candidate script files and matching row indices. An optional
@@ -372,7 +416,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.26.
+Open project reads projects saved by Tools 1.0 through 1.27.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -868,7 +912,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.27.0-GMod.zip
+extract KHDMC-Combat-Tools-1.28.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

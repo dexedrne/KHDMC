@@ -74,6 +74,98 @@ function createCombatTools(data) {
     }
     return pack;
   }
+  const bladeModels=bladeEntries.filter(e=>e.path.endsWith(".mdlx"));
+  function keybladePlan(blades={}) {
+    check(blades && typeof blades==="object" && !Array.isArray(blades),"Invalid Keyblade assignments.");
+    const plan=new Map();
+    for (const slot of Object.keys(blades).sort()) {
+      const look=blades[slot];
+      const targets=bladeModels.filter(e=>e.slot===slot);
+      check(targets.length && replacementSlots.has(look),"Unknown Keyblade slot or appearance.");
+      for (const {path} of targets) {
+        const from=path.replace(slot,look);
+        check(Object.hasOwn(files,from),"Missing Keyblade variant "+from);
+        plan.set(path,from);
+        for (const e of bladeEntries) {
+          if (e.path.startsWith("remastered/"+from+"/") && e.path.endsWith(".dds"))
+            plan.set(e.path.replace(look,slot),e.path);
+        }
+      }
+    }
+    return plan;
+  }
+  function assignKeyblade(p,look,slot) {
+    validate(p);
+    const assignments=look==="all" && slot==="all" ?
+      Object.fromEntries([...replacementSlots].map(k=>[k,k])) : {[slot]:look};
+    const plan=keybladePlan(assignments);
+    const inputs=new Set(plan.values());
+    for (const path of plan.keys()) if (path.endsWith(".mdlx")) inputs.add(path);
+    const changes=Object.entries(assignments).filter(([k,v])=>p.blades?.[k]!==v)
+      .map(([k,v])=>[k,"Appearance",p.blades?.[k] || "Unassigned",v]);
+    const untouched=bladeEntries.filter(e=>e.path.includes(".mdlx/") && Object.hasOwn(assignments,e.slot) && !plan.has(e.path));
+    return {recipe:{...p,blades:{...p.blades,...assignments}},changes,inputs:[...inputs],outputs:[...plan.keys()],
+      untouched:untouched.map(e=>e.path)};
+  }
+  // Replace geometry and embedded textures only. Collision and script members
+  // stay with the destination weapon, including their original directory names.
+  function dressBlade(target,look) {
+    const count=target.getUint32(4,true);
+    check((count===3 || count===4) && look.getUint32(4,true)>=2,"Unsupported Keyblade model.");
+    let length=16+count*16;
+    const parts=[];
+    for (let i=0;i<count;i++) {
+      const dir=16+i*16, view=i<2 ? look : target;
+      const type=[4,7,23,3][i];
+      check(view.getUint32(dir,true)===type && target.getUint32(dir,true)===type,"Unexpected Keyblade member.");
+      const block=member(view,i);
+      const align=type===7 ? 128 : 16;
+      length=Math.ceil(length/align)*align;
+      parts.push({view,dir,block,start:length});
+      length+=block.byteLength;
+    }
+    const bytes=new Uint8Array(length), result=new DataView(bytes.buffer);
+    bytes.set(new Uint8Array(target.buffer,0,16));
+    for (const {view,dir,block,start} of parts) {
+      bytes.set(new Uint8Array(view.buffer,dir,8),dir);
+      result.setUint32(dir+8,start,true);
+      result.setUint32(dir+12,block.byteLength,true);
+      bytes.set(new Uint8Array(block.buffer,block.byteOffset,block.byteLength),start);
+    }
+    return bytes;
+  }
+  async function bladeOutput(read,path,from,look) {
+    look ??= await source(read,from);
+    return path===from || path.endsWith(".dds") ? new Uint8Array(look.buffer) :
+      dressBlade(await source(read,path),look);
+  }
+  async function recoverBlades(read,paths,modified) {
+    const blades={}, consumed=new Set();
+    for (const {slot,path} of bladeModels) {
+      if (!paths.has(path) || blades[slot]) continue;
+      // Compare with trusted reconstructions. Never follow offsets from an import.
+      for (const look of keyblades) {
+        if (!replacementSlots.has(look)) continue;
+        const plan=keybladePlan({[slot]:look});
+        if (![...plan.keys()].every(key=>paths.has(key))) continue;
+        let exact=true;
+        for (const [key,from] of plan) {
+          const data=await read(from);
+          if (!data || !await matches(data,from)) {exact=false;break;}
+          const expected=await bladeOutput(read,key,from,new DataView(data.buffer,data.byteOffset,data.byteLength));
+          const actual=await modified(key,expected.length);
+          if (actual?.length!==expected.length || !actual.every((v,i)=>v===expected[i])) {exact=false;break;}
+        }
+        if (!exact) continue;
+        blades[slot]=look;
+        for (const key of plan.keys()) consumed.add(key);
+        break;
+      }
+      check(blades[slot],"Incomplete or unsupported Keyblade assignment for "+slot);
+    }
+    for (const key of consumed) paths.delete(key);
+    return blades;
+  }
   function member(view,i) {
     const dir = 16 + i*16;
     return new DataView(view.buffer,view.getUint32(dir+8,true),view.getUint32(dir+12,true));
@@ -252,8 +344,9 @@ function createCombatTools(data) {
     return rows;
   }
   function validate(p) {
-    const schema = Object.keys(blank());
+    const schema = [...Object.keys(blank()),"blades"];
     check((p?.format === format || p?.format === "khdmc-nmc/1") && Object.keys(p).every(k=>schema.includes(k)),"Choose a KHDMC combat recipe.");
+    if (Object.hasOwn(p,"blades")) keybladePlan(p.blades);
     check(Number.isInteger(p.exp) && p.exp>=0 && p.exp<=65,"EXP must be an integer from 0 through 65.");
     const exact = n => Number.isFinite(n) && Math.fround(n) === n;
     check(Array.isArray(p.ranks) && p.ranks.length===6,"Six rank thresholds required.");
@@ -293,6 +386,11 @@ function createCombatTools(data) {
     p.glow=combine("glow",left.glow,right.glow,5500);
     p.ranks=ranks.map((value,i)=>combine("rank "+(i+1),left.ranks[i],right.ranks[i],value));
     p.enemies=[...new Set([...left.enemies,...right.enemies])];
+    if (left.blades || right.blades) {
+      p.blades={...left.blades};
+      for (const [slot,look] of Object.entries(right.blades || {}))
+        p.blades[slot]=combine("Keyblade "+slot,p.blades[slot],look);
+    }
     const fields=new Map();
     for (const edit of [...left.edits,...right.edits]) {
       const key=JSON.stringify(edit.slice(0,3));
@@ -311,7 +409,7 @@ function createCombatTools(data) {
     const paths = [];
     if (p.edits.some(([name])=>Object.hasOwn(tables,name)) || p.exp!==1) paths.push(battle);
     if (p.glow!==5500 || p.ranks.some((n,i)=>n!==ranks[i])) paths.push(style);
-    return paths.concat(enemyFiles(p),[...new Set(p.edits.map(e=>e[0]).filter(name=>archives.has(name)))]);
+    return paths.concat(enemyFiles(p),[...new Set(p.edits.map(e=>e[0]).filter(name=>archives.has(name)))],[...keybladePlan(p.blades).keys()]);
   }
   function tune(view,p) {
     const grid = rows(view);
@@ -498,12 +596,16 @@ function createCombatTools(data) {
   const at = pc => 16 + pc*2;
   const rankOffset = i=>at(24785+16*i), glowOffset=at(1091);
   async function recover(read,paths,modified) {
-    const p=blank(), seen=new Set();
+    const p=blank(), pending=new Set();
     for (const path of paths) {
+      check(!pending.has(path),"Duplicate file "+path);
+      pending.add(path);
+    }
+    const blades=await recoverBlades(read,pending,modified);
+    if (Object.keys(blades).length) p.blades=blades;
+    for (const path of pending) {
       check(path===battle || path===style || archives.has(path) || Object.hasOwn(actors,path),
         "Unsupported file "+path+". Choose the extracted installed folder.");
-      check(!seen.has(path),"Duplicate file "+path);
-      seen.add(path);
       const original=await source(read,path);
       const bytes=await modified(path);
       check(bytes?.length===original.byteLength,"Missing or different size — "+path);
@@ -579,13 +681,16 @@ function createCombatTools(data) {
   }
   async function build(read,p) {
     const paths = targets(p);
-    check(paths.length,"Change a battle field, rank, reward or enemy first.");
-    const output = new Map();
+    check(paths.length,"Change a combat setting or assign a Keyblade first.");
+    const output = new Map(), plan=keybladePlan(p.blades);
     let manifest = "title: KHDMC Combat Tools\nassets:\n";
     for (const path of paths) {
-      const view = await source(read,path);
-      apply(path,view,p);
-      output.set("installed/"+path,new Uint8Array(view.buffer));
+      if (plan.has(path)) output.set("installed/"+path,await bladeOutput(read,path,plan.get(path)));
+      else {
+        const view = await source(read,path);
+        apply(path,view,p);
+        output.set("installed/"+path,new Uint8Array(view.buffer));
+      }
       manifest += "- name: "+path+"\n  method: copy\n  source:\n  - name: installed/"+path+"\n";
     }
     output.set("mod.yml",new TextEncoder().encode(manifest));
@@ -624,7 +729,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,keyblades,keybladeIndex,keybladePack,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -636,7 +741,9 @@ if (typeof require === "function" && require.main===module) {
   async function main([root,recipe,out,...extra]) {
     const csv=recipe==="--export-csv" || recipe==="--import-csv";
     const spawnOutput=extra[1]==="Stagger" ? 5 : 3;
-    const valid=recipe==="--keyblades" ? out===undefined || extra.length===1 || extra.length===2 && extra[1].endsWith(".zip") :
+    const valid=recipe==="--assign-keyblade" ? (extra.length===2 || extra.length===3 && extra[2].endsWith(".json")) &&
+      (extra[1]==="preview" || extra[1].endsWith(".json")) :
+      recipe==="--keyblades" ? out===undefined || extra.length===1 || extra.length===2 && extra[1].endsWith(".zip") :
       recipe==="--enemy-spawns" ? !extra.length && (!out || out.endsWith(".json")) :
       recipe==="--edit-spawns" ? (extra.length===spawnOutput+1 || extra.length===spawnOutput+2 && extra.at(-1).endsWith(".json")) &&
         (extra[spawnOutput]==="preview" || extra[spawnOutput].endsWith(".json")) &&
@@ -647,11 +754,11 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if (fs.existsSync(path.join(root,"installed","00battle.bin"))) root=path.join(root,"installed");
-    function read(key,dir=root) {
+    function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
-      if (!fs.existsSync(file) || fs.statSync(file).size!==Combat.data.files[key][0]) return null;
+      if (!fs.existsSync(file) || fs.statSync(file).size!==size) return null;
       return fs.readFileSync(file);
     }
     function readRecipe(file) {
@@ -666,7 +773,17 @@ if (typeof require === "function" && require.main===module) {
       }
       return scenes;
     }
-    if (recipe==="--keyblades") {
+    if (recipe==="--assign-keyblade") {
+      const [slot,output,input]=extra;
+      const {recipe:next,...report}=Combat.assignKeyblade(input ? readRecipe(input) : Combat.blank(),out,slot);
+      if (output==="preview") console.log(JSON.stringify(report,null,2));
+      else {
+        if (!report.changes.length) throw Error("Appearance already assigned. No file written.");
+        await Combat.build(read,next);
+        fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
+        console.log(report.changes.length,"Keyblade assignments written to",output);
+      }
+    } else if (recipe==="--keyblades") {
       const [mode,output]=extra;
       if (!output) console.log(JSON.stringify(Combat.keybladeIndex(out,mode),null,2));
       else {
@@ -744,7 +861,7 @@ if (typeof require === "function" && require.main===module) {
         if (!entry.isFile()) throw Error("Select regular files only.");
         paths.push(path.relative(out,path.join(entry.parentPath,entry.name)).split(path.sep).join("/"));
       }
-      const p=await Combat.recover(read,paths.sort(),key=>read(key,out));
+      const p=await Combat.recover(read,paths.sort(),(key,size)=>read(key,out,size));
       fs.writeFileSync(extra[0],JSON.stringify(p,null,2)+"\n",{flag:"wx"});
       console.log(Combat.targets(p).length,"changed files recovered to",extra[0]);
     } else if (recipe==="--inspect") {

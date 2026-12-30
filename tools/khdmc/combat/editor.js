@@ -56,9 +56,9 @@
   }
   function json(name,obj) { download(name,JSON.stringify(obj,null,2)+"\n"); }
   function reader(map) {
-    return async key=>{
+    return async (key,size=files[key]?.[0])=>{
       const file=map.get(key);
-      if (!file || file.size!==files[key][0]) return null;
+      if (!file || file.size!==size) return null;
       return new Uint8Array(await file.arrayBuffer());
     };
   }
@@ -253,7 +253,9 @@
     $("selectedImpact").disabled=!canReview;
     $("reviewImpact").hidden=!canReview;
     const count=Combat.targets(recipe).length;
-    $("count").textContent=recipe.edits.length+" field edit"+(recipe.edits.length===1?"":"s")+" · "+count+" file"+(count===1?"":"s")+" to build";
+    const blades=Object.keys(recipe.blades || {}).length;
+    $("count").textContent=recipe.edits.length+" field edit"+(recipe.edits.length===1?"":"s")+
+      (blades ? " · "+blades+" Keyblade"+(blades===1?"":"s") : "")+" · "+count+" file"+(count===1?"":"s")+" to build";
   }
   function refresh() {
     updateCount();
@@ -690,8 +692,52 @@
     change({...recipe,enemies:recipe.enemies.filter(k=>!visible.has(k))},"enemy selection");
   };
   for (const a of new Set(paths.map(k=>files[k][2]))) $("area").add(new Option(a,a));
-  for (const slot of Combat.keyblades) $("bladeSlot").add(new Option(slot,slot));
-  $("bladeSlot").onchange=$("bladeMode").onchange=listBlades;
+  // Original equipment names identify the slot, even when a mod renames the item.
+  const bladeNames={
+    W_EX010:"Kingdom Key",
+    W_EX010_10:"Oathkeeper",
+    W_EX010_20:"Oblivion",
+    W_EX010_30:"Star Seeker",
+    W_EX010_40:"Hidden Dragon",
+    W_EX010_50:"Hero's Crest",
+    W_EX010_60:"Monochrome",
+    W_EX010_70:"Follow the Wind",
+    W_EX010_80:"Circle of Life",
+    W_EX010_90:"Photon Debugger",
+    W_EX010_A0:"Gull Wing",
+    W_EX010_B0:"Rumbling Rose",
+    W_EX010_C0:"Guardian Soul",
+    W_EX010_D0:"Wishing Lamp",
+    W_EX010_E0:"Decisive Pumpkin",
+    W_EX010_F0:"Sleeping Lion",
+    W_EX010_G0:"Sweet Memories",
+    W_EX010_H0:"Mysterious Abyss",
+    W_EX010_J0:"Fatal Crest",
+    W_EX010_K0:"Bond of Flame",
+    W_EX010_M0:"Fenrir",
+    W_EX010_N0:"Ultima Weapon",
+    W_EX010_R0:"Winner's Proof",
+  };
+  const bladeLabel=key=>bladeNames[key] ? bladeNames[key]+" · "+key : key;
+  for (const slot of Combat.keyblades) $("bladeSlot").add(new Option(bladeLabel(slot),slot));
+  $("bladeSlot").onchange=()=>{$("bladeTarget").replaceChildren();listBlades();};
+  $("bladeMode").onchange=listBlades;
+  $("bladeReview").onclick=()=>show("reviewPage");
+  function previewBlade() {
+    const look=$("bladeSlot").value, slot=$("bladeTarget").value;
+    const result=Combat.assignKeyblade(recipe,look,slot);
+    const missing=result.inputs.filter(path=>local.get(path)?.size!==files[path][0]);
+    const notes=[result.outputs.length+" output files."];
+    if (missing.length) notes.push("Build needs "+missing.length+" missing or incompatible files including "+missing[0]+".");
+    if (result.untouched.length) notes.push("Check HD textures in game. "+result.untouched.length+" existing texture paths stay in place.");
+    if (!result.changes.length) notes.push("Already assigned.");
+    $("bladeHint").textContent=notes.join(" ");
+    $("bladeHint").className=missing.length || result.untouched.length ? "warn" : "";
+    $("bladeAssign").disabled=!result.changes.length;
+    $("bladeAssign").onclick=()=>previewChanges(result,"Keyblade assignment",notes.join(" "));
+    $("bladePaths").replaceChildren(...result.outputs.map(path=>node("div",path)));
+  }
+  $("bladeTarget").onchange=previewBlade;
   async function showTexture(path,button) {
     if (button.nextElementSibling) {
       button.nextElementSibling.remove();
@@ -726,6 +772,16 @@
     const slot=$("bladeSlot").value, mode=$("bladeMode").value;
     const report=Combat.keybladeIndex(slot,mode), body=$("bladeFiles"), total=report.entries.length;
     body.replaceChildren();
+    $("bladeSetup").hidden=mode!=="modified" || !total;
+    if (!$("bladeSetup").hidden) {
+      const target=$("bladeTarget");
+      if (!target.length) {
+        if (slot==="all") target.add(new Option("All 18 original slots","all"));
+        else for (const key of Combat.keyblades)
+          target.add(new Option(bladeLabel(key)+(key===slot ? " · Original slot" : ""),key,false,key===slot));
+      }
+      previewBlade();
+    }
     let available=0;
     for (const {path,bytes} of report.entries) {
       const file=local.get(path), ready=file?.size===bytes;
@@ -792,6 +848,14 @@
     recipe.ranks.forEach((v,i)=>{
       if (v!==ranks[i]) item("Rank "+(i+1)+" → "+(i+2),v,()=>update({ranks:recipe.ranks.map((x,j)=>i===j?ranks[i]:x)}));
     });
+    for (const [slot,look] of Object.entries(recipe.blades || {})) {
+      item("Keyblade · "+bladeLabel(slot),bladeLabel(look),()=>{
+        const next={...recipe,blades:{...recipe.blades}};
+        delete next.blades[slot];
+        if (!Object.keys(next.blades).length) delete next.blades;
+        change(next,"Keyblade removal");
+      });
+    }
     recipe.edits.forEach(([n,r,k,v],i)=>{
       const remove=()=>update({edits:recipe.edits.filter((_,j)=>i!==j)});
       if (Object.hasOwn(actors,n)) {

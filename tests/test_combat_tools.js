@@ -80,6 +80,51 @@ async function test() {
   assert.deepEqual([...pack.keys()],assets);
   assert.deepEqual(Buffer.from(pack.get(assets[0])),read(room));
   await assert.rejects(blades.keybladePack(k=>k===assets[2] ? null : read(room),"all","full"),/incompatible/);
+  const dest="obj/W_EX010_30.mdlx", donor="obj/W_EX010_40.mdlx";
+  const hd="remastered/"+donor+"/-0.dds", moved="remastered/"+dest+"/-0.dds";
+  add(dest,[["old",Buffer.alloc(8,1),4],["tim_",Buffer.alloc(4,2),7],
+    ["coll",Buffer.alloc(6,3),23],["ai",Buffer.alloc(2,4),3]]);
+  add(donor,[["new",Buffer.alloc(17,5),4],["tim_",Buffer.alloc(7,6),7],["coll",Buffer.alloc(4,7),23]]);
+  add(hd,[["test",Buffer.alloc(4,8)]]);
+  const swapTools=createCombatTools({...tools.data,files});
+  const looks={...tools.blank(),blades:{W_EX010_30:"W_EX010_40"}};
+  assert.deepEqual(swapTools.targets(looks),[dest,moved]);
+  assert.deepEqual(swapTools.merge(looks,tools.blank()),looks);
+  const mod=await swapTools.build(read,looks);
+  const rebuilt=Buffer.from(mod.get("installed/"+dest));
+  for (const [i,n,value] of [[0,17,5],[1,7,6],[2,6,3],[3,2,4]]) {
+    const offset=rebuilt.readUInt32LE(24+16*i);
+    assert.equal(rebuilt.readUInt32LE(28+16*i),n);
+    assert.deepEqual(rebuilt.subarray(offset,offset+n),Buffer.alloc(n,value));
+  }
+  assert.deepEqual(Buffer.from(mod.get("installed/"+moved)),read(hd));
+  const extract=k=>mod.get("installed/"+k);
+  assert.deepEqual(await swapTools.recover(read,[dest,moved],extract),looks);
+  await assert.rejects(swapTools.recover(read,[dest],extract));
+  await assert.rejects(swapTools.recover(read,[dest,moved],k=>k===dest ? Buffer.alloc(rebuilt.length) : extract(k)));
+  await assert.rejects(swapTools.build(k=>k===hd ? null : read(k),looks),/incompatible/);
+  for (const bad of [[],null,{"../x":"W_EX010_30"},{W_EX010_30:"W_EX010"},{W_EX010_30:"../x"}])
+    assert.throws(()=>swapTools.validate({...looks,blades:bad}));
+  const opposite={...looks,blades:{W_EX010_40:"W_EX010_30"}};
+  assert.deepEqual(swapTools.merge(looks,opposite).blades,{...looks.blades,...opposite.blades});
+  const clash={...looks,blades:{W_EX010_30:"W_EX010_30"}};
+  assert.throws(()=>swapTools.merge(looks,clash),/Conflict/);
+  assert.deepEqual(swapTools.merge(looks,clash,()=>"incoming"),clash);
+  assert.deepEqual(Buffer.from((await swapTools.build(read,clash)).get("installed/"+dest)),read(dest));
+  assert.equal(catalog.keybladePlan({W_EX010_30:"W_EX010_D0"}).size,8);
+  assert.equal(catalog.keybladePlan({W_EX200:"W_EX010_D0"}).size,4);
+  const complete=catalog.assignKeyblade(catalog.blank(),"all","all");
+  assert.equal(complete.changes.length,18);
+  assert.equal(complete.outputs.length,78);
+  assert.deepEqual(complete.untouched,[]);
+  assert.equal(catalog.assignKeyblade(complete.recipe,"all","all").changes.length,0);
+  const preview=catalog.assignKeyblade(catalog.blank(),"W_EX010_40","W_EX010_30");
+  assert.deepEqual(preview.outputs,["obj/W_EX010_30.mdlx","obj/W_EX010_30_WI.mdlx"]);
+  assert.equal(preview.untouched.length,4);
+  assert.equal(preview.inputs.length,4);
+  assert.deepEqual(preview.recipe.blades,{W_EX010_30:"W_EX010_40"});
+  assert.throws(()=>catalog.assignKeyblade(catalog.blank(),"W_EX010","W_EX010_30"));
+  assert.throws(()=>catalog.assignKeyblade(catalog.blank(),"W_EX010_30","../obj"));
   const scene={...tools.blank(),edits:[[room,"0/0/0","X",1.25],[room,"0/0/0","Delay",-2],
     [mission,"header","BonusReward",42],[mission,"command/0","Parameter 3",17]]};
   assert.deepEqual(tools.targets(scene),[room,mission]);

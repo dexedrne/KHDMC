@@ -62,6 +62,9 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #wavePreview span{display:inline-block;background:#252d38;border-radius:4px;padding:2px 5px;margin:2px;font-variant-numeric:tabular-nums}
 #wavePreview td:last-child span{background:#243c34;color:var(--green)}
 #wavePreview:not([hidden])+.list{max-height:25vh}
+#bladeHint{overflow-wrap:anywhere}
+#bladePaths{overflow-wrap:anywhere;font-size:13px}
+#bladeSetup details{margin:8px 0 16px}
 #bladeFiles .item{display:block}
 #bladeFiles button{margin-top:6px}
 #bladeFiles canvas{display:block;max-width:min(100%,420px);height:auto;background:#101318;margin:8px 0}
@@ -199,10 +202,20 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section id="bladePage" hidden>
 <h2>Keyblades</h2>
 <p>Extract the modified model pack and choose its folder, or use your full local folder. Each slot includes matching WI variants. Preview a texture by opening a DDS file below.</p>
-<div class="fields"><label>Slot<select id="bladeSlot"><option value="all">All slots</option></select></label>
+<div class="fields"><label>Appearance slot<select id="bladeSlot"><option value="all">All slots</option></select></label>
 <label>Contents<select id="bladeMode"><option value="modified">Modified models and HD textures</option><option value="models">All model files in scope</option><option value="full">Complete local files</option></select></label></div>
 <div class="row"><output id="bladeStats"></output><div class="actions"><button id="bladeList">Save file list</button><button id="bladeExport" class="primary">Export local pack</button></div></div>
 <p>Export verifies each file and keeps its original path. This is a folder of source assets, separate from the combat recipe. Keep packs containing original game data private.</p>
+<div id="bladeSetup">
+<hr>
+<h3>Assign to a combat recipe</h3>
+<p>Names identify the original equipment slots. Choose a destination for this appearance. Changing slots keeps the destination’s collision data and scripts. Assigning a model to its own slot installs its whole file. Choose All slots above to install the pack at its original slots.</p>
+<label>Destination<select id="bladeTarget"></select></label>
+<p id="bladeHint"></p>
+<details><summary>Output paths</summary><div id="bladePaths" class="list"></div></details>
+<div class="actions"><button id="bladeAssign">Preview assignment</button><button id="bladeReview">Review changes</button></div>
+<hr>
+</div>
 <div class="list" id="bladeFiles"></div>
 </section>
 <section id="indexPage" hidden>
@@ -246,7 +259,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.27 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.28 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>
