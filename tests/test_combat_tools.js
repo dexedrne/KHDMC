@@ -239,6 +239,49 @@ async function test() {
     assert.equal(cast(31,{shot:5}).hits.length,2);
     for (const bad of [{shot:0},{wall:-1},{id:"magi/21"},{r:-1},{expect:[1]},{lock:1},{drift:NaN},{extra:true}])
       assert.throws(()=>api.volleyCase(bad));
+    const thunder=(slot,params={},values={},interval=0,normal)=>{
+      const atkp={ids:[249,250,251],field:(id,k)=>({Id:id,SubId:slot*256,Power:id,Interval:interval,Switch:0})[k]};
+      const spell={ThunderRadius:100,ThunderColumnHeight:300,ThunderColumnRadius:30,ThunderGroundCheck:150,
+        ThunderDelay:6,ThunderDuration:10,...values};
+      return api.volley(k=>spell[k],atkp,{spell:"thunder",id:"magi/"+slot,x:0,z:0,...params},false,normal);
+    };
+    assert.deepEqual(thunder(0).actual,[[6,1,250,0,250]]);
+    assert.equal(thunder(0,{floor:null}).hits[0].attack,251);
+    assert.equal(thunder(0,{y:150}).hits[0].attack,251);
+    assert.equal(thunder(1,{y:140,h:0},{},0,()=>200).hits[0].attack,249);
+    assert.equal(thunder(1,{y:140,h:0},{},0,()=>100).hits[0].attack,251);
+    assert.deepEqual(thunder(11).bolts.map(b=>b.start),[6,14,22,30]);
+    assert.deepEqual(thunder(20,{x:1000}).bolts.map(b=>b.x),[0,470,780,1000]);
+    assert.deepEqual(thunder(20,{player:true}).hits.map(a=>a.frame),[6,38]);
+    assert.equal(thunder(20,{lock:false}).bolts[3].x,800*Math.cos(Math.PI/4));
+    assert.deepEqual(thunder(31,{seed:99}).bolts,thunder(31,{seed:99}).bolts);
+    assert.notDeepEqual(thunder(30,{seed:98}).bolts,thunder(30,{seed:99}).bolts);
+    assert.equal(thunder(31,{r:1000},{},5).hits.length,12);
+    assert.equal(thunder(0,{},{ThunderDelay:2.5,ThunderDuration:.5}).hits.length,0);
+    for (const bad of [{wall:5},{seed:0},{seed:2147483647},{floor:"flat"},{expect:[[1,2,3,4]]}])
+      assert.throws(()=>thunder(0,bad));
+    assert.throws(()=>thunder(0,{},{ThunderDuration:3601}));
+    assert.throws(()=>api.spreadTest(null,null,null,{spell:"thunder",id:"magi/11"}),/Final Thunder/);
+    assert.throws(()=>api.spreadTest(null,null,null,{id:"magi/31"}),/Final Thunder/);
+    const table=Buffer.alloc(8+3*48);
+    table.writeUInt32LE(3,4);
+    const boltBattle=new DataView(Uint8Array.from(bar([["atkp",table]])).buffer);
+    const {atkp}=catalog.rows(boltBattle);
+    for (const id of atkp.ids) {
+      atkp.field(id,"Id",249+Number(id));
+      atkp.field(id,"SubId",31*256);
+      atkp.field(id,"Power",100);
+    }
+    const spell={ThunderRadius:170,ThunderColumnHeight:340,ThunderColumnRadius:30,ThunderGroundCheck:150,
+      ThunderDelay:6,ThunderDuration:10};
+    const sample=new Map([[system,new Map([["magi/31",{field:(key,value)=>value ?? spell[key]}]])]]);
+    const setup=require("../tools/khdmc/combat/thunder.json"),quick=require("../tools/khdmc/combat/quick-bolts.json");
+    const spread=catalog.spreadTest(boltBattle,sample,quick,setup);
+    assert.deepEqual([spread.more,spread.same,spread.less],[22,102,4]);
+    assert.equal(new Set(spread.samples.map(s=>s.seed)).size,128);
+    assert.deepEqual(catalog.runVolley(boltBattle,sample,quick,setup).actual,setup.expect);
+    const worse=spread.samples.find(s=>s.editedHits<s.hits);
+    assert.equal(catalog.runVolley(boltBattle,sample,quick,{...setup,seed:worse.seed}).hits.length,worse.editedHits);
     const effect=(s,f,x=0,y=0,hits=0)=>api.spellEffect("magi/0",s,field,f,hits,{x,y,r:30,h:80});
     assert.equal(effect("fire",42).phase,"ended");
     assert.equal(effect("blizzard",20,910).overlap,true);

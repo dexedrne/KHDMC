@@ -1882,16 +1882,25 @@ function createCombatTools(data) {
     return radius>0 && height>0 && d*d+(up*radius/height)**2<=radius*radius;
   }
   function volleyCase(input) {
+    const thunder=input?.spell==="thunder";
     const c=options(input,{id:"magi/11",x:1000,y:0,z:350,r:30,h:80,drift:0,lock:true,player:false,
-      wall:null,gap:80,shot:1,expect:null});
-    check(typeof c.id==="string" && /^magi\/(?:[13]?[0-5]|2[024])$/.test(c.id),"Choose a playable Blizzard row. Master uses normal rows.");
-    check([c.x,c.y,c.z,c.r,c.h,c.drift,c.gap,c.wall ?? 0].every(n=>Number.isFinite(n) && Math.abs(n)<=100000)
-      && c.r>=0 && c.h>=0 && c.gap>=0 && (c.wall===null || c.wall>0),"Enter distances within 100000 cm, nonnegative sizes and an optional positive wall distance.");
-    check(typeof c.lock==="boolean" && typeof c.player==="boolean" && Number.isInteger(c.shot) && c.shot>=1 && c.shot<=5,
-      "Check lock, player and shot number (1 to 5).");
-    check(c.expect===null || Array.isArray(c.expect) && c.expect.length<=7200 &&
-      c.expect.every(a=>Array.isArray(a) && a.length===4 && a.every(n=>Number.isSafeInteger(n) && n>=0)),
-      "Expected hits need [frame, shard, sub ID, power].");
+      ...(thunder ? {spell:"thunder",floor:0,seed:1} : {wall:null,gap:80,shot:1}),expect:null});
+    check(typeof c.id==="string" && /^magi\/(?:[13]?[0-5]|2[024])$/.test(c.id),"Choose a playable spell row. Master uses normal rows.");
+    const distance=n=>Number.isFinite(n) && Math.abs(n)<=100000;
+    check([c.x,c.y,c.z,c.r,c.h,c.drift].every(distance) && c.r>=0 && c.h>=0,
+      "Enter distances within 100000 cm and nonnegative sizes.");
+    check(typeof c.lock==="boolean" && typeof c.player==="boolean","Check lock and player settings.");
+    if (thunder) {
+      check(c.floor===null || distance(c.floor),"Use a floor within 100000 cm or leave it blank.");
+      check(Number.isInteger(c.seed) && c.seed>0 && c.seed<2147483647,"Use a whole seed from 1 to 2147483646.");
+    } else {
+      check(distance(c.gap) && c.gap>=0 && (c.wall===null || distance(c.wall) && c.wall>0),
+        "Use a nonnegative hand gap and an optional positive wall distance within 100000 cm.");
+      check(Number.isInteger(c.shot) && c.shot>=1 && c.shot<=5,"Check shot number (1 to 5).");
+    }
+    check(c.expect===null || Array.isArray(c.expect) && c.expect.length<=(thunder ? 14404 : 7200) &&
+      c.expect.every(a=>Array.isArray(a) && a.length===(thunder ? 5 : 4) && a.every(n=>Number.isSafeInteger(n) && n>=0)),
+      thunder ? "Expected hits need [frame, bolt, attack, sub ID, power]." : "Expected hits need [frame, shard, sub ID, power].");
     return c;
   }
   // Rotate by at most turn radians, preserving the script's 3D direction length.
@@ -1908,8 +1917,9 @@ function createCombatTools(data) {
     const k=Math.sin(angle-turn)/s,l=Math.sin(turn)/s;
     return u.map((n,i)=>(n*k+v[i]*l)*a);
   }
-  function volley(field,atkp,input,trace=false) {
+  function volley(field,atkp,input,trace=false,normal=field) {
     const c=volleyCase(input),slot=Number(c.id.slice(5)), form=Math.floor(slot/10), fin=slot%2;
+    if (c.spell==="thunder") return thunderVolley(field,atkp,c,normal("ThunderGroundCheck"));
     const {length,values:v}=spellEffect(c.id,"blizzard",field,0,0);
     check(length>=0 && length<=3600,"Use a Blizzard lifetime of at most 3600 frames.");
     const fan=form===1 && fin, pierce=!fan && form!==2;
@@ -1924,17 +1934,9 @@ function createCombatTools(data) {
     const parts=pattern.map(([angle,up=0,mul=0,z=0],i)=>{
       const a=angle*Math.PI/180;
       return {part:i+1,x:0,y:0,z,dir:[Math.cos(a),up,Math.sin(a)],turn:mul*v.BlizzardTurn,
-        next:0,stop:null,path:trace ? [] : undefined};
+        stop:null,path:trace ? [] : undefined};
     });
-    const variants=[];
-    for (const row of atkp.ids) {
-      const get=k=>atkp.field(row,k);
-      if (get("Id")!==248 || get("SubId")>>8!==slot) continue;
-      variants.push({row,sub:get("SubId"),sw:get("Switch"),power:get("Power"),interval:get("Interval")});
-    }
-    check(variants.some(a=>!(a.sub&255) && a.sw<=1),"Missing starting attack 248 for "+c.id+".");
-    const hits=[];
-    let last=0,n=0,immune=0;
+    const {land,report}=spellHits(c,atkp,[248]);
     for (let frame=0;frame<length;frame++) {
       const z=c.z+c.drift*frame;
       for (const p of parts) {
@@ -1946,39 +1948,126 @@ function createCombatTools(data) {
           p.x=x;p.y+=p.dir[1]*v.BlizzardSpeed;p.z+=p.dir[2]*v.BlizzardSpeed;
         }
         p.path?.push([p.x,p.y,p.z]);
-        if (frame<p.next || frame<immune && last!==p.part ||
-          !touches(c.x-p.x,c.y-p.y,z-p.z,c.r,c.h,v.BlizzardRadius,v.BlizzardRadius)) continue;
-        const count=last===p.part ? n : 0;
-        const hit=variants.findLast(a=>{
-          const low=a.sub&255;
-          return low<=count && (!a.sw || (count-low)%2===a.sw-1);
-        });
-        if (!hit) continue;
-        hits.push({frame,part:p.part,...hit});
-        last=p.part;n=count+1;
-        if (c.player) immune=frame+30;
-        // At most two piercing shards, so they always fit the four timer slots.
-        p.next=hit.interval>0 ? frame+hit.interval : Infinity;
-        if (!pierce) p.stop="hit";
+        if (touches(c.x-p.x,c.y-p.y,z-p.z,c.r,c.h,v.BlizzardRadius,v.BlizzardRadius) &&
+            land(frame,p.part,248) && !pierce) p.stop="hit";
       }
     }
-    const actual=hits.map(a=>[a.frame,a.part,a.sub,a.power]);
-    let mismatch=null;
-    if (c.expect) {
-      for (let i=0;i<Math.max(actual.length,c.expect.length);i++) {
-        if (actual[i] && c.expect[i]?.every((n,j)=>actual[i][j]===n)) continue;
-        mismatch={hit:i+1,expected:c.expect[i] ?? null,actual:actual[i] ?? null};
-        break;
-      }
-    }
-    return {id:c.id,length,radius:v.BlizzardRadius,hits,actual,mismatch,failed:mismatch ? ["hits"] : [],power:hits.reduce((s,a)=>s+a.power,0),
+    return {id:c.id,length,radius:v.BlizzardRadius,...report(),
       shards:parts.map(p=>({part:p.part,stop:p.stop || "expired",path:p.path}))};
   }
-  function runVolley(original,scenes,p,input,trace=false) {
-    const c=volleyCase(input),row=csvTable(null,p,"magi",scenes).records.get(c.id);
-    check(row,"Missing Blizzard row "+c.id+".");
+  // Each projectile owns one repeat timer. The bolt and column share it.
+  function spellHits(c,atkp,ids) {
+    const slot=Number(c.id.slice(5)),variants=new Map(ids.map(id=>[id,[]]));
+    for (const row of atkp.ids) {
+      const get=k=>atkp.field(row,k),list=variants.get(get("Id"));
+      if (list && get("SubId")>>8===slot)
+        list.push({row,sub:get("SubId"),sw:get("Switch"),power:get("Power"),interval:get("Interval")});
+    }
+    for (const [id,list] of variants)
+      check(list.some(a=>!(a.sub&255) && a.sw<=1),"Missing starting attack "+id+" for "+c.id+".");
+    const hits=[],next=new Map(),timers=new Set();
+    let last=0,n=0,immune=0;
+    function land(frame,part,attack) {
+      if (frame<next.get(part) || frame<immune && last!==part) return false;
+      const count=last===part ? n : 0;
+      const hit=variants.get(attack).findLast(a=>{
+        const low=a.sub&255;
+        return low<=count && (!a.sw || (count-low)%2===a.sw-1);
+      });
+      if (!hit) return false;
+      hits.push(c.spell ? {frame,part,attack,...hit} : {frame,part,...hit});
+      last=part;n=count+1;
+      if (c.player) immune=frame+30;
+      if (hit.interval>0 && timers.size<4) timers.add(part);
+      next.set(part,hit.interval>0 && timers.has(part) ? frame+hit.interval : Infinity);
+      return true;
+    }
+    function report() {
+      const actual=hits.map(a=>c.spell ? [a.frame,a.part,a.attack,a.sub,a.power] : [a.frame,a.part,a.sub,a.power]);
+      let mismatch=null;
+      if (c.expect) {
+        for (let i=0;i<Math.max(actual.length,c.expect.length);i++) {
+          if (actual[i] && c.expect[i]?.every((n,j)=>actual[i][j]===n)) continue;
+          mismatch={hit:i+1,expected:c.expect[i] ?? null,actual:actual[i] ?? null};
+          break;
+        }
+      }
+      return {hits,actual,mismatch,failed:mismatch ? ["hits"] : [],power:hits.reduce((s,a)=>s+a.power,0)};
+    }
+    return {land,report};
+  }
+  const nextSeed=seed=>seed*48271%2147483647;
+  function thunderVolley(field,atkp,c,groundCheck) {
+    const slot=Number(c.id.slice(5)),form=Math.floor(slot/10),fin=slot%2;
+    const {length:life,values:v}=spellEffect(c.id,"thunder",field,0,0);
+    check(life>=0 && life<=3600,"Use at most 3600 frames of Thunder delay and duration.");
+    const radius=v.ThunderRadius,column=v.ThunderColumnRadius,height=v.ThunderColumnHeight || column;
+    const bolts=[],probe=c.lock ? 100 : 330;
+    const aim=c.lock ? [c.x,c.y,c.z] : form===2 ? [800*Math.cos(Math.PI/4),80,800*Math.sin(Math.PI/4)] : [300,80,0];
+    const [x,y,z]=aim;
+    function bolt(x,y,z,delay,up) {
+      const air=c.floor===null || c.floor>y+up || y-c.floor>=groundCheck;
+      bolts.push({part:bolts.length+1,x,y:air ? y : c.floor,z,air,start:delay+Math.ceil(v.ThunderDelay),end:delay+life});
+    }
+    if (form===2) {
+      [0,.47,.78,1].forEach((k,i)=>bolt(x*k,y*k,z*k,i*16,probe));
+    } else {
+      bolt(x,y,z,0,probe);
+      if (form===1 && fin) {
+        for (let i=1;i<=3;i++) {
+          const a=i*Math.PI*2/3;
+          bolt(x+Math.cos(a)*radius*1.5,y,z+Math.sin(a)*radius*1.5,i*8,330);
+        }
+      } else if (form===3) {
+        // Repeatable samples for comparing recipes. Live casts use the game's random stream.
+        let seed=c.seed;
+        const random=()=>(seed=nextSeed(seed))/2147483647;
+        const r=radius*2.5;
+        for (let i=1;i<=(fin ? 7 : 2);i++) {
+          const a=random()*Math.PI*2,d=r*(.4+.6*random());
+          bolt(x+Math.cos(a)*d,y+r*.1*(2*random()-1),z+Math.sin(a)*d,i*8,330);
+        }
+      }
+    }
+    const length=bolts.at(-1).end,{land,report}=spellHits(c,atkp,[249,250,251]);
+    for (let f=0;f<length;f++) for (const b of bolts) {
+      if (f<b.start || f>=b.end) continue;
+      const dx=c.x-b.x,dy=c.y-b.y,dz=c.z+c.drift*f-b.z;
+      if (touches(dx,dy,dz,c.r,c.h,radius,radius) && land(f,b.part,b.air ? 251 : 250)) continue;
+      if (touches(dx,dy-v.ThunderColumnHeight,dz,c.r,c.h,column,height)) land(f,b.part,249);
+    }
+    return {id:c.id,length,radius,column,height,offset:v.ThunderColumnHeight,bolts,...report()};
+  }
+  function prepareVolley(original,scenes,p,c) {
+    const records=csvTable(null,p,"magi",scenes).records,row=records.get(c.id);
+    check(row,"Missing spell row "+c.id+".");
     const {atkp}=tune(new DataView(original.buffer.slice(0)),p);
-    return volley(row.field,atkp,c,trace);
+    // Base Thunder checks the normal row for ground placement even on finishers.
+    const slot=Number(c.id.slice(5));
+    const normal=c.spell==="thunder" && slot<6 && slot%2 ? records.get("magi/"+(slot-1)) : row;
+    check(normal,"Missing normal row for "+c.id+".");
+    return (test,trace)=>volley(row.field,atkp,test,trace,normal.field);
+  }
+  function runVolley(original,scenes,p,input,trace=false) {
+    const c=volleyCase(input);
+    return prepareVolley(original,scenes,p,c)(c,trace);
+  }
+  function spreadTest(original,scenes,p,input) {
+    const c=volleyCase(input);
+    check(c.spell==="thunder" && c.id.startsWith("magi/3"),"Select a Final Thunder cast to compare spreads.");
+    const before=prepareVolley(original,scenes,blank(),c),after=prepareVolley(original,scenes,p,c);
+    const samples=[];
+    let seed=c.seed;
+    for (let i=0;i<128;i++) {
+      const test={...c,seed,expect:null},a=before(test),b=after(test);
+      samples.push({seed,hits:a.hits.length,editedHits:b.hits.length,power:a.power,editedPower:b.power});
+      // Continue after the angle, distance and height draws for each extra bolt.
+      for (let j=1;j<a.bolts.length;j++) for (let k=0;k<3;k++) seed=nextSeed(seed);
+    }
+    const mean=k=>samples.reduce((sum,s)=>sum+s[k],0)/samples.length;
+    const more=samples.filter(s=>s.editedHits>s.hits).length,less=samples.filter(s=>s.editedHits<s.hits).length;
+    return {input:{...c,expect:null},more,less,same:samples.length-more-less,hits:mean("hits"),editedHits:mean("editedHits"),
+      power:mean("power"),editedPower:mean("editedPower"),samples};
   }
   function copyMovement(scenes,p,from,to,group) {
     const table=from.split("/")[0];
@@ -2264,7 +2353,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -2279,7 +2368,7 @@ if (typeof require === "function" && require.main===module) {
     const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
     const attackAction=recipe==="--remap-attack" ? "remap" : recipe==="--scale-attack" ? "scale" : null;
     const attackOutput=attackAction==="remap" ? 2 : 1;
-    const valid=(recipe==="--chain" || recipe==="--mp" || recipe==="--volley" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
+    const valid=(recipe==="--chain" || recipe==="--mp" || recipe==="--volley" || recipe==="--spread" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
       recipe==="--spell-view" ? out && /^\d+$/.test(extra[1]) && /^\d+$/.test(extra[2]) &&
         ([3,7].includes(extra.length) || [4,8].includes(extra.length) && extra.at(-1).endsWith(".json")) &&
         extra.slice(3,extra.length%2 ? extra.length : -1).every(v=>v.trim() && Number.isFinite(Number(v))) :
@@ -2313,7 +2402,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -2350,12 +2439,13 @@ if (typeof require === "function" && require.main===module) {
         fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
         console.log(changes.length,spells ? "cost edits written to" : "level edits written to",output);
       }
-    } else if (recipe==="--incoming" || recipe==="--volley" || recipe==="--mp") {
+    } else if (recipe==="--incoming" || recipe==="--volley" || recipe==="--spread" || recipe==="--mp") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
-      const simulate=recipe==="--mp" ? Combat.runMp : recipe==="--volley" ? Combat.runVolley : Combat.runIncoming;
+      const simulate=recipe==="--mp" ? Combat.runMp : recipe==="--volley" ? Combat.runVolley :
+        recipe==="--spread" ? Combat.spreadTest : Combat.runIncoming;
       const result=simulate(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),readRecipe(out));
       console.log(JSON.stringify(result,null,2));
-      if (result.failed.length) process.exitCode=2;
+      if (recipe!=="--spread" && result.failed.length) process.exitCode=2;
     } else if (recipe==="--chain") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
       const test=Combat.chainCase(readRecipe(out));

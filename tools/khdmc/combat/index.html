@@ -221,9 +221,18 @@ td button{padding:5px 9px}tr.active{background:#23322c}
 hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 #changes:empty:before{content:"No changes yet.";color:var(--dim)}
 #preview{padding:15px;border-radius:8px;background:#11151b;margin:12px 0}
+#boltTimeline{display:grid;gap:4px}
+#boltTimeline button{display:grid;grid-template-columns:80px 1fr 62px;align-items:center;gap:6px;text-align:left;font-size:13px;padding:5px 8px;font-variant-numeric:tabular-nums}
+#boltTimeline button span:last-child{text-align:right}
+#boltTimeline .track{grid-column:2;height:12px}
+#boltTimeline .track i{top:0}
+#boltTimeline .track i:last-child{top:7px;background:var(--green)}
+#boltTimeline .track:after{width:2px}
+#boltInfo{display:block;margin:10px 0 16px}
 #volleyResults strong{color:var(--green)}
-#volleyResults td,#volleyResults th{padding:6px;white-space:nowrap}
+#volleyResults td,#volleyResults th{padding:5px;white-space:nowrap}
 #volleyResults table button{padding:4px 8px}
+@media(max-width:520px){#volleyResults td,#volleyResults th{padding:5px 2px;font-size:12px}}
 #volleyPanel input:disabled{opacity:.45}
 #volleyPanel .fields>*{min-width:0}
 @media(min-width:801px){#volleyPanel{grid-template-columns:2fr 3fr}}
@@ -262,7 +271,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="mpPage">Magic &amp; MP</button><button data-page="spellPage">Spell tuning</button><button data-page="volleyPage">Blizzard volleys</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="mpPage">Magic &amp; MP</button><button data-page="spellPage">Spell tuning</button><button data-page="volleyPage">Spell volleys</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -622,11 +631,12 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 </div>
 <div id="volleyPage" hidden>
-<section id="noVolley">Open a folder with 00battle.bin and 03system.bin to test Blizzard volleys.</section>
+<section id="noVolley">Open a folder with 00battle.bin and 03system.bin to test Blizzard and Thunder volleys.</section>
 <div class="grid" id="volleyPanel" hidden>
 <section>
-<div class="row"><h2>Blizzard volleys</h2><button id="volleyTune">Tune Blizzard</button></div>
-<p>Try one shot against a moving target. Positions are in cm from the emitter. Drift moves right each frame. Use negative values to move left.</p>
+<div class="row"><h2>Spell volleys</h2><button id="volleyTune">Tune Blizzard</button></div>
+<p>Test one cast against a moving target. Positions are in cm from the shot origin. Drift moves right each frame. Use negative values to move left.</p>
+<label>Spell<select id="volleySpell"><option value="blizzard">Blizzard</option><option value="thunder">Thunder</option></select></label>
 <div id="volleySetup">
 <label>Cast<select id="volleyId"></select></label>
 <div class="fields">
@@ -639,26 +649,40 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Wall ahead<input id="vwall" type="number" step="any" placeholder="None"></label>
 <label>Final hand gap<input id="vgap" type="number" min="0" step="any"></label>
 <label>Final finisher shot<input id="vshot" type="number" min="1" max="5"></label>
-<label><input id="vlock" type="checkbox"> Wisdom lock-on</label>
+<label>Floor height<input id="vfloor" type="number" step="any" placeholder="No floor"></label>
+<label>Final spread seed<input id="vseed" type="number" min="1" max="2147483646"></label>
+<label><input id="vlock" type="checkbox"> <span id="vlockLabel">Wisdom lock-on</span></label>
 </div>
-<label><input id="vplayer" type="checkbox"> Player immunity between shards (30 frames)</label>
+<label><input id="vplayer" type="checkbox"> Player immunity between projectiles (30 frames)</label>
 </div>
 <hr>
 <div class="actions"><button id="openVolley">Open test</button><input id="volleyFile" type="file" accept=".json" hidden>
 <button id="saveVolley">Save test</button><button id="saveVolleyRun">Save results</button></div>
 <p id="volleyStatus" role="status"></p>
 <div class="actions"><button id="volleyPin">Use edited results</button><button id="volleyClear">Clear checks</button></div>
+<div id="spreadPanel" hidden>
+<hr>
+<button id="compareSpreads">Compare 128 spreads</button>
+<p>Test the same random patterns before and after your edits. Averages ignore the single-cast hit check.</p>
+<div id="spreadStats" role="status"></div>
+<div id="spreadLinks" class="actions"></div>
+</div>
 </section>
 <section id="volleyResults">
-<div class="row"><h2>Flight paths</h2><div class="actions"><label><input id="volleyFull" type="checkbox"> Full paths</label><button id="volleyTop" aria-pressed="true">Top</button><button id="volleySide" aria-pressed="false">Side</button></div></div>
+<div class="row"><h2 id="volleyTitle">Flight paths</h2><div class="actions"><label><input id="volleyFull" type="checkbox"> Full paths</label><button id="volleyTop" aria-pressed="true">Top</button><button id="volleySide" aria-pressed="false">Side</button></div></div>
 <p id="volleySummary"></p>
-<canvas id="volleyView" width="1080" height="540" role="img" aria-label="Original and edited trajectories with target and optional wall"></canvas>
+<canvas id="volleyView" width="1080" height="540" role="img" aria-label="Original and edited spell positions with target"></canvas>
 <div class="row"><label for="volleyFrame">Frame after cast</label><output id="volleyCounter"></output></div>
 <input id="volleyFrame" type="range" value="0" min="0">
-<p>Scrub to trace each path or select Full paths to see the entire cast. Blue dashes show original paths. Green shows edited paths. Orange marks the target and wall. Forward is right on the plot.</p>
-<h3>Hits · attack 248</h3>
+<p id="flightHint">Scrub to trace each path or select Full paths to see the entire cast. Blue dashes show original paths. Green shows edited paths. Orange marks the target and wall. Forward is right on the plot.</p>
+<div id="boltPanel" hidden>
+<p>Blue dashes show the original cast, green shows your edit and orange marks the target. Select a bolt to jump to its first active frame. Bright rings show active bolts. Side view shows column height.</p>
+<div id="boltTimeline"></div>
+<small id="boltInfo"></small>
+</div>
+<h3 id="volleyHeading">Hits · attack 248</h3>
 <small>Choose a frame to inspect contact or power to edit an attack. Raw power excludes damage calculations.</small>
-<div class="list"><table><thead><tr><th>Run</th><th>Frame</th><th>Shard</th><th>Sub ID</th><th>Power</th></tr></thead><tbody id="volleyHits"></tbody></table></div>
+<div class="list"><table><thead><tr><th>Run</th><th>Frame</th><th id="volleyPart">Shard</th><th id="boltAttack" hidden>Attack</th><th>Sub ID</th><th>Power</th></tr></thead><tbody id="volleyHits"></tbody></table></div>
 </section>
 </div>
 </div>
@@ -907,7 +931,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.45 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.46 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.45
+KHDMC Combat Tools 1.46
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -261,10 +261,60 @@ includes contact.sweep. A mismatch adds "matchups" to contact.failed
 and exits with code 2. The comparison CSV is for analysis. Use the
 lvpm table CSV for importing level edits.
 
+Compare Thunder casts
+----------------------
+
+Open a folder with 00battle.bin and 03system.bin. In Spell volleys,
+choose Open test and select examples/thunder.json. Use Open recipe
+for examples/quick-bolts.json, then return to Spell volleys. The recipe
+changes only the delay for Final's level 1 finisher. The original lands
+three hits. At one frame of delay, five bolts hit the moving target.
+
+Choose Compare 128 spreads to see how often the same timing change
+helps. In this sample, 22 casts gain hits, four lose hits and 102 stay
+even. The average rises from 1.95 to 2.12. Replay a gain or loss to
+load that seed. The saved single-cast check stays in place, so a
+different result can fail it. Use edited results to set new checks.
+
+The timing strips show original frames in blue and edited frames in
+green. Select a bolt to jump to its first edited frame. Side view
+shows the column and the floor. Choose a hit's power to edit its
+attack row, or Tune Thunder to adjust delay, duration and shape.
+
+- Positions are in cm from the caster. The target moves right by Drift
+  each frame. Aim at target uses its starting position. Without aim,
+  the point is 300 cm ahead and 80 up. Master aims 800 cm out at 45
+  degrees to the right and 80 up.
+- Set Floor height for a flat surface or leave it blank for air only.
+  Each strike checks its own height above the floor. A gap equal to
+  the ground check counts as air. Base uses the normal row's ground
+  check for both casts. Form casts use their selected row.
+- Base and normal Wisdom cast one bolt. Wisdom's finisher adds three
+  around it every eight frames. Master strikes four times along a
+  line at 16-frame intervals. Final adds two or seven scattered bolts
+  at eight-frame intervals. A saved seed repeats the spread in the
+  editor. In-game randomness and map geometry can change the result.
+- A ground strike (250) or air strike (251) gets the first chance to
+  hit. Its column (249) shares the same repeat timer. Up to four bolts
+  can have repeat timers. Player immunity blocks other bolts for 30
+  frames. Power is the sum before defense and damage calculations.
+
+Use --volley with a test containing "spell": "thunder". The ordered
+checks are [frame, bolt, attack, sub ID, power]. Bolt numbers start at
+one. The JSON bolt window includes start and excludes end. Delay and
+duration together can span up to 3,600 frames per bolt.
+
+Use --spread for Final Thunder with an optional recipe. Each pair of
+casts uses the same seed, starting with the seed in the test. Save
+comparison exports the same JSON as the command line. It includes
+each pair's seed, hit count and raw power, plus mean hits and power.
+The comparison ignores single-cast expectations. Use --volley to
+check them.
+
 Replay Blizzard volleys
 ------------------------
 
-Open a folder with 00battle.bin and 03system.bin. In Blizzard volleys,
+Open a folder with 00battle.bin and 03system.bin. In Spell volleys,
 use Open test for examples/volley.json. The check fails on purpose with
 the original settings. Open examples/homing.json as a recipe and return
 to the test. Raising the turn rate to 0.1 radians per frame brings all
@@ -1084,6 +1134,8 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/boost-chain.json ../examples/fire-finish.json
+    node combat.js "/path/to/mod" --volley ../examples/thunder.json ../examples/quick-bolts.json
+    node combat.js "/path/to/mod" --spread ../examples/thunder.json ../examples/quick-bolts.json
     node combat.js "/path/to/mod" --volley ../examples/volley.json ../examples/homing.json
     node combat.js "/path/to/mod" --spell-view magi/0 blizzard 20 0 1400 0 30 80 ../examples/frost.json
     node combat.js "/path/to/mod" --spell-view magi/0 reflect 83 10
@@ -1335,7 +1387,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.44.
+Open project reads projects saved by Tools 1.0 through 1.45.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1831,7 +1883,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.45.0-GMod.zip
+extract KHDMC-Combat-Tools-1.46.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
