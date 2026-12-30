@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.47
+KHDMC Combat Tools 1.48
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -261,7 +261,42 @@ includes contact.sweep. A mismatch adds "matchups" to contact.failed
 and exits with code 2. The comparison CSV is for analysis. Use the
 lvpm table CSV for importing level edits.
 
-Test Blizzard and Thunder damage
+Replay Fire, Magnet and Reflect
+--------------------------------
+
+Choose a compatible folder with 00battle.bin and 03system.bin. Load
+examples/area-tuning.json with Open recipe. In Spell volleys, use
+Open test to load each of these examples. The same recipe works for
+all three. Select a hit frame to inspect the target and spell volumes.
+
+* examples/fire.json moves the caster forward by 1 cm per frame.
+  Increasing FireRadius from 200 to 260 cm changes one hit to three
+  on frames 0, 18 and 36. Try an air cast or switch to Final. Both
+  rings in Final share one attack timer.
+* examples/magnet.json starts out of reach. Increasing MagnetRadius
+  from 300 to 380 cm catches the target on frame 0. Four hits come
+  from the pull and four from the core. Turn off Pull target to
+  isolate the effect of movement. The seed repeats the orbit.
+* examples/reflect.json counts four blocks. Lowering Burst2Hits to
+  four unlocks the second tier and changes a miss to four hits.
+  The barrier lasts 55 frames. Each burst has its own hit timer.
+  Enable Fixed thresholds (5 / 10) to match the Garry's Mod bridge.
+
+These tests use an unobstructed path and preset cast heights. Magnet
+uses normal spell rows and models one movable enemy. Lock-on starts
+the effect at the target. The floor can raise the center. The test
+skips obstacles, props and animation-specific release points. Reflect
+takes the number of blocked hits as input.
+
+In test JSON set spell to "fire", "magnet" or "reflect". For Fire
+and Reflect, advance is forward movement in cm per frame. Set air
+for Fire or Magnet. Magnet accepts lock, pull, seed and floor (null
+disables the floor). Reflect accepts blocks and fixedTier. Each
+expected hit is [frame, part, attack ID, Sub ID, power]. Use Save
+test to keep the settings and Use edited results to set expectations
+before saving.
+
+Test spell damage against enemies
 ---------------------------------
 
 1. Select a compatible folder containing 00battle.bin and 03system.bin.
@@ -281,8 +316,8 @@ Test Blizzard and Thunder damage
    damage and the selected comparison. Export comparison CSV saves
    the original and edited results for analysis.
 
-To add damage to your own Blizzard or Thunder test, choose an enemy
-row. Player row controls the character and equipped abilities. Enter
+To add damage to any volley test, choose an enemy row. Player row
+controls the character and equipped abilities. Enter
 equipment item IDs for all active weapons and gear at cast time.
 Forms do not add equipment automatically. With Apply equipped boosts
 on, item 409 adds Blizzard Boost and 410 adds Thunder Boost. Extra
@@ -1177,6 +1212,9 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/boost-chain.json ../examples/fire-finish.json
+    node combat.js "/path/to/mod" --volley ../examples/fire.json ../examples/area-tuning.json
+    node combat.js "/path/to/mod" --volley ../examples/magnet.json ../examples/area-tuning.json
+    node combat.js "/path/to/mod" --volley ../examples/reflect.json ../examples/area-tuning.json
     node combat.js "/path/to/mod" --volley ../examples/thunder-damage.json ../examples/quick-bolts.json
     node combat.js "/path/to/mod" --spread ../examples/thunder-damage.json ../examples/quick-bolts.json
     node combat.js "/path/to/mod" --volley ../examples/thunder.json ../examples/quick-bolts.json
@@ -1432,7 +1470,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.46.
+Open project reads projects saved by Tools 1.0 through 1.47.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1928,7 +1966,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.47.0-GMod.zip
+extract KHDMC-Combat-Tools-1.48.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

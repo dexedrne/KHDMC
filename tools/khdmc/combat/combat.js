@@ -1807,6 +1807,7 @@ function createCombatTools(data) {
   function copySpell(scenes,p,from,to,group) {
     return copyFields(scenes,p,"magi",from,to,group,spellGroups);
   }
+  const fireUp=[92.88,86.33,72];
   // Local cross sections for a single effect. The caller supplies the
   // impact point, with no wall, target tracking or additional form shots.
   function spellEffect(id,group,field,frame,blocks,target) {
@@ -1826,7 +1827,7 @@ function createCombatTools(data) {
         shape("flame",reach,v.FireHeight);
         if (final && v.FireRadius>30) {
           const level=Math.floor(slot%10/2);
-          const offset=[216.26,217.2,218.07][level]-[92.88,86.33,72][level];
+          const offset=[216.26,217.2,218.07][level]-fireUp[level];
           shape("outer",v.FireRadius-30,v.FireHeight-30,0,offset);
         }
       }
@@ -1887,9 +1888,13 @@ function createCombatTools(data) {
     return radius>0 && height>0 && d*d+(up*radius/height)**2<=radius*radius;
   }
   function volleyCase(input) {
-    const thunder=input?.spell==="thunder";
-    const c=options(input,{id:"magi/11",x:1000,y:0,z:350,r:30,h:80,drift:0,lock:true,player:false,
-      ...(thunder ? {spell:"thunder",floor:0,seed:1} : {wall:null,gap:80,shot:1}),expect:null,matchup:undefined});
+    const spell=input?.spell,thunder=spell==="thunder",magnet=spell==="magnet";
+    check(spell===undefined || ["fire","magnet","reflect","thunder"].includes(spell),"Unknown spell test.");
+    const area=spell && !thunder;
+    const settings=thunder ? {spell,floor:0,seed:1} : magnet ? {spell,floor:0,seed:1,pull:true,air:false} :
+      spell==="fire" ? {spell,air:false,advance:0} : spell==="reflect" ? {spell,blocks:5,advance:0,fixedTier:false} : {wall:null,gap:80,shot:1};
+    const c=options(input,{id:area ? "magi/0" : "magi/11",x:area ? 150 : 1000,y:area ? 80 : 0,z:area ? 0 : 350,
+      r:30,h:80,drift:0,...(!area || magnet ? {lock:true} : {}),player:false,...settings,expect:null,matchup:undefined});
     if (c.matchup!==undefined) {
       const m=options(c.matchup,{player:0,gear:[],extraItems:[],enemy:undefined});
       check(Number.isSafeInteger(m.player) && m.player>=0,"Choose a player row.");
@@ -1902,18 +1907,29 @@ function createCombatTools(data) {
     const distance=n=>Number.isFinite(n) && Math.abs(n)<=100000;
     check([c.x,c.y,c.z,c.r,c.h,c.drift].every(distance) && c.r>=0 && c.h>=0,
       "Enter distances within 100000 cm and nonnegative sizes.");
-    check(typeof c.lock==="boolean" && typeof c.player==="boolean","Check lock and player settings.");
-    if (thunder) {
+    check(typeof c.player==="boolean" && (area && !magnet || typeof c.lock==="boolean"),"Check lock and player settings.");
+    if (magnet) {
+      check(Number(c.id.slice(5))%2===0,"Magnet uses normal rows.");
+      check(typeof c.pull==="boolean","Choose whether Magnet pulls the target.");
+    }
+    if (magnet || spell==="fire") check(typeof c.air==="boolean","Choose a ground or air cast.");
+    if (spell==="reflect") {
+      check(Number.isSafeInteger(c.blocks) && c.blocks>=0,"Enter a whole nonnegative blocked hit count.");
+      check(typeof c.fixedTier==="boolean","Choose whether to use fixed Reflect thresholds.");
+    }
+    if (thunder || magnet) {
       check(c.floor===null || distance(c.floor),"Use a floor within 100000 cm or leave it blank.");
       check(Number.isInteger(c.seed) && c.seed>0 && c.seed<2147483647,"Use a whole seed from 1 to 2147483646.");
+    } else if (area) {
+      check(distance(c.advance),"Enter caster movement within 100000 cm per frame.");
     } else {
       check(distance(c.gap) && c.gap>=0 && (c.wall===null || distance(c.wall) && c.wall>0),
         "Use a nonnegative hand gap and an optional positive wall distance within 100000 cm.");
       check(Number.isInteger(c.shot) && c.shot>=1 && c.shot<=5,"Check shot number (1 to 5).");
     }
     check(c.expect===null || Array.isArray(c.expect) && c.expect.length<=(thunder ? 14404 : 7200) &&
-      c.expect.every(a=>Array.isArray(a) && a.length===(thunder ? 5 : 4) && a.every(n=>Number.isSafeInteger(n) && n>=0)),
-      thunder ? "Expected hits need [frame, bolt, attack, sub ID, power]." : "Expected hits need [frame, shard, sub ID, power].");
+      c.expect.every(a=>Array.isArray(a) && a.length===(spell ? 5 : 4) && a.every(n=>Number.isSafeInteger(n) && n>=0)),
+      spell ? "Expected hits need [frame, part, attack, sub ID, power]." : "Expected hits need [frame, shard, sub ID, power].");
     return c;
   }
   // Rotate by at most turn radians, preserving the script's 3D direction length.
@@ -1933,6 +1949,7 @@ function createCombatTools(data) {
   function volley(field,atkp,input,trace=false,normal=field) {
     const c=volleyCase(input),slot=Number(c.id.slice(5)), form=Math.floor(slot/10), fin=slot%2;
     if (c.spell==="thunder") return thunderVolley(field,atkp,c,normal("ThunderGroundCheck"));
+    if (c.spell) return areaCast(field,atkp,c,normal,trace);
     const {length,values:v}=spellEffect(c.id,"blizzard",field,0,0);
     check(length>=0 && length<=3600,"Use a Blizzard lifetime of at most 3600 frames.");
     const fan=form===1 && fin, pierce=!fan && form!==2;
@@ -1970,7 +1987,8 @@ function createCombatTools(data) {
   }
   // Each projectile owns one repeat timer. The bolt and column share it.
   function spellHits(c,atkp,ids) {
-    const slot=Number(c.id.slice(5)),variants=new Map(ids.map(id=>[id,[]]));
+    const index=Number(c.id.slice(5)),slot=c.spell==="reflect" ? index-index%2 : index;
+    const variants=new Map(ids.map(id=>[id,[]]));
     for (const row of atkp.ids) {
       const get=k=>atkp.field(row,k),list=variants.get(get("Id"));
       if (list && get("SubId")>>8===slot)
@@ -1980,7 +1998,7 @@ function createCombatTools(data) {
       check(list.some(a=>!(a.sub&255) && a.sw<=1),"Missing starting attack "+id+" for "+c.id+".");
     const hits=[],next=new Map(),timers=new Set();
     let last=0,n=0,immune=0;
-    function land(frame,part,attack) {
+    function land(frame,part,attack,kind) {
       if (frame<next.get(part) || frame<immune && last!==part) return false;
       const count=last===part ? n : 0;
       const hit=variants.get(attack).findLast(a=>{
@@ -1988,12 +2006,17 @@ function createCombatTools(data) {
         return low<=count && (!a.sw || (count-low)%2===a.sw-1);
       });
       if (!hit) return false;
-      hits.push(c.spell ? {frame,part,attack,...hit} : {frame,part,...hit});
+      // A silent Magnet core step still consumes the timer and advances the switch.
+      if (attack!==976 || hit.power>0) {
+        const event=c.spell ? {frame,part,attack,...hit} : {frame,part,...hit};
+        if (kind) event.kind=kind;
+        hits.push(event);
+      }
       last=part;n=count+1;
       if (c.player) immune=frame+30;
       if (hit.interval>0 && timers.size<4) timers.add(part);
       next.set(part,hit.interval>0 && timers.has(part) ? frame+hit.interval : Infinity);
-      return true;
+      return hit;
     }
     function report() {
       const actual=hits.map(a=>c.spell ? [a.frame,a.part,a.attack,a.sub,a.power] : [a.frame,a.part,a.sub,a.power]);
@@ -2008,6 +2031,71 @@ function createCombatTools(data) {
       return {hits,actual,mismatch,failed:mismatch ? ["hits"] : [],power:hits.reduce((s,a)=>s+a.power,0)};
     }
     return {land,report};
+  }
+  // One unobstructed step of Magnet.pos. Forward is x here and right is z.
+  function pullTarget(pos,center,hold,level) {
+    const dx=center.x-pos.x,dy=center.y-pos.y,dz=center.z-pos.z;
+    const length=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    if (length<1e-6) return;
+    const v=Math.max(-20,Math.min(20,(length-hold)*.1))/length;
+    const flat=Math.sqrt(dx*dx+dz*dz),k=flat>1e-6 ? [3,6,12][level]/flat : 0;
+    pos.x+=dx*v-dz*k;
+    pos.y+=dy*v;
+    pos.z+=dz*v+dx*k;
+  }
+  function areaCast(field,atkp,c,normal,trace) {
+    const slot=Number(c.id.slice(5)),level=Math.floor(slot%10/2);
+    const get=c.fixedTier ? k=>k==="Burst2Hits" ? 5 : k==="Burst3Hits" ? 10 : field(k) : field;
+    const effect=f=>spellEffect(c.id,c.spell,get,f,c.blocks ?? 0);
+    const {length,tier,values:v,shapes}=effect(0);
+    check(length>=0 && length<=3600,"Use a spell duration of at most 3600 frames.");
+    const areas=[];
+    function add(shape,attack,part,start,end,x,y,z=0,speed=0) {
+      if (shape && start<end) areas.push({kind:shape.kind,r:shape.r,h:shape.h,attack,part,start,end,x,y,z,speed});
+    }
+    if (c.spell==="fire") {
+      const up=(c.air ? [116.2,115.89,95.74] : fireUp)[level];
+      add(shapes[0],502,1,0,length,0,up,0,c.advance);
+      if (shapes[1]) add(shapes[1],502,1,0,length,0,fireUp[level]+shapes[1].y,0,c.advance);
+    } else if (c.spell==="reflect") {
+      const up=(slot>=10 ? [90,100,68.31] : [85,91.9,85])[level];
+      add(shapes[0],null,0,0,55,0,up,0,c.advance);
+      if (tier) {
+        const split=55+Math.ceil(v.ReflectBurstTime);
+        add(effect(55).shapes[0],[574,576,578][tier-1],1,55,split,55*c.advance,up);
+        // The second origin is sampled only when the script clock equals the split.
+        const anchor=Number.isInteger(v.ReflectBurstTime) ? split : 55;
+        add(effect(split).shapes[0],666+tier,2,split,length,anchor*c.advance,up);
+      }
+    } else {
+      const [x,up,z]=c.lock ? [c.x,c.y,c.z] : c.air ? [19.9,256.1,3.8] : [11.4,249.7,1.5];
+      const h=normal("MagnetHeight"),y=c.floor!==null && Math.abs(up-c.floor)<=h ? c.floor+h : up;
+      const end=Math.ceil(16+v.MagnetRise+v.MagnetHold);
+      add(shapes[0],658,1,0,end,x,y,z);
+      add(effect(16).shapes[1],976,2,16,end,x,y,z);
+    }
+    const ids=[...new Set(areas.map(s=>s.attack).filter(Boolean))];
+    const {land,report}=spellHits(c,atkp,ids);
+    const pos={x:c.x,y:c.y,z:c.z},path=trace ? [] : undefined;
+    let caught=null,hold=null;
+    for (let frame=0;frame<length;frame++) {
+      path?.push([pos.x,pos.y,pos.z]);
+      for (const s of areas) {
+        if (!s.attack || frame<s.start || frame>=s.end ||
+          !touches(pos.x-(s.x+frame*s.speed),pos.y-s.y,pos.z-s.z,c.r,c.h,s.r,s.h)) continue;
+        const hit=land(frame,s.part,s.attack,s.kind);
+        if (hit && s.attack===658 && c.pull) {
+          if (caught===null) caught=frame;
+          let seed=(c.seed*7919+1)%2147483647;
+          for (let i=0;i<3;i++) seed=seed*16807%2147483647;
+          const lo=atkp.field(hit.row,"KnockbackStrength1"),hi=atkp.field(hit.row,"KnockbackStrength2");
+          hold=lo+(hi-lo)*(seed/2147483647);
+        }
+      }
+      if (caught===null) pos.z=c.z+(frame+1)*c.drift;
+      else if (frame<areas[0].end) pullTarget(pos,areas[0],hold,level);
+    }
+    return {id:c.id,spell:c.spell,length,tier,areas,path,...(c.spell==="magnet" ? {caught,hold} : {}),...report()};
   }
   const nextSeed=seed=>seed*48271%2147483647;
   function thunderVolley(field,atkp,c,groundCheck) {
@@ -2055,9 +2143,10 @@ function createCombatTools(data) {
     const records=csvTable(null,p,"magi",scenes).records,row=records.get(c.id);
     check(row,"Missing spell row "+c.id+".");
     const grid=tune(new DataView(original.buffer.slice(0)),p),{atkp}=grid;
-    // Base Thunder checks the normal row for ground placement even on finishers.
+    // Floor placement reads the base normal row for Magnet and for base Thunder finishers.
     const slot=Number(c.id.slice(5));
-    const normal=c.spell==="thunder" && slot<6 && slot%2 ? records.get("magi/"+(slot-1)) : row;
+    const normal=c.spell==="magnet" || c.spell==="thunder" && slot<6 ?
+      records.get("magi/"+(slot%10-slot%2)) : row;
     check(normal,"Missing normal row for "+c.id+".");
     const cast=(test,trace)=>volley(row.field,atkp,test,trace,normal.field);
     if (!c.matchup) return cast;

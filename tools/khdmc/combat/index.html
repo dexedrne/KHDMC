@@ -638,12 +638,12 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 </div>
 <div id="volleyPage" hidden>
-<section id="noVolley">Open a folder with 00battle.bin and 03system.bin to test Blizzard and Thunder volleys.</section>
+<section id="noVolley">Open a folder with 00battle.bin and 03system.bin to test Fire, Blizzard, Thunder, Magnet and Reflect.</section>
 <div class="grid" id="volleyPanel" hidden>
 <section>
 <div class="row"><h2>Spell volleys</h2><button id="volleyTune">Tune Blizzard</button></div>
 <p>Test one cast against a moving target. Positions are in cm from the shot origin. Drift moves right each frame. Use negative values to move left.</p>
-<label>Spell<select id="volleySpell"><option value="blizzard">Blizzard</option><option value="thunder">Thunder</option></select></label>
+<label>Spell<select id="volleySpell"><option value="blizzard">Blizzard</option><option value="thunder">Thunder</option><option value="fire">Fire</option><option value="magnet">Magnet</option><option value="reflect">Reflect</option></select></label>
 <div id="volleySetup">
 <label>Cast<select id="volleyId"></select></label>
 <div class="fields">
@@ -657,10 +657,15 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Final hand gap<input id="vgap" type="number" min="0" step="any"></label>
 <label>Final finisher shot<input id="vshot" type="number" min="1" max="5"></label>
 <label>Floor height<input id="vfloor" type="number" step="any" placeholder="No floor"></label>
-<label>Final spread seed<input id="vseed" type="number" min="1" max="2147483646"></label>
+<label>Caster advance per frame<input id="vadvance" type="number" step="any"></label>
+<label>Blocked hits<input id="vblocks" type="number" min="0"></label>
+<label><input id="vair" type="checkbox"> Air cast</label>
+<label><input id="vpull" type="checkbox"> Pull target</label>
+<label><input id="vfixedTier" type="checkbox"> Fixed thresholds (5 / 10)</label>
+<label><span id="vseedLabel">Final spread seed</span><input id="vseed" type="number" min="1" max="2147483646"></label>
 <label><input id="vlock" type="checkbox"> <span id="vlockLabel">Wisdom lock-on</span></label>
 </div>
-<label><input id="vplayer" type="checkbox"> Player immunity between projectiles (30 frames)</label>
+<label><input id="vplayer" type="checkbox"> Player immunity between attack groups (30 frames)</label>
 <hr>
 <label>Enemy damage<select id="vEnemy"><option value="">Off</option></select></label>
 <div id="vMatch" hidden>
@@ -675,7 +680,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Expected damage<input id="vDamage" type="number" min="0" placeholder="Optional"></label>
 </div>
 <label><input id="vBoosts" type="checkbox"> Apply equipped boosts</label>
-<p>List the equipment active at cast time. For two weapons, enter both IDs. Include ability 409 for Blizzard Boost or 410 for Thunder Boost if needed.</p>
+<p>List the equipment active at cast time. For two weapons, enter both IDs. Use extra ability 408 for Fire Boost, 409 for Blizzard Boost or 410 for Thunder Boost.</p>
 <button id="vBoostEdit">Edit boost values</button>
 </div>
 </div>
@@ -705,7 +710,8 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <input id="volleyFrame" type="range" value="0" min="0">
 <p id="flightHint">Scrub to trace each path or select Full paths to see the entire cast. Blue dashes show original paths. Green shows edited paths. Orange marks the target and wall. Forward is right on the plot.</p>
 <div id="boltPanel" hidden>
-<p>Blue dashes show the original cast, green shows your edit and orange marks the target. Select a bolt to jump to its first active frame. Bright rings show active bolts. Side view shows column height.</p>
+<p id="boltHint">Blue dashes show the original cast, green shows your edit and orange marks the target. Select a bolt to jump to its first active frame. Bright rings show active bolts. Side view shows column height.</p>
+<p id="areaHint" hidden>Blue dashes show the original area and green shows your edit. Orange marks the edited target. Select a phase to inspect its first frame. The upper timing bar is original, the lower one edited.</p>
 <div id="boltTimeline"></div>
 <small id="boltInfo"></small>
 </div>
@@ -961,7 +967,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.47 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.48 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

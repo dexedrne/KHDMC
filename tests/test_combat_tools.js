@@ -282,6 +282,38 @@ async function test() {
     assert.deepEqual(catalog.runVolley(boltBattle,sample,quick,setup).actual,setup.expect);
     const worse=spread.samples.find(s=>s.editedHits<s.hits);
     assert.equal(catalog.runVolley(boltBattle,sample,quick,{...setup,seed:worse.seed}).hits.length,worse.editedHits);
+    const values={FireRadius:200,FireHeight:80,FireLifetime:44,MagnetHeight:180,MagnetRadius:300,
+      MagnetRise:.15,MagnetHold:40,MagnetFade:.5,ReflectRadius:110,ReflectBurstTime:28,ReflectEndTime:6,
+      Burst1Radius:240,Burst1Height:150,Burst2Hits:5,Burst2Radius:300,Burst2Height:180,Burst3Hits:10};
+    const attacks=[
+      [502,0,50,18],[502,2,150,0],[502,30*256,100,18],[658,30*256,5,15],[976,30*256,50,12],
+      [574,0,10,10],[667,0,10,0],[576,0,10,10],[576,1,10,10],[668,0,550,0]
+    ].map(([Id,SubId,Power,Interval])=>({Id,SubId,Power,Interval,Switch:0,KnockbackStrength1:7,KnockbackStrength2:-3}));
+    const attackRows={ids:Object.keys(attacks),field:(row,key)=>attacks[row][key]};
+    const area=(input,overrides={})=>catalog.volley(k=>overrides[k] ?? values[k],attackRows,input,true);
+    const flame=require("../tools/khdmc/combat/fire.json"),mirror=require("../tools/khdmc/combat/reflect.json");
+    const pull=require("../tools/khdmc/combat/magnet.json");
+    assert.deepEqual(area(flame).actual,[[30,1,502,0,50]]);
+    assert.deepEqual(area(flame,{FireRadius:260}).actual,flame.expect);
+    const rings=area({spell:"fire",id:"magi/30",air:true,x:0,y:170});
+    assert.equal(rings.areas[0].y,116.2);
+    assert.deepEqual(rings.hits.map(h=>h.frame),[0,18,36]);
+    assert.equal(area({spell:"fire",id:"magi/30",x:0,y:250,h:0}).hits[0].kind,"outer");
+    assert.deepEqual(area({...mirror,id:"magi/1"},{Burst2Hits:4}).actual,mirror.expect);
+    assert.equal(area({...mirror,fixedTier:true},{Burst2Hits:4}).hits.length,0);
+    assert.equal(area({...mirror,blocks:0}).length,55);
+    assert.deepEqual(area({...mirror,advance:1}).areas.map(s=>s.x),[0,55,83]);
+    assert.equal(area(pull).caught,null);
+    const caught=area(pull,{MagnetRadius:380});
+    assert.deepEqual(caught.actual,pull.expect);
+    assert(Math.abs(caught.path[16][0]-88.799813882)<1e-6);
+    assert.equal(area({...pull,pull:false},{MagnetRadius:380}).hits.length,4);
+    attacks[4].Power=0;
+    assert.equal(area(pull,{MagnetRadius:380}).hits.length,4);
+    for (const bad of [{...pull,id:"magi/11"},{...mirror,blocks:-1},{...mirror,fixedTier:0},{...flame,advance:NaN},
+      {...flame,air:1},{...flame,wall:100},{...pull,pull:1},{...pull,seed:0},{spell:"unknown"}])
+      assert.throws(()=>catalog.volleyCase(bad));
+    assert.throws(()=>area(flame,{FireLifetime:4000}));
     const effect=(s,f,x=0,y=0,hits=0)=>api.spellEffect("magi/0",s,field,f,hits,{x,y,r:30,h:80});
     assert.equal(effect("fire",42).phase,"ended");
     assert.equal(effect("blizzard",20,910).overlap,true);
