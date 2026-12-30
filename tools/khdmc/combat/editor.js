@@ -66,7 +66,7 @@
   function grid(p,view=original,records=scenes) {
     Combat.validate(p);
     for (const [name,id,key,value] of p.edits) {
-      if (key==="Harder" && Object.hasOwn(actors,name)) continue;
+      if (Combat.isScript(name,id)) continue;
       if (Object.hasOwn(tables,name)) {
         if (!view) throw Error("Open the matching 00battle.bin before loading battle edits.");
       } else {
@@ -294,8 +294,8 @@
     $("redoRecipe").disabled=!history.redoLabel;
     $("undoRecipe").title=history.undoLabel ? "Undo "+history.undoLabel : "Nothing to undo";
     $("redoRecipe").title=history.redoLabel ? "Redo "+history.redoLabel : "Nothing to redo";
-    const overrideCount=recipe.edits.filter(e=>e[2]==="Harder").length;
-    $("overrideCount").textContent=overrideCount ? " · "+overrideCount+" overridden" : "";
+    const overrideCount=recipe.edits.filter(e=>Combat.isScript(...e)).length;
+    $("overrideCount").textContent=overrideCount ? " · "+overrideCount+" script edit"+(overrideCount===1?"":"s") : "";
     const canReview=Combat.enemyFiles(recipe).length>0 && !$("enemyRoom").disabled;
     $("selectedImpact").disabled=!canReview;
     $("reviewImpact").hidden=!canReview;
@@ -3072,7 +3072,7 @@
       tr.insertCell().textContent=room.objects.join(", ");
     }
     if (preview && enemies.length-recipe.enemies.length>added)
-      $("impactDelta").textContent+=" · Also checks scripts with existing overrides.";
+      $("impactDelta").textContent+=" · Also includes existing script edits.";
     $("applyImpact").hidden=enemies.length===recipe.enemies.length;
     $("applyImpact").onclick=()=>{
       dialog.close();
@@ -3086,18 +3086,72 @@
   $("previewFiltered").onclick=()=>showImpact(true);
   $("reviewImpact").onclick=$("selectedImpact").onclick=()=>showImpact(false);
   $("closeImpact").onclick=()=>$("impactPreview").close();
+  const paceLabels={RegularMin:"Regular minimum",RegularMax:"Regular maximum",
+    HardFixed:"Harder time",HardMin:"Harder minimum",HardMax:"Harder maximum"};
+  const actions=new Set();
+  for (const actor of Object.values(actors))
+    for (const [pc,action] of actor.branches) if (actor.pacing?.[pc]) actions.add(action || "routine");
+  for (const action of [...actions].sort()) $("paceAction").add(new Option(action,action));
+  $("paceAction").value="idle_time";
+  $("exportPace").onclick=()=>exportSheet("pacing");
+  $("importPace").onclick=()=>$("sheet").click();
+  $("pacePreview").onclick=()=>{
+    try {
+      const result=Combat.scalePacing(recipe,filtered(),$("paceAction").value,$("paceSide").value,$("pacePercent").valueAsNumber);
+      if (!result.changes.length) return status("Times unchanged after rounding.");
+      previewChanges(result,"Action timing",result.matched+" matching checks. Changes apply wherever these files are used. Difficulty settings stay the same.");
+    } catch(e) {status(e.message,true);}
+  };
+  function editTiming(path,id,action,update) {
+    const dialog=$("timingDialog"), base=actors[path].pacing[id], snapshot=recipe;
+    const match=e=>e[0]===path && e[1]===id;
+    const current=Object.fromEntries(recipe.edits.filter(match).map(e=>[e[2],e[3]]));
+    $("timingTitle").textContent=(action || "Routine")+" · PC "+id+" · "+path;
+    $("timingMode").textContent=current.Harder!==undefined ? (current.Harder ? "Always harder" : "Always regular") :
+      recipe.enemies.includes(path) ? "Harder on Standard and Less Than Nothing." : "Harder on Less Than Nothing only.";
+    $("timingError").textContent="";
+    const fields=$("timingFields");
+    fields.replaceChildren();
+    for (const [key,value] of Object.entries(base)) {
+      const label=node("label",paceLabels[key]+" · original "+value), input=node("input");
+      input.type="number";input.name=key;input.min=1;input.value=current[key] ?? value;
+      label.append(input);
+      fields.append(label);
+    }
+    fields.oninput=()=>{$("timingError").textContent="";};
+    $("resetTiming").onclick=()=>{
+      $("timingError").textContent="";
+      for (const input of fields.querySelectorAll("input")) input.value=base[input.name];
+    };
+    $("cancelTiming").onclick=()=>dialog.close();
+    $("applyTiming").onclick=()=>{
+      if (snapshot!==recipe) return $("timingError").textContent="Settings changed. Reopen this action.";
+      const edits=recipe.edits.filter(e=>!match(e) || e[2]==="Harder");
+      for (const input of fields.querySelectorAll("input"))
+        if (input.valueAsNumber!==base[input.name]) edits.push([path,id,input.name,input.valueAsNumber]);
+      try {
+        commit(Combat.validate({...recipe,edits}),"action timing at PC "+id);
+        dialog.close();
+        update();
+        updateCount();
+        status("Action timing applied. Save the recipe to keep your changes.");
+      } catch(e) {$("timingError").textContent=e.message;}
+    };
+    dialog.showModal();
+  }
   function scriptChecks(path) {
     const detail=node("details"), summary=node("summary"), branches=actors[path].branches;
     detail.append(summary);
     function update() {
-      const count=recipe.edits.filter(e=>e[0]===path && e[2]==="Harder").length;
-      summary.textContent=branches.length+" script checks"+(count ? " · "+count+" overridden" : "");
+      const count=recipe.edits.filter(e=>e[0]===path && Combat.isScript(...e)).length;
+      summary.textContent=branches.length+" script checks"+(count ? " · "+count+" edit"+(count===1?"":"s") : "");
       summary.classList.toggle("accent",count>0);
     }
     update();
     for (const [pc,action,effect] of branches) {
-      const id=String(pc), match=e=>e[0]===path && e[1]===id;
-      const label=node("label","PC "+pc+" · "+action+" · "+effect), select=node("select");
+      const id=String(pc), match=e=>e[0]===path && e[1]===id && e[2]==="Harder";
+      const base=actors[path].pacing?.[id];
+      const label=node("label","PC "+pc+" · "+(action || "Routine")+(base ? "" : " · "+effect)), select=node("select");
       select.add(new Option("Follow file setting",""));
       select.add(new Option("Always harder","1"));
       select.add(new Option("Always regular","0"));
@@ -3115,6 +3169,20 @@
       };
       label.append(select);
       detail.append(label);
+      if (base) {
+        const group=node("div",undefined,"actions"), times=node("small");
+        const showTimes=()=>{
+          const t={...base};
+          for (const [file,r,k,v] of recipe.edits) if (file===path && r===id) t[k]=v;
+          times.textContent="Regular "+t.RegularMin+"–"+t.RegularMax+" · Harder "+(t.HardFixed ?? t.HardMin+"–"+t.HardMax);
+          update();
+        };
+        showTimes();
+        const button=node("button","Edit timing");
+        button.onclick=()=>editTiming(path,id,action,showTimes);
+        group.append(button,times);
+        detail.append(group);
+      }
     }
     return detail;
   }
@@ -3340,9 +3408,11 @@
     }
     recipe.edits.forEach(([n,r,k,v],i)=>{
       const remove=()=>update({edits:recipe.edits.filter((_,j)=>i!==j)});
-      if (k==="Harder" && Object.hasOwn(actors,n)) {
+      if (Combat.isScript(n,r)) {
         const [,action]=actors[n].branches.find(([pc])=>String(pc)===r);
-        return item(n+" · "+action+" · PC "+r,v ? "Always harder" : "Always regular",remove);
+        const label=n+" · "+(action || "Routine")+" · PC "+r;
+        if (k==="Harder") return item(label,v ? "Always harder" : "Always regular",remove);
+        return item(label+" · "+paceLabels[k],actors[n].pacing[r][k]+" → "+v,remove);
       }
       const row=scenes.get(n)?.get(r);
       const before=row ? row.field(k) : base[n].field(r,k);

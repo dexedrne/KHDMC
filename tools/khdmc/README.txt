@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.51
+KHDMC Combat Tools 1.52
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -1101,6 +1101,41 @@ Values use the original units. Check your build in game, especially
 when changing flags, command behavior or ability combinations. Keep
 the generated ZIP and spreadsheets local. Share the JSON recipe.
 
+Tune enemy timing
+-----------------
+
+Open examples/pacing.json and choose Enemy scripts. Search for 1107,
+expand script checks and choose Edit timing on idle_time at PC 3057.
+The regular wait falls from 15–45 to 8–23. The harder wait rises from
+2 to 6. The idle check at PC 2775 stays on Always regular so it won't
+skip the ordinary idle path on harder settings. Search for 1114 to see
+a harder move_slide range of 12–36 instead of 20–60.
+
+- Change times in whole script units. Use small positive values. A
+  maximum must be at least its minimum. A fixed wait uses one value.
+  Restore original timing fills the controls. Apply timing commits
+  the row in one undo step, keeping its difficulty override.
+- To change many scripts, filter the list by room, object ID or text.
+  Expand Scale action times or edit a spreadsheet. Choose an action,
+  regular, harder or both, and a percentage from 1 to 1000. Preview
+  timing shows every change before applying. Scaling uses current
+  recipe values and rounds each result to the nearest whole unit,
+  with a minimum of one. Repeating the operation compounds it.
+- Export all times CSV covers all 83 timed checks in 73 files even
+  with a filter active. Keep row labels and NA cells intact. You can
+  omit unchanged rows and columns. Import CSV previews the edits.
+  Only timed checks have these controls. Other actions can still use
+  difficulty overrides. The two unnamed checks use the label routine.
+- Use Review selected with room files loaded to see other placements.
+  Every use of an edited file is affected. The script must reach that
+  check in play. Timing edits leave branch selection unchanged.
+
+Save a recipe to share the settings. Building the example ZIP locally
+requires obj/B_CA020.mdlx and obj/M_EX610.mdlx. Use version 1.52 or
+later for timing recipes. The fields RegularMin, RegularMax, HardFixed,
+HardMin and HardMax use the same path and check PC as Harder. Values
+must be whole numbers in the exact range 1 to 16777216.
+
 Edit one enemy action
 ---------------------
 
@@ -1330,7 +1365,7 @@ Recover a recipe from a local build
 
 Recovery accepts battle, system and object tables, room and mission fields,
 motion triggers, collision shapes, Keyblade assignments, style settings
-and supported enemy script switches.
+and supported enemy script switches and timing values.
 It skips identical files and checks each changed file by rebuilding it
 byte for byte. Unknown files, other
 script changes and edits outside the supported fields stop recovery.
@@ -1455,6 +1490,11 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --export-csv cmd battle-commands.csv
     node combat.js "/path/to/mod" --import-csv stats.csv equipment.json
     node combat.js "/path/to/mod" --inspect obj/B_CA020.mdlx
+    node combat.js . --scale-pacing idle_time regular 50 preview
+    node combat.js . --scale-pacing idle_time regular 50 faster.json
+    node combat.js . --export-csv pacing times.csv faster.json
+    node combat.js . --import-csv times.csv edited.json faster.json
+    node combat.js "/path/to/mod" ../examples/pacing.json pacing.zip
     node combat.js "/path/to/mod" ../examples/behavior.json behavior.zip
     node combat.js "/path/to/pack" --assign-keyblade W_EX010_50 W_EX010_30 preview
     node combat.js "/path/to/pack" --assign-keyblade W_EX010_50 W_EX010_30 first.json
@@ -1557,6 +1597,12 @@ charge. All copies the entire row, including Subjective on party rows.
 For --assign-keyblade, give the appearance ID first and destination ID
 second. Use preview for the file plan or a new JSON filename to check
 the build and save a recipe. An optional existing recipe goes last.
+
+Use --scale-pacing with an exact action or all, regular, harder or
+both, a whole percentage and preview or a fresh JSON filename. Append
+an existing recipe to scale its values. The command covers every
+catalogued file with that action. Use the editor for a room filter.
+Timing recipes and the pacing CSV need game files only at build time.
 
 Use --enemy-spawns to print a local JSON report of verified rooms,
 object IDs, candidate script files and matching row indices. An optional
@@ -2134,7 +2180,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.51.0-GMod.zip
+extract KHDMC-Combat-Tools-1.52.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

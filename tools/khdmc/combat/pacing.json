@@ -1,0 +1,52 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [
+    1000,
+    2500,
+    4000,
+    5500,
+    7000,
+    8500
+  ],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    [
+      "obj/B_CA020.mdlx",
+      "2775",
+      "Harder",
+      0
+    ],
+    [
+      "obj/B_CA020.mdlx",
+      "3057",
+      "RegularMin",
+      8
+    ],
+    [
+      "obj/B_CA020.mdlx",
+      "3057",
+      "RegularMax",
+      23
+    ],
+    [
+      "obj/B_CA020.mdlx",
+      "3057",
+      "HardFixed",
+      6
+    ],
+    [
+      "obj/M_EX610.mdlx",
+      "6495",
+      "HardMin",
+      12
+    ],
+    [
+      "obj/M_EX610.mdlx",
+      "6495",
+      "HardMax",
+      36
+    ]
+  ]
+}

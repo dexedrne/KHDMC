@@ -1321,6 +1321,56 @@ async function test() {
     corrupt[32+16+20]=0;
     await assert.rejects(tools.recover(read,[file],()=>corrupt),/outside supported/);
   }
+  {
+    const sample=require("../tools/khdmc/combat/pacing.json");
+    const sheet=catalog.exportCsv(null,sample,"pacing");
+    assert.equal(sheet.trim().split("\n").length,84);
+    assert.match(sheet,/move_slide,60,180,NA,12,36/);
+    assert.equal(catalog.scalePacing(catalog.blank(),Object.keys(catalog.data.actors),"all","both",150).changes.length,267);
+    const path="obj/paced.mdlx", ai=Buffer.alloc(144), at=pc=>16+pc*2;
+    ai.writeUInt32LE(255,at(60));
+    const pacing={10:{RegularMin:15,RegularMax:45,HardFixed:2},30:{RegularMin:60,RegularMax:180,HardMin:20,HardMax:60}};
+    for (const [pc,jump] of [[10,12],[30,10]]) {
+      ai.writeUInt32LE(3,at(pc-3));
+      ai.writeUInt16LE(0x47,at(pc));
+      ai.writeUInt16LE(jump,at(pc+1));
+      Object.values(pacing[pc]).forEach((n,i)=>{
+        const start=pc+2+(i>=2 ? jump : 0)+3*(i%2);
+        ai.writeUInt16LE(16,at(start));
+        ai.writeFloatLE(n,at(start+1));
+      });
+    }
+    add(path,[["test",ai,3]]);
+    const api=createCombatTools({...tools.data,actors:{[path]:{ordinal:0,helper:48,pacing,branches:[[10,"idle"],[30,"slide"]]}}});
+    const p={...api.blank(),enemies:[path],edits:[[path,"10","Harder",1]]};
+    const scale=(action,side,percent)=>api.scalePacing(p,[path],action,side,percent);
+    assert.deepEqual(scale("idle","regular",50).recipe.edits.slice(1),[[path,"10","RegularMin",8],[path,"10","RegularMax",23]]);
+    assert.equal(scale("idle","harder",1).recipe.edits.at(-1)[3],1);
+    for (const args of [["missing","regular",50],["idle","any",1],["slide","both",0],["idle","regular",1.5]])
+      assert.throws(()=>scale(...args));
+    const scaled=scale("all","both",150).recipe;
+    const csv=api.exportCsv(null,scaled,"pacing");
+    assert.deepEqual(api.importCsv(null,p,csv).recipe,scaled);
+    assert.deepEqual(api.importCsv(null,scaled,api.exportCsv(null,p,"pacing")).recipe,p);
+    assert.throws(()=>api.importCsv(null,p,csv.replace("NA,NA","1,NA")),/Keep NA/);
+    const edit=(key,value)=>({...p,edits:[[path,"10",key,value]]});
+    for (const bad of [edit("RegularMin",46),edit("HardFixed",0),edit("HardFixed",2.5),edit("HardMin",2)])
+      assert.throws(()=>api.validate(bad));
+    assert.throws(()=>api.merge(edit("RegularMin",35),edit("RegularMax",25)),/Minimum/);
+    assert.deepEqual(api.enemyFiles(edit("HardFixed",6)),[path]);
+    const out=Buffer.from((await api.build(read,scaled)).get("installed/"+path));
+    const expected=Buffer.from(read(path));
+    expected.writeUInt16LE(253,32+at(60));
+    expected.writeUInt16LE(256,32+at(7));
+    expected.writeUInt16LE(0x87,32+at(10));
+    expected.writeUInt16LE(1,32+at(27));
+    for (const [pc,n] of [[13,23],[16,68],[25,3],[33,90],[36,270],[43,30],[46,90]]) expected.writeFloatLE(n,32+at(pc));
+    assert.deepEqual(out,expected);
+    const recovered=await api.recover(read,[path],()=>out);
+    assert.deepEqual(await api.build(read,recovered),await api.build(read,scaled));
+    out[32+at(11)]++;
+    await assert.rejects(api.recover(read,[path],()=>out),/outside supported/);
+  }
   const one={...tools.blank(),edits:[[file,"10","Harder",1]]};
   const untouched=(await tools.build(read,one)).get("installed/"+file);
   assert.deepEqual(Buffer.from(untouched).subarray(32+16+22),inputs.get(file).subarray(32+16+22));

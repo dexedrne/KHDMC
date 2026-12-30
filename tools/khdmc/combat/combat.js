@@ -637,12 +637,17 @@ function createCombatTools(data) {
     const sorted=[...rooms.values()].sort((a,b)=>b.rows-a.rows || a.path.localeCompare(b.path));
     return {...matches,selected,impact:{totalRooms,spawnRows,rooms:sorted,unmatched,sharedIds}};
   }
+  const isScript=(path,id)=>Object.hasOwn(actors,path) && !id.startsWith("shape/");
+  function checkTime(value) {
+    check(Number.isInteger(value) && value>0 && value<=16777216,"Use whole time units from 1 to 16777216.");
+    return value;
+  }
   function applyEncounter(path,view,p) {
     const rows=encounter(path,view);
     if (path===objectFile) checkObjectSpawns(rows,p);
     if (isMotion(path)) checkMotionEdits(path,rows,p);
     for (const [file,id,key,value] of p.edits) {
-      if (file!==path || (key==="Harder" && Object.hasOwn(actors,path))) continue;
+      if (file!==path || isScript(path,id)) continue;
       check(rows.has(id),"Unknown row "+id+" in "+file);
       rows.get(id).field(key,value);
     }
@@ -661,7 +666,7 @@ function createCombatTools(data) {
     check(Array.isArray(p.enemies) && new Set(p.enemies).size===p.enemies.length &&
       p.enemies.every(k=>typeof k==="string" && Object.hasOwn(actors,k)),"Unknown or duplicate enemy.");
     check(Array.isArray(p.edits) && p.edits.length<=maxEdits,"Use up to 2,048 field edits.");
-    const seen = new Set();
+    const seen = new Set(), times=new Map();
     for (const edit of p.edits) {
       check(Array.isArray(edit) && edit.length===4 && typeof edit[0]==="string" && (Object.hasOwn(tables,edit[0]) || archives.has(edit[0]) || Object.hasOwn(actors,edit[0])) &&
         typeof edit[1]==="string" && typeof edit[2]==="string" && Number.isFinite(edit[3]),"Invalid field edit.");
@@ -669,13 +674,24 @@ function createCombatTools(data) {
         check(/^shape\/(0|[1-9]\d*)$/.test(edit[1]) && Object.hasOwn(shapeFields,edit[2]),"Invalid collision edit.");
       } else if (Object.hasOwn(actors,edit[0])) {
         const [path,id,field,value]=edit;
-        check(field==="Harder" && (value===0 || value===1) && actors[path].branches.some(([pc])=>String(pc)===id),
-          "Invalid enemy script check in "+path);
+        if (field==="Harder") {
+          check((value===0 || value===1) && actors[path].branches.some(([pc])=>String(pc)===id),
+            "Invalid enemy script check in "+path);
+        } else {
+          const base=actors[path].pacing?.[id];
+          check(base && Object.hasOwn(actors[path].pacing,id) && Object.hasOwn(base,field),"Invalid enemy script timing in "+path);
+          const key=path+" PC "+id;
+          if (!times.has(key)) times.set(key,{...base});
+          times.get(key)[field]=checkTime(value);
+        }
       }
       const key = JSON.stringify(edit.slice(0,3));
       check(!seen.has(key),"Duplicate field edit.");
       seen.add(key);
     }
+    for (const [key,row] of times)
+      check(row.RegularMin<=row.RegularMax && (row.HardFixed || row.HardMin<=row.HardMax),
+        key+" · Minimum time exceeds maximum.");
     return p;
   }
   function merge(left,right,choose) {
@@ -709,7 +725,7 @@ function createCombatTools(data) {
     return validate(p);
   }
   function enemyFiles(p) {
-    return [...new Set([...p.enemies,...p.edits.filter(e=>e[2]==="Harder" && Object.hasOwn(actors,e[0])).map(e=>e[0])])];
+    return [...new Set([...p.enemies,...p.edits.filter(e=>isScript(...e)).map(e=>e[0])])];
   }
   function targets(p) {
     validate(p);
@@ -733,6 +749,7 @@ function createCombatTools(data) {
   }
   const encounterSheets={
     ...Object.fromEntries(Object.entries(systemFields).map(([name,fields])=>[name,Object.keys(fields)])),
+    pacing:["RegularMin","RegularMax","HardFixed","HardMin","HardMax"],
     hitboxes:Object.keys(shapeFields),
     windows:["Start","End","Param1","Param2","Param3","Param4"],
     events:["Frame","Param1","Param2","Param3","Param4"],
@@ -750,6 +767,16 @@ function createCombatTools(data) {
   function csvTable(original,p,name,scenes) {
     validate(p);
     const edits=new Map(p.edits.map(e=>[editKey(...e),e])), records=new Map();
+    if (name==="pacing") {
+      for (const [path,actor] of Object.entries(actors)) {
+        for (const [id,base] of Object.entries(actor.pacing || {})) {
+          const action=actor.branches.find(([pc])=>String(pc)===id)[1] || "routine";
+          records.set("pacing/"+path+"#"+id+" "+action,{name:path,id,action,fields:Object.keys(base),base:k=>base[k],
+            field:(k,value)=>checkTime(value ?? edits.get(editKey(path,id,k))?.[3] ?? base[k])});
+        }
+      }
+      return {fields:encounterSheets.pacing,records,edits};
+    }
     if (Object.hasOwn(encounterSheets,name)) {
       for (const [path,rows] of scenes || []) {
         if (!archives.has(path)) continue;
@@ -771,6 +798,24 @@ function createCombatTools(data) {
         base:k=>base.field(id,k)*(name==="enmp" && k==="Experience" ? p.exp : 1)});
     }
     return {fields,records,edits};
+  }
+  function scalePacing(p,paths,action,side,percent) {
+    const {records,edits}=csvTable(null,p,"pacing"), changes=[];
+    check(["regular","harder","both"].includes(side),"Choose regular, harder or both.");
+    check(Number.isInteger(percent) && percent>=1 && percent<=1000,"Choose 1 to 1000 percent.");
+    const selected=new Set(paths);
+    let matched=0;
+    for (const [label,row] of records) {
+      if (!selected.has(row.name) || action!=="all" && action!==row.action) continue;
+      matched++;
+      for (const k of row.fields) {
+        if (side!=="both" && k.startsWith("Hard")!==(side==="harder")) continue;
+        const before=row.field(k), after=checkTime(Math.max(1,Math.round(before*percent/100)));
+        if (before!==after) setCell(edits,changes,label,row,k,before,after);
+      }
+    }
+    check(matched,"No matching timing rows. Check your action and file filters.");
+    return {...finishEdits(p,null,edits,changes),matched};
   }
   function setCell(edits,changes,label,row,k,before,after) {
     const key=editKey(row.name,row.id,k);
@@ -1101,7 +1146,7 @@ function createCombatTools(data) {
     check(isModel(path) && rows?.size,"No collision shapes in "+path);
     const edits=new Map();
     for (const [file,id,key,value] of p.edits) {
-      if (file!==path || key==="Harder") continue;
+      if (file!==path || isScript(path,id)) continue;
       check(rows.has(id),"Unknown collision row "+id);
       edits.set(id+"/"+key,rows.get(id).field(key,value,true));
     }
@@ -2682,6 +2727,25 @@ function createCombatTools(data) {
   // Script addresses count 16-bit words after the 16-byte header.
   const at = pc => 16 + pc*2;
   const rankOffset = i=>at(24785+16*i), glowOffset=at(1091);
+  // Timed comparisons push a regular range after the jump and a fixed time
+  // or second range at its target. Always take offsets from the verified source.
+  function pacingOffsets(path,script) {
+    const rows=new Map(), word=pc=>script.getUint16(at(pc),true);
+    for (const [id,base] of Object.entries(actors[path].pacing || {})) {
+      const pc=Number(id), regular=pc+2, hard=regular+word(pc+1);
+      const offsets={RegularMin:regular,RegularMax:regular+3};
+      if (base.HardFixed) offsets.HardFixed=hard;
+      else Object.assign(offsets,{HardMin:hard,HardMax:hard+3});
+      check(word(pc)===0x47 && [10,12].includes(hard-regular),"Unexpected timed branch in "+path);
+      for (const [key,start] of Object.entries(offsets)) {
+        const offset=at(start+1);
+        check(word(start)===0x10 && script.getFloat32(offset,true)===base[key],"Unexpected "+key+" in "+path);
+        offsets[key]=offset;
+      }
+      rows.set(id,offsets);
+    }
+    return rows;
+  }
   async function recover(read,paths,modified) {
     const p=blank(), pending=new Set();
     for (const path of paths) {
@@ -2714,6 +2778,12 @@ function createCombatTools(data) {
           const {ordinal,helper,branches}=actors[path];
           const base=member(original,ordinal);
           const script=new DataView(bytes.buffer,bytes.byteOffset+base.byteOffset,base.byteLength);
+          for (const [id,offsets] of pacingOffsets(path,base)) {
+            for (const [k,offset] of Object.entries(offsets)) {
+              const value=script.getFloat32(offset,true);
+              if (value!==base.getFloat32(offset,true)) file.edits.push([path,id,k,value]);
+            }
+          }
           if (script.getUint32(at(helper+12),true)===0xfd) file.enemies.push(path);
           for (const [pc] of branches) {
             if (script.getUint32(at(pc-3),true)!==256) continue;
@@ -2744,6 +2814,9 @@ function createCombatTools(data) {
     } else if (Object.hasOwn(actors,path) && enemyFiles(p).includes(path)) {
       const {ordinal,helper,branches} = actors[path];
       const script = member(view,ordinal);
+      const times=pacingOffsets(path,script);
+      for (const [file,id,k,value] of p.edits)
+        if (file===path && times.has(id) && k!=="Harder") script.setFloat32(times.get(id)[k],value,true);
       const standard=p.enemies.includes(path);
       check(script.getUint32(at(helper+12),true)===0xff,"Unexpected difficulty reader in "+path);
       if (standard) script.setUint16(at(helper+12),0xfd,true);
@@ -2813,7 +2886,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,driveCommands,driveCase,runDrive,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,driveCommands,driveCase,runDrive,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -2844,6 +2917,8 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--scale-hitboxes" ? out && (extra.length===3 || extra.length===4 && extra[3].endsWith(".json")) &&
         /^\d+$/.test(extra[0]) && /^\d+$/.test(extra[1]) && (extra[2]==="preview" || extra[2].endsWith(".json")) :
       recipe==="--motion" ? out && (extra.length===1 || extra.length===2 && extra[1].endsWith(".json")) :
+      recipe==="--scale-pacing" ? out && (extra.length===3 || extra.length===4 && extra[3].endsWith(".json")) &&
+        /^\d+$/.test(extra[1]) && (extra[2]==="preview" || extra[2].endsWith(".json")) :
       recipe==="--shift-motion" ? out && (extra.length===4 || extra.length===5 && extra[4].endsWith(".json")) &&
         /^-?\d+$/.test(extra[2]) && (extra[3]==="preview" || extra[3].endsWith(".json")) :
       (recipe==="--abilities" || recipe==="--routes" || recipe==="--attacks" || recipe==="--movement" || recipe==="--objects") ? !extra.length && (!out || out.endsWith(".json")) :
@@ -2862,7 +2937,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --drive case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --drive case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -2973,6 +3048,16 @@ if (typeof require === "function" && require.main===module) {
           console.log("Saved",report.changes.length,"field changes to",output,
             "after scanning",report.filesScanned,"motion files.");
         }
+      }
+    } else if (recipe==="--scale-pacing") {
+      const [side,percent,output,input]=extra;
+      const {changes,matched,recipe:next}=Combat.scalePacing(input ? readRecipe(input) : Combat.blank(),
+        Object.keys(Combat.data.actors),out,side,Number(percent));
+      if (output==="preview") console.log(JSON.stringify({matched,changes},null,2));
+      else {
+        if (!changes.length) throw Error("No timing changes. No file written.");
+        fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
+        console.log(changes.length,"timing edits written to",output);
       }
     } else if (recipe==="--hitboxes" || recipe==="--scale-hitboxes") {
       if (!Combat.archivePaths.includes(out) || !Combat.isModel(out)) throw Error("Choose a supported obj model.");
@@ -3123,7 +3208,8 @@ if (typeof require === "function" && require.main===module) {
         name=Combat.csvName(text);
       }
       let scenes;
-      if (Object.hasOwn(Combat.encounterSheets,name)) scenes=await loadScenes(name);
+      if (name==="pacing") scenes=new Map();
+      else if (Object.hasOwn(Combat.encounterSheets,name)) scenes=await loadScenes(name);
       else original=await Combat.source(read,Combat.battle);
       if (recipe==="--export-csv") {
         fs.writeFileSync(extra[0],Combat.exportCsv(original,p,name,scenes),{flag:"wx"});
@@ -3157,8 +3243,8 @@ if (typeof require === "function" && require.main===module) {
     } else if (recipe==="--inspect") {
       if (Object.hasOwn(Combat.data.actors,out)) {
         await Combat.source(read,out);
-        const {ids,branches}=Combat.data.actors[out];
-        console.log(JSON.stringify({path:out,object:Number(ids),checks:branches.map(([pc,action,effect])=>({pc,action,effect}))},null,2));
+        const {ids,branches,pacing}=Combat.data.actors[out];
+        console.log(JSON.stringify({path:out,object:Number(ids),checks:branches.map(([pc,action,effect])=>({pc,action,effect,pacing:pacing?.[pc]}))},null,2));
         return;
       }
       if (!Combat.archivePaths.includes(out)) throw Error("Choose 03system.bin, 00objentry.bin or a supported model, motion, room, mission or enemy script path.");

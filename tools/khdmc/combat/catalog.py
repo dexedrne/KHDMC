@@ -21,8 +21,24 @@ for path, a in ACTORS.items():
     if a['category'] != 'enemy':
         continue
     sites = SITES[a['routine_group']]
+    pacing = {}
+    for site in sites:
+        if not site['other_arm'].startswith('Range '):
+            continue
+        pc = int(site['branch_pc'])
+        assert site['jump_if'] == '==' and int(site['other_pc']) == pc + 2
+        low, high = map(int, site['other_arm'].removeprefix('Range ').split('–'))
+        row = pacing[str(pc)] = dict(RegularMin=low, RegularMax=high)
+        kind, values = site['matching_arm'].split()
+        if kind == 'Fixed':
+            row['HardFixed'] = int(values)
+        else:
+            assert kind == 'Range'
+            row['HardMin'], row['HardMax'] = map(int, values.split('–'))
     actors[path] = dict(ids=a['object_ids'], ordinal=int(a['ordinal']), helper=int(a['helper_pc']),
                         branches=[[int(s['branch_pc']), s['action'], s['matching_arm']] for s in sites])
+    if pacing:
+        actors[path]["pacing"] = pacing
 # Headerless enemy levels, 6 words per row. Preserve the last word.
 tables = dict(TABLES, lvpm=[12, {"HpPercent": [0, "<H"], "Strength": [2, "<H"], "Defense": [4, "<H"],
                               "MaxStrength": [6, "<H"], "MinStrength": [8, "<H"]}])
