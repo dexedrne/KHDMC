@@ -1,0 +1,14 @@
+{
+  "points": 298,
+  "chain": {
+    "player": 1,
+    "air": true,
+    "extraItems": [270],
+    "presses": [{"frame": 0}],
+    "contact": {}
+  },
+  "events": [
+    {"frame": 7, "action": "wait", "expect": [298, "Base", 0, 0]},
+    {"frame": 40, "action": "Wisdom", "expect": [0, "Wisdom", 2160, 1]}
+  ]
+}

@@ -87,6 +87,60 @@ async function test() {
   assert.throws(()=>blades.keybladeIndex("all","other"));
   await assert.rejects(blades.keybladePack(read,"all","modified"),/No matching/);
   const catalog=createCombatTools(require("../tools/khdmc/combat/catalog.js"));
+  {
+    const table=(count,stride)=>{
+      const b=Buffer.alloc(8+count*stride);
+      b.writeUInt32LE(count,4);
+      return b;
+    };
+    const cmd=table(6,48),sstm=Buffer.alloc(388);
+    for (const [i,id] of [6,7,673,11,12,13].entries()) {
+      const k=8+48*i;
+      cmd.writeUInt16LE(id,k);
+      cmd.writeUInt16LE(4,k+2);
+      cmd.writeInt16LE(i+1,k+4);
+      cmd[k+28]=[3,4,4,4,5,9][i];
+    }
+    [0.75,0.2,600,0.5,12,15,2].forEach((n,i)=>sstm.writeFloatLE(n,104+i*4));
+    sstm.writeInt32LE(5,148);
+    sstm.writeInt32LE(6,152);
+    sstm.writeInt32LE(10,172);
+    const at=table(158,48),drops=table(3,24),form=table(3,8);
+    at[8+157*48+41]=12;
+    drops[8+2*24+10]=2;
+    for (const [i,pts] of [10,5,0].entries()) {
+      form[8+i*8]=97+i;
+      form[9+i*8]=[25,10,0][i];
+      form.writeInt32LE(pts,12+i*8);
+    }
+    const data=entries=>new DataView(Uint8Array.from(bar(entries)).buffer);
+    const original=data([["atkp",at],["przt",drops],["fmlv",form]]);
+    const scenes=new Map([[system,catalog.encounter(system,data([["cmd",cmd],["pref",bar([["sstm",sstm]])]]))]]);
+    const run=(input,edits=[])=>catalog.runDrive(original,scenes,{...catalog.blank(),edits},input);
+    const test=require("../tools/khdmc/combat/drive.json");
+    const tune=require("../tools/khdmc/combat/drive-tuning.json");
+    const anti=require("../tools/khdmc/combat/anti.json");
+    assert.equal(run(test).steps[1].result,"Need 4 bars");
+    assert.deepEqual(run(test,tune.edits).failed,[]);
+    assert.deepEqual(run(anti).failed,[]);
+    assert.equal(run(anti).steps[2].result,"Anti locked");
+    assert.equal(run(anti,[["fmlv","0","Unk1",0]]).steps[0].form,"Valor");
+    assert.equal(run({...anti,seed:30000}).steps[0].form,"Valor");
+    assert.equal(run({...anti,points:299}).steps[0].roll,undefined);
+    const entry={frame:0,action:"Final"},hit={frame:0,action:"hit",row:157,count:3};
+    const full={points:900,anti:12,events:[entry,{frame:10,action:"wait",relaxed:true}]};
+    assert.deepEqual(run(full).steps[1].actual,[400,"Final",1795,2]);
+    assert.equal(run({boss:true,charging:true,events:[hit]}).steps[0].points,72);
+    assert.equal(run({events:[hit]},[[system,"sstm/0","DriveEnemy",0.4]]).steps[0].points,12);
+    assert.equal(run({bars:3,points:295,events:[hit]}).steps[0].points,300);
+    assert.deepEqual(run({...full,events:[entry,hit]},[[system,"sstm/0","DriveTime",1]]).steps[1].actual,[418,"Base",0,2]);
+    assert.throws(()=>run(full,[[system,"cmd/12","Argument",1]]),/command/);
+    assert.throws(()=>run(full,[["fmlv","0","Unk1",101]]),/percentage/);
+    for (const bad of [{bars:2},{points:901},{anti:-1},{boss:1},{level:0},{seed:0},{seed:2**32},
+      {events:[]},{chain:{presses:[{frame:0}]}},{events:[{...entry,action:"Anti"}]},{events:[{...hit,row:158}]},
+      {events:[{...entry,expect:[0,"Final"]}]},{events:[{...hit,frame:1},entry]}])
+      assert.throws(()=>run({...full,...bad}));
+  }
   const replacements=catalog.keybladeIndex("all","modified");
   assert.equal(replacements.models,36);
   assert.equal(replacements.entries.length,78);

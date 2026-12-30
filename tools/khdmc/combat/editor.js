@@ -312,6 +312,7 @@
     if (page==="abilityPage") loadAbilities();
     if (page==="chainPage") loadChain();
     if (page==="incomingPage") loadIncoming();
+    if (page==="drivePage") loadDrive();
     if (page==="mpPage") loadMp();
     if (page==="volleyPage") loadVolley();
     if (page==="objectPage") {
@@ -587,7 +588,7 @@
       note.textContent=Combat.remedies[id]+" · Flag1 is the recovery percentage. 255 restores a full bar without Item Boost. Flag0 bit 1 extends the effect to the party.";
       if (edited?.magc) links.append(objectButton("Add to MP test",()=>addMpAction(id)));
     } else if (id==="sstm/0") {
-      note.textContent="These settings affect every user of each ability. DriveBerserkAttack adds Strength. ComboDamageUp is a percentage per swing for ground and air. ReactionDamageUp and ElementUp are percentages per copy. Damage Control uses DefenseMaster as the HP fraction per copy and DefenseMasterRatio as the percent of damage taken. MpHaste, MpHastera and MpHastega add to the charge rate. DamageAspir gives MP per full HP bar lost, per copy. ItemUp adds a percentage per Item Boost. MpToMpDrive removes charge units per MP restored by items.";
+      note.textContent="These settings affect every user of each ability. DriveBerserkAttack adds Strength. ComboDamageUp is a percentage per swing for ground and air. ReactionDamageUp and ElementUp are percentages per copy. Damage Control uses DefenseMaster as the HP fraction per copy and DefenseMasterRatio as the percent of damage taken. MpHaste, MpHastera and MpHastega add to the charge rate. DamageAspir gives MP per full HP bar lost, per copy. ItemUp adds a percentage per Item Boost. MpToMpDrive removes charge units per MP restored by items. DriveEnemy scales gauge gain from ordinary enemies. MpDriveRate scales gains during MP Charge. DriveTime sets frames per bar. DriveTimeRelax scales time outside combat. ChangeTimeAddRate and ChangeTimeSubRate adjust form time from orbs and hits. ChangeTimeEnemy scales the cost of hits on ordinary enemies.";
     } else if (id.startsWith("cmd/")) {
       note.textContent="Command edits apply to every use. Linked items only show references from the item table.";
     } else {
@@ -1700,6 +1701,142 @@
     $("record").value="magi/"+(level-1)*2;
     recordFields();
   };
+  let driveRun,driveChain;
+  const driveKeys=["bars","points","level","anti","seed","boss","charging"];
+  const driveControl=k=>$("d"+k[0].toUpperCase()+k.slice(1));
+  const driveActions={hit:"Hit",drop:"Drop",small:"Small orb",big:"Big orb",wait:"Wait",revert:"Revert"};
+  for (const name of Object.keys(Combat.driveCommands)) if (name!=="Anti") driveActions[name]=name;
+  function driveRow(e) {
+    const tr=testRow($("driveInputs"),e,{frame:"Frame",row:"Attack or drop row",count:"Count",relaxed:"Field mode"},"Drive event",runDrive);
+    const select=node("select");
+    select.setAttribute("aria-label","Drive action");
+    for (const [id,label] of Object.entries(driveActions)) select.add(new Option(label,id));
+    select.value=e.action;
+    tr.insertCell(1).append(select);
+    tr.expect=e.expect;
+    return tr;
+  }
+  function setDrive(c) {
+    for (const k of driveKeys) driveControl(k)[typeof c[k]==="boolean" ? "checked" : "value"]=c[k];
+    driveChain=c.chain;
+    $("driveInputs").replaceChildren();
+    c.events.forEach(driveRow);
+    runDrive();
+  }
+  function loadDrive() {
+    const ready=!!original && scenes.has(Combat.system);
+    $("noDrive").hidden=ready;
+    $("drivePanel").hidden=!ready;
+    if (!ready) return;
+    if ($("driveInputs").rows.length) runDrive();
+    else setDrive(Combat.driveCase({points:300,events:[{frame:0,action:"Valor"},{frame:60,action:"hit",row:157},
+      {frame:90,action:"big"},{frame:240,action:"wait"}]}));
+  }
+  function compareDrive(input) {
+    return {input,original:Combat.runDrive(original,scenes,Combat.blank(),input),edited:Combat.runDrive(original,scenes,recipe,input)};
+  }
+  function runDrive() {
+    const body=$("driveInputs"),message=$("driveStatus");
+    driveRun=null;
+    $("driveAdd").disabled=body.rows.length>=64;
+    $("driveDetach").hidden=!driveChain;
+    $("driveSource").textContent=driveChain ? driveChain.presses.length+" saved combo presses" :
+      "Use Test Drive gain in Combo chains to include projected hits.";
+    for (const id of ["driveTimeline","driveCosts","driveOdds"]) $(id).replaceChildren();
+    try {
+      const events=testInputs(body).map((values,i)=>{
+        const tr=body.rows[i],action=tr.querySelector("select").value;
+        const row=action==="hit" || action==="drop", multiple=row || action==="small" || action==="big";
+        tr.querySelector("button").disabled=body.rows.length===1;
+        tr.querySelector("[name=row]").disabled=!row;
+        tr.querySelector("[name=count]").disabled=!multiple;
+        return {...values,action,row:row ? values.row : null,count:multiple ? values.count : 1,expect:tr.expect};
+      });
+      const input={events,chain:driveChain};
+      for (const k of driveKeys) {
+        const el=driveControl(k);
+        input[k]=el.type==="checkbox" ? el.checked : el.valueAsNumber;
+      }
+      driveRun=compareDrive(Combat.driveCase(input));
+      const {steps,failed}=driveRun.edited,checks=steps.filter(s=>s.matches!==null).length;
+      message.className=failed.length ? "warn" : "accent";
+      message.textContent=failed.length ? "Failed Drive checks at events "+failed.join(", ") :
+        checks ? "Drive checks passed · "+checks : "No Drive checks set.";
+    } catch(e) {
+      message.className="warn";
+      message.textContent=e.message;
+    }
+    for (const id of ["saveDrive","saveDriveRun","drivePin"]) $(id).disabled=!driveRun;
+    if (driveRun) paintDrive(driveRun);
+  }
+  function paintDrive({input,original,edited}) {
+    const diff=(a,b)=>a===b ? b : a+" → "+b;
+    if (input.chain) $("driveSource").textContent+=" · "+diff(original.contacts,edited.contacts)+" hits through last event";
+    const costs=$("driveCosts"), odds=$("driveOdds");
+    costs.append(node("small","Bar costs"));
+    for (const [name,id] of Object.entries(Combat.driveCommands))
+      costs.append(objectButton(name+" "+diff(original.costs[name],edited.costs[name]),()=>goToSystem("cmd/"+id)));
+    costs.append(objectButton("Gauge settings",()=>goToSystem("sstm/0")));
+    odds.append(node("small","Anti chances"));
+    for (const r of edited.chances) {
+      odds.append(objectButton(r.points+"+ pts",()=>goToBattle("fmlv",r.row,"Exp")),
+        objectButton(r.percent+"%",()=>goToBattle("fmlv",r.row,"Unk1")));
+    }
+    for (const [i,s] of edited.steps.entries()) {
+      const tr=$("driveTimeline").insertRow(),event=tr.insertCell(),{row,action}=input.events[i];
+      event.append(node("strong",s.frame));
+      if (row!==null) {
+        const hit=action==="hit";
+        event.append(node("br"));
+        event.append(objectButton(driveActions[action]+" "+row,()=>goToBattle(hit ? "atkp" : "przt",
+          String(row),hit ? "DriveDrain" : "BigDriveOrbs")));
+      } else event.append(node("small",driveActions[action]));
+      if (s.matches===false) event.append(node("small","Failed","warn"));
+      for (const r of [original.steps[i],s]) {
+        const cell=tr.insertCell(),track=node("div",undefined,"track"),fill=node("i");
+        const form=r.form!=="Base";
+        cell.append(node("strong",form ? r.form+" · "+r.actual[2]+"f" : r.points+" pts"),track);
+        fill.style.width=100*(form ? r.left/r.total : r.points/edited.cap)+"%";
+        track.append(fill);
+        cell.append(node("small",(form ? r.points+" pts · " : "")+"Anti "+r.anti));
+        if (r.contacts) cell.append(node("small","Combo hits "+r.contacts));
+        if (r.drain!==undefined) cell.append(node("small","Drain "+r.drain+" × "+input.events[i].count));
+        if (r.drop) cell.append(node("small",r.drop[0]+" small · "+r.drop[1]+" big"));
+        if (r.roll) cell.append(node("small","Roll "+r.roll.value+" · "+r.roll.chance+"%"));
+        if (r.result!==action) cell.append(node("small",r.result,"warn"));
+      }
+    }
+  }
+  $("driveInputs").oninput=$("driveSetup").oninput=runDrive;
+  $("driveAdd").onclick=()=>{
+    const last=$("driveInputs").lastChild.querySelector("[name=frame]").valueAsNumber;
+    const tr=driveRow({frame:(last || 0)+60,action:"wait",row:null,count:1,relaxed:false,expect:null});
+    runDrive();
+    tr.querySelector("select").focus();
+  };
+  $("driveLink").onclick=()=>{
+    const fresh=!$("driveInputs").rows.length;
+    const end=Math.max(...[chainRun.original,chainRun.edited].map(r=>r.contact.hits.at(-1)?.frame ?? 0));
+    driveChain=chainRun.input;
+    if (fresh) setDrive(Combat.driveCase({chain:driveChain,charging:!!driveChain.charging,events:[{frame:end,action:"wait"}]}));
+    else $("dCharging").checked=!!driveChain.charging;
+    show("drivePage");
+  };
+  $("driveDetach").onclick=()=>{driveChain=undefined;runDrive();};
+  for (const id of ["driveClear","drivePin"]) $(id).onclick=()=>{
+    for (const tr of $("driveInputs").rows)
+      tr.expect=id==="drivePin" ? driveRun.edited.steps[tr.sectionRowIndex].actual : null;
+    runDrive();
+  };
+  $("saveDrive").onclick=()=>json("drive.json",driveRun.input);
+  $("saveDriveRun").onclick=()=>json("drive-results.json",driveRun);
+  input("openDrive","driveFile",async ([file])=>{
+    if (file.size>524288) throw Error("Drive test exceeds 512 KiB.");
+    const c=Combat.driveCase(JSON.parse(await file.text()));
+    compareDrive(c);
+    setDrive(c);
+    status("Drive test loaded. Recipe unchanged.");
+  });
   const mpActions=()=>[
     ...edited.magc.ids.map(id=>{
       const get=k=>edited.magc.field(id,k);

@@ -1,0 +1,11 @@
+{
+  "points": 507,
+  "anti": 10,
+  "seed": 1,
+  "events": [
+    {"frame": 0, "action": "Valor", "expect": [0, "Anti", 3600, 5]},
+    {"frame": 60, "action": "big", "count": 3, "expect": [0, "Anti", 3432, 5]},
+    {"frame": 65, "action": "revert", "expect": [0, "Anti", 3427, 5]},
+    {"frame": 90, "action": "revert", "relaxed": true, "expect": [0, "Base", 0, 5]}
+  ]
+}

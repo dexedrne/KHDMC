@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.50
+KHDMC Combat Tools 1.51
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -481,6 +481,68 @@ height in cm. A recipe may come last. The JSON report includes the
 shapes and, with a target, the overlap result. --copy-spell takes two
 magi rows and fire, blizzard, thunder, cure, magnet, reflect or all.
 Use preview or a new JSON filename, then an optional input recipe.
+
+Test Drive and Anti Form
+------------------------
+
+1. Open a compatible folder with 00battle.bin and 03system.bin. In
+   Drive, open examples/drive.json as a test. Attack row 157 earns
+   nine points, leaving 297. Wisdom needs four bars on this setup.
+2. Open examples/drive-tuning.json as a recipe. The hit now earns
+   twelve points and Wisdom costs three bars. On frame 1 the gauge
+   empties and Wisdom starts with 2160 frames. Two hits shorten the
+   form, a drop restores time and the form expires on frame 2137.
+3. Use the cost buttons, Gauge settings or Anti chances to edit the
+   source rows. Use edited results to save new expectations in a test.
+   Save the recipe separately to keep the table edits.
+4. Clear the recipe and open examples/anti.json. With ten Anti points
+   and seed 1, Valor rolls 0 against a 25% chance. Anti takes the
+   remaining gauge. Orbs shorten it and revert is locked until Field.
+
+For a combo, include obj/P_EX100.mset and obj/W_EX010.mset. Load
+examples/drive-chain.json with the tuning recipe, or choose Test Drive
+gain on the Combo chains hit timeline. Five contacts earn two points
+because each gain rounds down separately. The chain is saved with the
+test. Drive recalculates contacts for each recipe, including hits on
+the action frame before that action. Detach combo removes these hits.
+
+Drive test format
+
+- bars (3–9, default 9), points (0 to bars x 100, default 0), level
+  (1–7, default 1 for all forms), anti (0–65535, default 0) and seed
+  (1–4294967295, default 1) are integers. boss and charging default
+  to false. Optional chain takes a combo test with contact enabled.
+  The Drive charging switch applies throughout, including the combo.
+- Supply 1–64 events in order. Each has a whole frame (0–999999) and
+  action. Ties run in list order. Use hit with a zero-based atkp row
+  or drop with a przt row. Both use the row number in row, not the
+  attack ID. small and big collect one or three points. These four
+  actions take an optional count (1–999). Other actions are wait,
+  revert, Valor, Wisdom, Limit, Master and Final.
+- relaxed (Field) applies from the preceding event through this action.
+  It scales elapsed time by DriveTimeRelax and prevents Anti entry.
+  The roll still advances. Optional expect checks [points, form,
+  frames left rounded up, Anti points]. Use "Base" outside a form.
+  The command line exits with 2 on mismatches and 1 on invalid input.
+
+Each bar holds 100 points. In Base, DriveDrain scales by DriveEnemy
+except on bosses. MP Charge scales hit and orb gain by MpDriveRate.
+A form starts with (level + 2) x DriveTime frames. Hits spend
+DriveDrain x ChangeTimeSubRate, scaled by ChangeTimeEnemy except on
+bosses. Orbs restore ChangeTimeAddRate frames per point up to the
+starting duration and subtract time in Anti.
+
+For eligible entries, the first form 6 row whose Exp is at most the
+current Anti points supplies the roll percentage (Unk1). Entry adds
+one Anti point after rolling. Anti spends its own command cost down
+to zero, subtracts AntiFormSubCount and starts with
+(AntiFormDriveCount + 1) x DriveTime frames. Final skips the roll
+and subtracts FinalFormSubCount.
+
+Entry and expiry are immediate. The test skips transition animations,
+party and mission restrictions. Linked combos project contacts only.
+They keep their moveset through form changes and skip enemy damage
+and combo expectations.
 
 Time recovery items
 -------------------
@@ -1327,6 +1389,8 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard preview
     node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard frost.json
     node combat.js "/path/to/mod" --export-csv magi spells.csv frost.json
+    node combat.js "/path/to/mod" --drive ../examples/drive.json ../examples/drive-tuning.json
+    node combat.js "/path/to/mod" --drive ../examples/anti.json
     node combat.js "/path/to/mod" --mp ../examples/rescue.json ../examples/early-items.json
     node combat.js "/path/to/mod" --mp ../examples/cure.json ../examples/party-heal.json
     node combat.js "/path/to/mod" --mp ../examples/casts.json ../examples/quick-charge.json
@@ -2070,7 +2134,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.50.0-GMod.zip
+extract KHDMC-Combat-Tools-1.51.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

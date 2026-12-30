@@ -274,7 +274,10 @@ function createCombatTools(data) {
     // 03system pref/sstm, 32-bit settings in builder/kh2params/tables.py order.
     sstm:{DriveBerserkAttack:[292,"i"],MpHaste:[296,"f"],MpHastera:[300,"f"],MpHastega:[304,"f"],
       DamageAspir:[344,"f"],ComboDamageUp:[312,"i"],ReactionDamageUp:[316,"i"],ElementUp:[340,"i"],
-      DefenseMaster:[380,"f"],DefenseMasterRatio:[384,"i"],ItemUp:[364,"i"],MpToMpDrive:[132,"f"]},
+      DefenseMaster:[380,"f"],DefenseMasterRatio:[384,"i"],ItemUp:[364,"i"],MpToMpDrive:[132,"f"],
+      DriveEnemy:[104,"f"],ChangeTimeEnemy:[108,"f"],DriveTime:[112,"f"],DriveTimeRelax:[116,"f"],
+      ChangeTimeAddRate:[120,"f"],ChangeTimeSubRate:[124,"f"],MpDriveRate:[128,"f"],
+      AntiFormDriveCount:[148,"i"],AntiFormSubCount:[152,"i"],FinalFormSubCount:[172,"i"]},
     // The growth groups above follow the on-disk float order.
     fmab:floats(Object.values(movementGroups.fmab).flat()),
     prty:floats(["WalkSpeed","RunSpeed","JumpHeight","TurnSpeed","HangHeight","HangMargin","StunTime",
@@ -1450,6 +1453,145 @@ function createCombatTools(data) {
     }
     const affected=magc.ids.filter(id=>commands.has(records.get("cmd/"+magc.field(id,"Command"))));
     return {...finishEdits(p,scenes,edits,changes),affected};
+  }
+  const driveCommands={Valor:6,Wisdom:7,Limit:673,Master:11,Final:12,Anti:13};
+  const driveForms=["Base",...Object.keys(driveCommands)];
+  function driveCase(input) {
+    const c=options(input,{bars:9,points:0,level:1,boss:false,charging:false,anti:0,seed:1,chain:undefined,events:[]});
+    const valid=(x,min,max)=>Number.isInteger(x) && x>=min && x<=max;
+    check(valid(c.bars,3,9) && valid(c.points,0,c.bars*100),"Choose 3–9 bars and start within the gauge.");
+    check(valid(c.level,1,7) && valid(c.anti,0,65535) && valid(c.seed,1,4294967295),
+      "Choose form level 1–7, Anti points 0–65535 and seed 1–4294967295.");
+    check(typeof c.boss==="boolean" && typeof c.charging==="boolean","Check the boss and MP Charge switches.");
+    if (c.chain!==undefined) {
+      c.chain=chainCase(c.chain);
+      check(c.chain.contact,"Enable hit preview for Drive.");
+      delete c.chain.contact.enemy;
+    }
+    check(Array.isArray(c.events) && c.events.length && c.events.length<=64,"Use 1 to 64 Drive events.");
+    let last=0;
+    c.events=c.events.map((event,i)=>{
+      const e=options(event,{frame:null,action:null,row:null,count:1,relaxed:false,expect:null});
+      const table=e.action==="hit" || e.action==="drop";
+      const gain=table || e.action==="small" || e.action==="big";
+      check(valid(e.frame,last,999999),"Event "+(i+1)+" needs a whole frame in sequence.");
+      check(gain || ["wait","revert",...driveForms.slice(1,6)].includes(e.action),"Choose a Drive action.");
+      check((table ? valid(e.row,0,65535) : e.row===null) && valid(e.count,1,gain ? 999 : 1) &&
+        typeof e.relaxed==="boolean","Check attack or drop row, count and field mode at event "+(i+1)+".");
+      const v=e.expect;
+      check(v===null || Array.isArray(v) && v.length===4 && valid(v[0],0,900) && driveForms.includes(v[1]) &&
+        valid(v[2],0,Number.MAX_SAFE_INTEGER) && valid(v[3],0,65599),"Expected Drive state needs points, form, frames and Anti points.");
+      last=e.frame;
+      return e;
+    });
+    return c;
+  }
+  function runDrive(original,scenes,p,input) {
+    const c=driveCase(input);
+    const {atkp,przt,fmlv}=tune(new DataView(original.buffer.slice(0)),validate(p));
+    const commands=csvTable(null,p,"cmd",scenes).records;
+    const field=csvTable(null,p,"sstm",scenes).records.get("sstm/0").field;
+    const costs={};
+    for (const [form,id] of Object.entries(driveCommands)) {
+      const row=commands.get("cmd/"+id);
+      check(row && row.field("Execute")===4 && row.field("Argument")===driveForms.indexOf(form),
+        "Check the Drive command for "+form+" (cmd/"+id+").");
+      costs[form]=row.field("Cost");
+    }
+    const chances=fmlv.ids.filter(row=>(fmlv.field(row,"Unk0")>>4)===6).map(row=>
+      ({row,points:fmlv.field(row,"Exp"),percent:fmlv.field(row,"Unk1")}));
+    check(chances.length && chances.every(r=>r.points>=0 && r.percent<=100),"Check form 6 Anti thresholds and percentages.");
+    const hits=c.chain ? runChain(original,scenes,p,{...c.chain,charging:c.charging}).contact.hits : [];
+    const cap=c.bars*100,steps=[],failed=[];
+    let points=c.points,form="Base",left=0,total=0,anti=c.anti,seed=c.seed,last=0,cursor=0;
+    function revert() {
+      form="Base";
+      left=total=0;
+    }
+    function advance(frame,relaxed) {
+      left-=(frame-last)*(relaxed ? field("DriveTimeRelax") : 1);
+      if (left<=0) revert();
+      last=frame;
+    }
+    function gain(n,count) {
+      const each=Math.floor(n*(c.charging ? field("MpDriveRate") : 1));
+      points=Math.min(cap,points+each*count);
+    }
+    function strike(drain,count) {
+      const cost=drain*field("ChangeTimeSubRate")*(c.boss ? 1 : field("ChangeTimeEnemy"));
+      while (count && form!=="Base") {
+        left-=cost;
+        if (left<=0) revert();
+        count--;
+      }
+      if (count) gain(drain*(c.boss ? 1 : field("DriveEnemy")),count);
+    }
+    function orbs(size,count) {
+      const add=size*field("ChangeTimeAddRate");
+      if (form!=="Base" && form!=="Anti") {
+        left=Math.min(total,left+add*count);
+        return;
+      }
+      if (form==="Anti" && add>0) {
+        const used=Math.min(count,Math.ceil(left/add));
+        left-=used*add;
+        count-=used;
+        if (left<=0) revert();
+      }
+      if (form==="Base") gain(size,count);
+    }
+    for (const [i,{frame,action,row,count,relaxed,expect}] of c.events.entries()) {
+      const start=cursor;
+      while (cursor<hits.length && hits[cursor].frame<=frame) {
+        const hit=hits[cursor++];
+        advance(hit.frame,relaxed);
+        strike(hit.drive,1);
+      }
+      advance(frame,relaxed);
+      const key=String(row);
+      let result=action,roll,drain,drop;
+      if (action==="hit") {
+        check(atkp.ids.includes(key),"Unknown attack row "+key+".");
+        drain=atkp.field(key,"DriveDrain");
+        strike(drain,count);
+      } else if (action==="drop") {
+        check(przt.ids.includes(key),"Unknown drop row "+key+".");
+        drop=[przt.field(key,"SmallDriveOrbs")*count,przt.field(key,"BigDriveOrbs")*count];
+        orbs(1,drop[0]);
+        orbs(3,drop[1]);
+      } else if (action==="small" || action==="big") orbs(action==="big" ? 3 : 1,count);
+      else if (action==="revert") {
+        if (form==="Base") result="No form";
+        else if (form==="Anti" && !relaxed) result="Anti locked";
+        else revert();
+      } else if (action!=="wait") {
+        if (form!=="Base") result="In form";
+        else if (points<costs[action]*100) result="Need "+costs[action]+" bars";
+        else {
+          form=action;
+          if (form==="Final") anti=Math.max(0,anti-field("FinalFormSubCount"));
+          else {
+            const chance=chances.find(r=>anti>=r.points);
+            // The script rolls before adding a point. Field entries advance the seed too.
+            seed=Math.imul(seed,0x10dcd)>>>0;
+            roll={value:Math.floor(seed/0x28f5c29),chance:chance?.percent ?? 0,row:chance?.row};
+            anti++;
+            if (!relaxed && roll.value<roll.chance) {
+              form=result="Anti";
+              anti=Math.max(0,anti-field("AntiFormSubCount"));
+            }
+          }
+          points=Math.max(0,points-costs[form]*100);
+          total=left=(form==="Anti" ? field("AntiFormDriveCount")+1 : c.level+2)*field("DriveTime");
+          check(left>0 && left<=Number.MAX_SAFE_INTEGER,"Check DriveTime and AntiFormDriveCount.");
+        }
+      }
+      const actual=[points,form,Math.ceil(left),anti];
+      const matches=expect===null ? null : actual.every((n,j)=>n===expect[j]);
+      if (matches===false) failed.push(i+1);
+      steps.push({frame,action,result,points,form,left,total,anti,roll,drain,drop,contacts:cursor-start,actual,matches});
+    }
+    return {cap,costs,chances,contacts:cursor,steps,failed};
   }
   const cureForms=["Base","Wisdom","Master","Final"];
   const remedies={"item/1":"Potion","item/2":"Hi-Potion","item/3":"Ether","item/4":"Elixir",
@@ -2671,7 +2813,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,driveCommands,driveCase,runDrive,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -2686,7 +2828,7 @@ if (typeof require === "function" && require.main===module) {
     const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
     const attackAction=recipe==="--remap-attack" ? "remap" : recipe==="--scale-attack" ? "scale" : null;
     const attackOutput=attackAction==="remap" ? 2 : 1;
-    const valid=(recipe==="--chain" || recipe==="--mp" || recipe==="--volley" || recipe==="--spread" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
+    const valid=(recipe==="--drive" || recipe==="--chain" || recipe==="--mp" || recipe==="--volley" || recipe==="--spread" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
       recipe==="--spell-view" ? out && /^\d+$/.test(extra[1]) && /^\d+$/.test(extra[2]) &&
         ([3,7].includes(extra.length) || [4,8].includes(extra.length) && extra.at(-1).endsWith(".json")) &&
         extra.slice(3,extra.length%2 ? extra.length : -1).every(v=>v.trim() && Number.isFinite(Number(v))) :
@@ -2720,7 +2862,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --drive case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -2770,12 +2912,13 @@ if (typeof require === "function" && require.main===module) {
       const result=simulate(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),input);
       console.log(JSON.stringify(result,null,2));
       if (recipe!=="--spread" && result.failed.length) process.exitCode=2;
-    } else if (recipe==="--chain") {
+    } else if (recipe==="--chain" || recipe==="--drive") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
-      const test=Combat.chainCase(readRecipe(out));
-      const required=test.contact ? [Combat.chainMotion,Combat.chainWeapon] : [Combat.chainMotion];
+      const drive=recipe==="--drive",test=(drive ? Combat.driveCase : Combat.chainCase)(readRecipe(out));
+      const chain=drive ? test.chain : test;
+      const required=!chain ? [] : chain.contact ? [Combat.chainMotion,Combat.chainWeapon] : [Combat.chainMotion];
       for (const path of required) scenes.set(path,Combat.encounter(path,await Combat.source(read,path)));
-      const result=Combat.runChain(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),test);
+      const result=(drive ? Combat.runDrive : Combat.runChain)(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),test);
       console.log(JSON.stringify(result,null,2));
       if (result.failed.length || result.contact?.failed.length) process.exitCode=2;
     } else if (recipe==="--abilities" || recipe==="--edit-ability") {

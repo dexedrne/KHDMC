@@ -274,6 +274,26 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 #spellCopy label{display:block;margin:12px 0}
 #recordFields input{margin:0;padding:5px;min-width:68px}
 #recordFields td:first-child{width:35%}#recordFields td{overflow-wrap:anywhere}#recordForm table{table-layout:fixed}#systemLinks{margin:10px 0}
+#drivePanel>.grid{margin-top:16px}
+#drivePanel .fields{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));align-items:end}
+#drivePanel .fields>*{min-width:0}
+#drivePanel td,#drivePanel th{padding:7px 3px;font-variant-numeric:tabular-nums}
+#drivePanel .list :is(button,input,select){padding:6px 3px;font-size:13px;margin:0}
+#driveInputs input[type=number]{appearance:textfield}
+#driveInputs input::-webkit-inner-spin-button{appearance:none}
+#driveInputs :disabled{opacity:.4}
+#drivePanel .list table{table-layout:fixed}
+#drivePanel .list th{white-space:normal}
+#driveTimeline td{vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+#driveTimeline small{display:block;font-size:12px}
+#driveTimeline .track{margin:4px 0}
+#driveTimeline .track:after{display:none}
+#driveTimeline .track i{min-width:0}
+#driveTimeline td:last-child i{background:var(--green)}
+#driveTimeline tr:nth-child(odd){background:#14181e}
+#driveCosts,#driveOdds,#drivePanel .list,.driveChecks{margin:12px 0}
+#drivePanel .list{max-height:580px}
+#drivePanel .actions button{font-size:13px;padding:7px}
 #preview b{color:var(--green);font-size:22px}
 [hidden]{display:none!important}
 @media(max-width:800px){.grid{grid-template-columns:1fr}nav,main{padding:14px}.panel,section{padding:14px}h1{font-size:27px}.tabs button,button{font-size:13px;padding:8px}.row{gap:8px}}
@@ -300,7 +320,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="mpPage">Magic &amp; MP</button><button data-page="spellPage">Spell tuning</button><button data-page="volleyPage">Spell volleys</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="drivePage">Drive</button><button data-page="mpPage">Magic &amp; MP</button><button data-page="spellPage">Spell tuning</button><button data-page="volleyPage">Spell volleys</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -455,7 +475,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <tbody id="matchRows"></tbody></table></div>
 </section>
 <section id="contactPanel" hidden>
-<div class="row"><h2>Hit timeline</h2><div class="actions"><button id="contactOriginal">Original</button><button id="contactEdited">Edited</button></div></div>
+<div class="row"><h2>Hit timeline</h2><div class="actions"><button id="driveLink">Test Drive gain</button><button id="contactOriginal">Original</button><button id="contactEdited">Edited</button></div></div>
 <p>Each positive-power attack window assumes continuous overlap during contact. Power, DriveDrain and RevengeDamage are sums of battle fields. Actual damage and collision depend on gameplay.</p>
 <div id="contactTotals" role="status"></div>
 <div id="damageStats" class="actions" hidden></div>
@@ -477,6 +497,43 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 </div>
 </div>
+<div id="drivePage" hidden>
+<section id="noDrive">Choose a folder with 00battle.bin and 03system.bin to test Drive.</section>
+<div id="drivePanel" hidden>
+<section>
+<div class="row"><h2>Drive and form time</h2><div class="actions">
+<button id="openDrive">Open test</button><input id="driveFile" type="file" accept=".json" hidden>
+<button id="saveDrive">Save test</button><button id="saveDriveRun">Save results</button></div></div>
+<p>One bar holds 100 points. In a form, hits spend time and orbs restore it. Anti loses time from both. Blue shows the original gauge and green shows the edit.</p>
+<div class="fields" id="driveSetup">
+<label>Max bars<input id="dBars" type="number" min="3" max="9"></label>
+<label>Start points<input id="dPoints" type="number" min="0" max="900"></label>
+<label>Form level<input id="dLevel" type="number" min="1" max="7"></label>
+<label>Anti points<input id="dAnti" type="number" min="0" max="65535"></label>
+<label>Roll seed<input id="dSeed" type="number" min="1" max="4294967295"></label>
+<label><input id="dBoss" type="checkbox"> Boss target</label>
+<label><input id="dCharging" type="checkbox"> MP Charge</label>
+</div>
+<div id="driveCosts" class="actions"></div>
+<div id="driveOdds" class="actions"></div>
+<small>Select a cost or an Anti threshold to edit the source row. Rolls below the matching percentage trigger Anti in battle.</small>
+</section>
+<div class="grid">
+<section>
+<div class="row"><h2>Drive events</h2><button id="driveAdd">Add event</button></div>
+<p>Hit uses an attack row. Drop collects all Drive orbs from a drop row. Field applies the slower clock since the previous event and disables Anti for this request.</p>
+<div class="list"><table><thead><tr><th style="width:18%">Frame</th><th style="width:27%">Action</th><th style="width:18%">Row</th><th style="width:15%">Count</th><th style="width:14%">Field</th><th></th></tr></thead><tbody id="driveInputs"></tbody></table></div>
+<div class="row"><small id="driveSource"></small><button id="driveDetach">Detach combo</button></div>
+<p id="driveStatus" role="status"></p>
+<div class="actions driveChecks"><button id="drivePin">Use edited results</button><button id="driveClear">Clear checks</button></div>
+<small>Save a test to replay the same events, seed and checks. Add a Wait to inspect a later frame. Form entry and expiry are immediate in this test.</small>
+</section>
+<section>
+<h2>Gauge after each event</h2>
+<p>Each row shows stored points, remaining form frames and Anti points. Select a hit or drop to tune its values.</p>
+<div class="list"><table><thead><tr><th style="width:24%">Frame</th><th>Original</th><th>Edited</th></tr></thead><tbody id="driveTimeline"></tbody></table></div>
+</section>
+</div></div></div>
 <div id="mpPage" hidden>
 <section id="noMp">Select a folder with 00battle.bin and 03system.bin to test spells and MP recovery.</section>
 <div id="mpPanel" hidden>
@@ -1017,7 +1074,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.50</footer>
+<footer>KHDMC Combat Tools 1.51</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>
