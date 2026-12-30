@@ -1037,6 +1037,46 @@ async function test() {
         assert.throws(()=>run({health,events:[{frame:0,action:2}]}));
       assert.throws(()=>run({events:[{frame:0,action:2,expectHp:[1,2]}]}),/Expected HP/);
     }
+    {
+      const sys=new Map(spellScenes.get(system)),scenes=new Map([[system,sys]]);
+      sys.set("item/411",sys.get("item/413"));
+      for (const [id,value] of [[1,40],[3,100],[4,255],[5,40],[6,100],[7,255]]) {
+        const item={Command:200+id,Flag1:value,Flag0:id>4 ? 2 : 0};
+        sys.set("item/"+id,{itemType:0,field:(k,v)=>v ?? item[k]});
+        sys.set("cmd/"+item.Command,{field:(k,v)=>v ?? (k==="Execute" ? 3 : id)});
+      }
+      const input=require("../tools/khdmc/combat/rescue.json");
+      const recipe=require("../tools/khdmc/combat/early-items.json");
+      const use=(events,opts={},edits=[])=>catalog.runMp(spells,scenes,{...p,edits:[[system,"prty/0","MpChargeTime",3000],
+        [system,"sstm/0","ItemUp",50],[system,"sstm/0","MpToMpDrive",12]].filter(a=>!edits.some(b=>b[2]===a[2])).concat(edits)},
+        {...input,maxMp:100,events,...opts});
+      const potion={frame:0,action:"item/5"},wait={frame:48,action:"wait"};
+      const before=use([potion,{frame:17,action:"hit",lost:9},wait]);
+      assert.equal(before.steps[0].item.outcome,"cancelled");
+      assert.deepEqual(before.stock,[5,6]);
+      const after=use([potion,{frame:18,action:"hit",lost:9},wait]);
+      assert.deepEqual(after.stock,[6]);
+      assert.deepEqual(after.steps[2].hp,[37,20]);
+      assert.equal(use([potion,{frame:20,action:"hit",lost:10}]).steps[0].item.outcome,"KO");
+      const pair=use([potion,{frame:35,action:"item/6"},{frame:36,action:"item/6"},{frame:84,action:"wait",expectAllyMp:[60]}]);
+      assert.equal(pair.steps[1].item.outcome,"busy");
+      assert.deepEqual(pair.steps[3].hp,[46,20]);
+      assert.deepEqual(pair.failed,[]);
+      const charge=use([{frame:0,action:2},{frame:1,action:"item/6"},{frame:49,action:"wait",paused:true}]);
+      assert.equal(charge.steps[2].left,1199);
+      const full=use([{frame:0,action:"item/7"},wait],{stock:[7],mp:1});
+      assert.deepEqual(full.steps[1].hp,[60,30]);
+      assert.equal(full.steps[1].mp,100);
+      assert.equal(full.steps[0].item.mp,99);
+      const more=use([potion,wait],{},recipe.edits.slice(1));
+      assert.deepEqual(more.steps[1].hp,[60,29]);
+      assert.equal(more.timing.source,"preset");
+      assert.throws(()=>use([potion],{},recipe.edits),/timing edits/);
+      assert.throws(()=>use([potion],{},[[system,"cmd/205","Argument",3]]),/command/);
+      for (const stock of [null,["5"],[8],Array(9).fill(1)]) assert.throws(()=>use([potion],{stock}));
+      for (const e of [{action:"item/8"},{action:"item/5",expectItem:["bad",0,0]},{action:1,expectItem:["used",1,2]},
+        {action:"wait",expectAllyMp:[]}]) assert.throws(()=>use([{frame:0,...e}]));
+    }
     weapon(Array(5).fill([0,8,7]));
     const full=simulate().contact.hits;
     assert.equal(full.filter(h=>h.full).length,1);

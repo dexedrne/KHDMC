@@ -513,6 +513,7 @@
     for (const [id,row] of rows || []) {
       const get=k=>edits.get(id+"/"+k) ?? row.field(k);
       if (row.itemType!==undefined) {
+        if (Object.hasOwn(Combat.remedies,id)) names.set(id,Combat.remedies[id]);
         if (row.itemType===19) {
           const label=abilityLabels.get(get("Name")&32767);
           if (label) names.set(id,label);
@@ -582,8 +583,11 @@
     } else if (row.itemType===19) {
       note.textContent="Ability item. Flag1 is the combo stat. Stat stores AP and category.";
       if (original) links.append(objectButton("Edit ability",()=>findAbility(id.slice(5))));
+    } else if (Object.hasOwn(Combat.remedies,id)) {
+      note.textContent=Combat.remedies[id]+" · Flag1 is the recovery percentage. 255 restores a full bar without Item Boost. Flag0 bit 1 extends the effect to the party.";
+      if (edited?.magc) links.append(objectButton("Add to MP test",()=>addMpAction(id)));
     } else if (id==="sstm/0") {
-      note.textContent="These settings affect every user of each ability. DriveBerserkAttack adds Strength. ComboDamageUp is a percentage per swing for ground and air. ReactionDamageUp and ElementUp are percentages per copy. Damage Control uses DefenseMaster as the HP fraction per copy and DefenseMasterRatio as the percent of damage taken. MpHaste, MpHastera and MpHastega add to the charge rate. DamageAspir gives MP per full HP bar lost, per copy.";
+      note.textContent="These settings affect every user of each ability. DriveBerserkAttack adds Strength. ComboDamageUp is a percentage per swing for ground and air. ReactionDamageUp and ElementUp are percentages per copy. Damage Control uses DefenseMaster as the HP fraction per copy and DefenseMasterRatio as the percent of damage taken. MpHaste, MpHastera and MpHastega add to the charge rate. DamageAspir gives MP per full HP bar lost, per copy. ItemUp adds a percentage per Item Boost. MpToMpDrive removes charge units per MP restored by items.";
     } else if (id.startsWith("cmd/")) {
       note.textContent="Command edits apply to every use. Linked items only show references from the item table.";
     } else {
@@ -1072,7 +1076,7 @@
   const ids=id=>$(id).value.trim().split(/[\s,]+/).filter(Boolean).map(x=>/^\d+$/.test(x) ? Number(x) : NaN);
   function testInputs(body) {
     return Array.from(body.rows,tr=>Object.fromEntries(Array.from(tr.querySelectorAll("input"),el=>
-      [el.name,el.type==="checkbox" ? el.checked : el.name==="expect" && !el.value && !el.validity.badInput ? null : el.valueAsNumber])));
+      [el.name,el.type==="checkbox" ? el.checked : ["expect","mp","maxMp"].includes(el.name) && !el.value && !el.validity.badInput ? null : el.valueAsNumber])));
   }
   function chainInput() {
     const presses=testInputs($("chainInputs"));
@@ -1701,11 +1705,11 @@
       const get=k=>edited.magc.field(id,k);
       const spell=spellKeys[get("Id")] ? spellName(spellKeys[get("Id")]) : "Spell "+get("Id");
       return [id,id+" · "+spell+" "+get("Level")+(get("World") ? " · W"+get("World") : "")];
-    }),["hit","Take hit"],["fill","Refill MP"],["wait","Wait"]
+    }),...Object.entries(Combat.remedies).map(([key,label])=>[key,key.slice(5)+" · "+label]),["hit","Take hit"],["fill","Refill MP"],["wait","Wait"]
   ];
   for (const form of Combat.cureForms) $("hpForm").add(new Option(form,form));
   function hpAlly(a) {
-    return testRow($("hpAllies"),a,{hp:"Ally HP",maxHp:"Ally maximum HP",distance:"Horizontal distance in cm"},"ally",runMp);
+    return testRow($("hpAllies"),a,{hp:"Ally HP",maxHp:"Ally maximum HP",distance:"Horizontal distance in cm",mp:"Ally MP",maxMp:"Ally maximum MP"},"ally",runMp);
   }
   $("hpAdd").onclick=()=>{
     const tr=hpAlly({hp:1,maxHp:30,distance:250});
@@ -1716,6 +1720,8 @@
     const tr=testRow($("mpInputs"),e,{frame:"Frame",lost:"HP lost",paused:"Pause recharge since previous event"},"event",runMp);
     tr.expect=e.expect;
     tr.expectHp=e.expectHp;
+    tr.expectItem=e.expectItem;
+    tr.expectAllyMp=e.expectAllyMp;
     const action=node("select");
     action.setAttribute("aria-label","Magic row or event");
     for (const [id,label] of mpActions()) action.add(new Option(label,id));
@@ -1724,6 +1730,8 @@
     return tr;
   }
   function setMp(c) {
+    $("limitStock").checked=!!c.stock;
+    $("mpStock").value=c.stock?.join(" ") ?? "";
     $("hpOn").checked=!!c.health;
     $("hpLevel").value=c.health?.level ?? 1;
     $("hpForm").value=c.health?.form ?? "Base";
@@ -1766,6 +1774,8 @@
   function runMp() {
     const body=$("mpInputs"), status=$("mpStatus");
     const track=$("hpOn").checked;
+    $("mpStock").disabled=!$("limitStock").checked;
+    $("itemPanel").hidden=true;
     $("hpPanel").hidden=!track;
     $("hpAdd").disabled=$("hpAllies").rows.length>=2;
     $("mpAdd").disabled=body.rows.length>=64;
@@ -1782,11 +1792,13 @@
     try {
       const events=testInputs(body).map((event,i)=>{
         const tr=body.rows[i], action=tr.querySelector("select").value;
-        return {...event,action:/^\d+$/.test(action) ? Number(action) : action,expect:tr.expect,expectHp:track ? tr.expectHp : undefined};
+        return {...event,action:/^\d+$/.test(action) ? Number(action) : action,expect:tr.expect,expectHp:track ? tr.expectHp : undefined,
+          expectItem:Object.hasOwn(Combat.remedies,action) ? tr.expectItem : undefined,
+          expectAllyMp:track ? tr.expectAllyMp : undefined};
       });
       const health=track ? {level:optional("hpLevel"),form:$("hpForm").value,hp:optional("hpStart"),
-        allies:testInputs($("hpAllies"))} : undefined;
-      mpRun=compareMp(Combat.mpCase({events,health,player:Number($("mpPlayer").value),party:Number($("mpParty").value),
+        allies:testInputs($("hpAllies")).map(a=>({...a,mp:a.mp ?? undefined,maxMp:a.maxMp ?? undefined}))} : undefined;
+      mpRun=compareMp(Combat.mpCase({events,health,stock:$("mpStock").disabled ? undefined : ids("mpStock"),player:Number($("mpPlayer").value),party:Number($("mpParty").value),
         mp:optional("mpStart"),maxMp:optional("mpMax"),maxHp:optional("mpHp"),gear:ids("mpGear"),extraItems:ids("mpExtras")}));
       const {failed,steps}=mpRun.edited, count=steps.filter(s=>s.matches!==null).length;
       status.className=failed.length ? "warn" : "accent";
@@ -1799,6 +1811,37 @@
     if (mpRun) {
       paintMp(mpRun);
       if (track) paintHealth(mpRun);
+      if (mpRun.edited.timing) paintItems(mpRun);
+    }
+  }
+  function paintItems({original,edited}) {
+    $("itemPanel").hidden=false;
+    const a=original.timing,b=edited.timing;
+    const link=(label,id)=>id ? objectButton(label,()=>openWindow(b.path,b.slot,id)) : node("small",label);
+    $("itemTiming").replaceChildren(node("small",b.source==="preset" ? "Preset · "+b.path+" missing" : b.path+" · slot "+b.slot),
+      link("Spend +"+a.use+" → +"+b.use,b.trigger),link("Free +"+a.free+" → +"+b.free,b.range),
+      objectButton("Item Boost ×"+edited.boost,()=>goToSystem("sstm/0")));
+    const stock=r=>r.stock ? r.stock.map(id=>Combat.remedies["item/"+id]).join(", ") || "empty" : "unlimited";
+    $("itemStock").textContent="Stock after sequence · "+stock(original)+" → "+stock(edited)+
+      (edited.health ? "" : " · Enable party HP to see healing and KOs.");
+    const body=$("itemResults");
+    body.replaceChildren();
+    for (const [i,step] of edited.steps.entries()) {
+      if (!step.item) continue;
+      const tr=body.insertRow();
+      tr.insertCell().append(node("small","Frame "+step.frame),objectButton(step.item.name,()=>goToSystem(step.action)));
+      for (const s of [original.steps[i].item,step.item]) {
+        const cell=tr.insertCell();
+        cell.textContent=s.outcome==="used" ? "Spent "+s.spend+" · Effect "+s.effect :
+          s.spend===null ? s.outcome : "Spent "+s.spend+" · KO";
+        if (s.outcome!=="used") cell.className="warn";
+        cell.append(node("small",(s.value===255 ? "Full" : s.value+"%")+(s.party ? " · Party" : " · Caster")));
+        const gain=(j,k,v)=>{if (v!=null) cell.append(node("small",(j ? "Ally "+j : "Caster")+" +"+v+" "+k));};
+        s.hp?.forEach((v,j)=>gain(j,"HP",v));
+        if (s.cut) cell.append(node("small","Charge −"+Number(s.cut.toFixed(2))));
+        gain(0,"MP",s.mp);
+        s.allyMp?.forEach((v,j)=>gain(j+1,"MP",v));
+      }
     }
   }
   function paintHealth({original,edited}) {
@@ -1807,7 +1850,7 @@
     for (const [i,step] of edited.steps.entries()) {
       const old=original.steps[i];
       for (const [j,{maxHp}] of party.entries()) {
-        if (j && !step.cure && !old.cure) continue;
+        if (j && !edited.timing && !step.cure && !old.cure) continue;
         const tr=$("hpResults").insertRow();
         tr.insertCell().textContent=step.frame;
         tr.insertCell().textContent=j ? "Ally "+j : "Caster";
@@ -1815,6 +1858,7 @@
           const cell=tr.insertCell(), target=s.cure?.targets[j];
           const limit=s===old ? original.health.party[j].maxHp : maxHp;
           cell.textContent=s.hp[j]+"/"+limit;
+          if (j && s.allyMp?.[j-1]!=null) cell.append(node("small",s.allyMp[j-1]+"/"+party[j].maxMp+" MP"));
           if (s===step && s.hp[j]!==old.hp[j]) cell.className="changed";
           if (target) {
             cell.append(node("small",target.reached ? "+"+target.gain+" of "+target.amount : "Out of reach"),
@@ -1876,6 +1920,22 @@
     }
   }
   $("hpOn").oninput=$("hpSetup").oninput=$("mpSetup").oninput=$("mpInputs").oninput=runMp;
+  function addMpAction(action,form) {
+    const fresh=!$("mpInputs").rows.length;
+    show("mpPage");
+    if ($("mpAdd").disabled) return status("Use up to 64 MP events.",true);
+    if (form) $("costRow").value=action;
+    if (fresh) {
+      setMp(Combat.mpCase({health:{form:form || "Base",hp:1},events:[{frame:0,action}]}));
+    } else {
+      $("hpOn").checked=true;
+      if (form) $("hpForm").value=form;
+      $("mpAdd").click();
+      $("mpInputs").lastChild.querySelector("select").value=action;
+      runMp();
+    }
+    (form ? $("hpForm") : $("mpInputs").lastChild.querySelector("select")).focus();
+  }
   $("mpAdd").onclick=()=>{
     const last=$("mpInputs").lastChild.querySelector("[name=frame]").valueAsNumber;
     const row=mpRow({frame:(last || 0)+40,action:0,lost:0,paused:false,expect:null});
@@ -1903,6 +1963,8 @@
       const step=mpRun?.edited.steps[tr.sectionRowIndex];
       tr.expect=id==="mpPin" ? [step.mp,step.left] : null;
       tr.expectHp=id==="mpPin" ? step.hp : undefined;
+      tr.expectAllyMp=id==="mpPin" ? step.allyMp : undefined;
+      tr.expectItem=id==="mpPin" && step.item ? [step.item.outcome,step.item.spend,step.item.effect] : undefined;
     }
     runMp();
   };
@@ -2610,20 +2672,7 @@
     if (row===undefined) return;
     const path="obj/P_EX100"+["","_MAGF","_TRIF","_ULTF"][form]+".mset";
     if (group==="cure" && !(slot%2)) links.append(objectButton("Add to MP test",()=>{
-      const fresh=!$("mpInputs").rows.length;
-      show("mpPage");
-      if ($("mpAdd").disabled) return status("Use up to 64 MP events.",true);
-      $("costRow").value=row;
-      if (fresh) {
-        setMp(Combat.mpCase({health:{form:Combat.cureForms[form],hp:1},events:[{frame:0,action:Number(row)}]}));
-      } else {
-        $("hpOn").checked=true;
-        $("hpForm").value=Combat.cureForms[form];
-        $("mpAdd").click();
-        $("mpInputs").lastChild.querySelector("select").value=row;
-        runMp();
-      }
-      $("hpForm").focus();
+      addMpAction(Number(row),Combat.cureForms[form]);
     }));
     if (group!=="cure" && !((form===2 || group==="magnet") && slot%2)) links.append(objectButton("Test volley",()=>{
       show("volleyPage");

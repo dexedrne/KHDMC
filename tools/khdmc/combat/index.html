@@ -93,7 +93,24 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #hpResults button+button{margin-top:4px}
 #hpResults tr:nth-child(odd){background:#14181e}
 #hpResults .changed{color:var(--green)}
-#hpAllies input{min-width:65px}
+#hpAllies input{min-width:58px}
+#itemPanel{margin-top:16px}
+#itemResults small{display:block}
+#itemResults tr:nth-child(odd){background:#14181e}
+#itemResults td{white-space:normal;overflow-wrap:anywhere}
+#itemResults button{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+#itemPanel table{table-layout:fixed}
+#itemPanel th:first-child{width:30%}
+@media(max-width:560px){
+ #hpAllies input{min-width:0;padding:6px 2px;appearance:textfield}
+ #hpAllies input::-webkit-inner-spin-button{appearance:none}
+ #hpAllies td:last-child{width:24px}
+ #hpSetup table{table-layout:fixed}
+ #hpSetup th:last-child{width:25px}
+ #hpSetup th{white-space:normal}
+ #itemResults small{font-size:12px}
+}
+#itemTiming{gap:8px}
 #hpAllies input,#hpAllies button{margin:0;padding:6px}
 #mpResults .pool{height:5px;background:var(--bg);margin:6px 0;border-radius:4px;overflow:hidden}
 #mpResults .pool i{display:block;height:100%;background:var(--blue)}
@@ -475,7 +492,9 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Starting MP<input id="mpStart" type="number" min="0" placeholder="Full"></label>
 <label>Max HP<input id="mpHp" type="number" min="1" placeholder="Player row"></label>
 <label>Equipment IDs<input id="mpGear" placeholder="Optional"></label>
-<label>Extra ability IDs<input id="mpExtras" placeholder="412 413 395"></label>
+<label>Extra ability IDs<input id="mpExtras" placeholder="411 412 413 395"></label>
+<label><input type="checkbox" id="limitStock"> Limit items</label>
+<label>Item IDs in stock<input id="mpStock" disabled placeholder="5 6"></label>
 </div>
 <div class="actions"><button id="mpBase">Player MP</button><button id="mpTime">Charge time</button><button id="mpAbilities">MP abilities</button></div>
 <div class="actions" id="mpCosts">
@@ -491,20 +510,26 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="grid">
 <section>
 <div class="row"><h2>Cast sequence</h2><button id="mpAdd">Add event</button></div>
-<p>Choose a Magic row or an event. Enter damage after defense. With HP tracking, Leaf Bracer can prevent the loss. Pause freezes recharge between the previous frame and this one.</p>
+<p>Select a spell, item or event. Item frames start the motion. To limit stock, enter up to eight IDs above, repeating IDs for extra uses. Enter damage after defense. With HP tracking, Leaf Bracer can prevent the loss. Pause freezes recharge between the previous frame and this one.</p>
 <div class="list"><table><thead><tr><th>Frame</th><th>Action</th><th>HP lost</th><th>Pause</th><th></th></tr></thead><tbody id="mpInputs"></tbody></table></div>
 <p id="mpStatus" role="status"></p>
 <div class="actions"><button id="mpPin">Use edited results</button><button id="mpClear">Clear checks</button></div>
-<p>Checks compare MP, recharge frames left and any tracked HP. Saving a test keeps your sequence separate from recipe edits.</p>
+<p>Checks compare MP, charge time, item timing and tracked party stats. Saving a test keeps your sequence separate from recipe edits.</p>
 </section>
 <section>
 <h2>MP after each event</h2>
 <p>Blue shows available MP. Orange shows recharge progress. Choose a frame to edit its Magic row or a cost to edit the linked command.</p>
 <div class="list"><table><thead><tr><th>Frame</th><th>Original</th><th>Edited</th><th>Cost</th></tr></thead><tbody id="mpResults"></tbody></table></div>
 <p id="mpSummary"></p>
-<small>Assumes valid casts at the frames you enter. Ignores animation locks and spell damage. With player motions loaded, select an edited result to try that loadout and charge state for a whole combo.</small>
+<small>Assumes valid casts at the frames you enter. Only item motions lock commands. Spell damage is separate. With player motions loaded, select an edited result to try that loadout and charge state for a whole combo.</small>
 </section>
 </div>
+<section id="itemPanel" hidden>
+<div class="row"><h2>Recovery items</h2><div class="actions" id="itemTiming"></div></div>
+<p id="itemStock"></p>
+<div class="list"><table><thead><tr><th>Item</th><th>Original</th><th>Edited</th></tr></thead><tbody id="itemResults"></tbody></table></div>
+<p>Damage before the spend frame cancels use. The effect arrives 30 frames after spending. Add a Wait event to inspect the party after it lands. Item Boost (411) increases percentage recovery.</p>
+</section>
 <div class="grid" id="hpPanel" hidden>
 <section id="hpSetup">
 <div class="row"><h2>Party setup</h2><button id="hpAdd">Add ally</button></div>
@@ -513,12 +538,12 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <label>Form for all casts<select id="hpForm"></select></label>
 <label>Starting HP<input type="number" id="hpStart" min="1" placeholder="Full"></label>
 </div>
-<div class="list"><table><thead><tr><th>Ally HP</th><th>Max HP</th><th>Distance (cm)</th><th></th></tr></thead><tbody id="hpAllies"></tbody></table></div>
-<p>Use Cure, Cura or Curaga in the cast sequence. Choose <b>Use edited results</b> to check HP after each event. Allies stay at a fixed horizontal distance and must be inside the radius. Hits target the caster. At 0 HP, casts stop.</p>
+<div class="list"><table><thead><tr><th>Ally HP</th><th>Max HP</th><th>cm</th><th>MP</th><th>Max MP</th><th></th></tr></thead><tbody id="hpAllies"></tbody></table></div>
+<p>Use Cure, Cura or Curaga in the cast sequence. Choose <b>Use edited results</b> to check HP after each event. Cure checks horizontal distance. Party items reach all allies. Enter both ally MP values to track MP recovery. Hits target the caster. At 0 HP, casts stop.</p>
 <small>Add ability 402 above to block hits for 60 frames from each successful Cure cast. Pause affects MP recharge only.</small>
 </section>
 <section>
-<h2>HP after each event</h2>
+<h2>Party after each event</h2>
 <div class="actions" id="hpStats"></div>
 <div class="list"><table><thead><tr><th>Frame</th><th>Target</th><th>Original</th><th>Edited</th></tr></thead><tbody id="hpResults"></tbody></table></div>
 <p>Choose a healing power to edit its attack row. Select a radius to tune the spell. HP gains stop at each target’s maximum.</p>
@@ -992,7 +1017,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.49</footer>
+<footer>KHDMC Combat Tools 1.50</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

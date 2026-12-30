@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.49
+KHDMC Combat Tools 1.50
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -482,6 +482,66 @@ shapes and, with a target, the overlap result. --copy-spell takes two
 magi rows and fire, blizzard, thunder, cure, magnet, reflect or all.
 Use preview or a new JSON filename, then an optional input recipe.
 
+Time recovery items
+-------------------
+
+1. Select a compatible folder with 00battle.bin, 03system.bin and
+   obj/P_EX100.mset. In Magic & MP, open examples/rescue.json as a
+   test. A hit on frame 55 cancels the Mega-Potion before it is
+   spent. MP Charge blocks Fire on frame 132.
+2. Load examples/early-items.json with Open recipe. The spend trigger
+   moves from frame 18 of the motion to frame 12. The Mega-Potion
+   starts on frame 40, spends on 52 and heals on 82. It restores 53 HP
+   to the caster and 27 to the ally. The Mega-Ether ends MP Charge
+   before Fire on frame 132. The caster has 88 MP after the spell.
+3. In Recovery items, select Spend to change the trigger or Free to
+   change the range for another command. Select the item name to
+   edit its recovery percentage in Flag1. Choose Item Boost to tune
+   ItemUp and MpToMpDrive. Those two settings affect every item.
+4. Turn on Limit items and enter up to eight IDs. Repeat an ID for
+   another use. An empty list with the limit on means no supplies.
+   Turn the limit off for unlimited stock. Use edited results checks
+   timing and outcomes when you save and replay the test.
+
+Choose an item in the action list or use Add to MP test on its row
+under Equipment & commands. For JSON, use a string like "item/5" for
+action. The optional stock array contains numbers such as [5, 6].
+
+  1  Potion        HP             5  Mega-Potion   Party HP
+  2  Hi-Potion     HP             6  Mega-Ether    Party MP
+  3  Ether         MP             7  Megalixir     Party HP and MP
+  4  Elixir        HP and MP
+
+Enable party HP to simulate damage, KOs and healing. To track MP on
+an ally, fill in both mp and maxMp. Ally MP starts outside charge.
+Party items reach all allies regardless of distance. A full bar
+still consumes the item. The test uses the supported item IDs for
+HP and MP, and treats bit 1 of Flag0 as the party flag.
+
+Each Item Boost (411) adds ItemUp percent to the amount, up to three
+copies. For example, 40 percent with one 50 percent boost restores
+60 percent. Round up with a minimum of 1. Flag1 of 255 restores a
+full bar and skips boosts. During MP Charge each MP of recovery
+subtracts MpToMpDrive from the charge counter. Reaching zero refills
+MP. Pause freezes natural recharge only.
+
+Use the frame when the motion starts. The test reads frame trigger
+6 and range 2 from slot 38 (Final uses 36) of the selected form's
+player motion. Without that file it uses the displayed preset of 18
+to spend and 36 to unlock. A timing edit requires its matching file.
+The test assumes grounded, legal starts and a fixed form. Only item
+motions lock commands. A damaging hit interrupts the motion. Hits
+before spending return the item. A KO after spending prevents the
+heal. Spending and recovery happen before input on the same frame.
+
+Recovery arrives 30 frames after spending, even if the motion has
+ended. The item report follows queued effects past the last input.
+Add a wait event to see the resulting bars at a specific frame.
+An optional expectItem checks [outcome, spend frame, effect frame].
+Use null for a frame that never happens. Outcomes are used, busy,
+empty, cancelled or KO. Optional expectAllyMp checks MP after an
+event in ally order. Use null for an untracked ally.
+
 Test Cure and party HP
 ----------------------
 
@@ -574,9 +634,9 @@ maxHp, maxMp and starting mp, plus gear and extraItems arrays of up
 to 32 item IDs each. Blank maxima use player row values. Starting MP
 defaults to full. Supply 1–64 events in increasing frame order from
 0 to 999999 at 60 frames per second. Each action is a Magic row
-number or one of the following strings.
+number, a recovery item key or one of the following strings.
 
-  hit    Use lost for HP actually lost on this hit.
+  hit    Enter lost after defense, before Leaf Bracer.
   fill   End charge and refill MP.
   wait   Advance the clock without spending MP.
 
@@ -1267,6 +1327,7 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard preview
     node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard frost.json
     node combat.js "/path/to/mod" --export-csv magi spells.csv frost.json
+    node combat.js "/path/to/mod" --mp ../examples/rescue.json ../examples/early-items.json
     node combat.js "/path/to/mod" --mp ../examples/cure.json ../examples/party-heal.json
     node combat.js "/path/to/mod" --mp ../examples/casts.json ../examples/quick-charge.json
     node combat.js "/path/to/mod" --spell-cost 0 spell 7 preview ../examples/quick-charge.json
@@ -2009,7 +2070,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.49.0-GMod.zip
+extract KHDMC-Combat-Tools-1.50.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

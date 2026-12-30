@@ -1,0 +1,19 @@
+{
+  "maxHp": 60,
+  "extraItems": [411],
+  "stock": [5, 6],
+  "health": {
+    "hp": 10,
+    "allies": [{"hp": 2, "maxHp": 30, "distance": 500, "mp": 5, "maxMp": 60}]
+  },
+  "events": [
+    {"frame": 0, "action": 18},
+    {"frame": 40, "action": "item/5", "expectItem": ["used", 52, 82]},
+    {"frame": 55, "action": "hit", "lost": 9, "expectHp": [7, 2]},
+    {"frame": 82, "action": "wait", "expectHp": [60, 29]},
+    {"frame": 90, "action": "item/6", "expectItem": ["used", 102, 132]},
+    {"frame": 132, "action": 0, "expect": [88, 0], "expectAllyMp": [60]},
+    {"frame": 145, "action": "item/5", "expectItem": ["empty", null, null]},
+    {"frame": 200, "action": "wait", "expectHp": [60, 29]}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1000, 2500, 4000, 5500, 7000, 8500],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    ["obj/P_EX100.mset", "38/frame/0", "Frame", 12],
+    ["03system.bin", "item/5", "Flag1", 50],
+    ["03system.bin", "sstm/0", "ItemUp", 75],
+    ["03system.bin", "sstm/0", "MpToMpDrive", 18]
+  ]
+}

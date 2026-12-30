@@ -274,7 +274,7 @@ function createCombatTools(data) {
     // 03system pref/sstm, 32-bit settings in builder/kh2params/tables.py order.
     sstm:{DriveBerserkAttack:[292,"i"],MpHaste:[296,"f"],MpHastera:[300,"f"],MpHastega:[304,"f"],
       DamageAspir:[344,"f"],ComboDamageUp:[312,"i"],ReactionDamageUp:[316,"i"],ElementUp:[340,"i"],
-      DefenseMaster:[380,"f"],DefenseMasterRatio:[384,"i"]},
+      DefenseMaster:[380,"f"],DefenseMasterRatio:[384,"i"],ItemUp:[364,"i"],MpToMpDrive:[132,"f"]},
     // The growth groups above follow the on-disk float order.
     fmab:floats(Object.values(movementGroups.fmab).flat()),
     prty:floats(["WalkSpeed","RunSpeed","JumpHeight","TurnSpeed","HangHeight","HangMargin","StunTime",
@@ -1452,20 +1452,44 @@ function createCombatTools(data) {
     return {...finishEdits(p,scenes,edits,changes),affected};
   }
   const cureForms=["Base","Wisdom","Master","Final"];
+  const remedies={"item/1":"Potion","item/2":"Hi-Potion","item/3":"Ether","item/4":"Elixir",
+    "item/5":"Mega-Potion","item/6":"Mega-Ether","item/7":"Megalixir"};
+  function itemMotion(form="Base") {
+    return "obj/P_EX100"+["","_MAGF","_TRIF","_ULTF"][cureForms.indexOf(form)]+".mset";
+  }
+  function itemTiming(scenes,p,form) {
+    const path=itemMotion(form),slot=form==="Final" ? "36" : "38";
+    if (!scenes.has(path)) {
+      check(!p.edits.some(e=>e[0]===path),"Include "+path+" to test its item timing edits.");
+      return {path,slot,use:18,free:36,end:50,length:50,source:"preset"};
+    }
+    const m=motionReport(path,scenes.get(path),p,slot);
+    const spend=m.triggers.find(t=>t.kind==="frame" && t.type===6);
+    const range=m.triggers.find(t=>t.kind==="range" && t.type===2);
+    const use=spend?.fields.Frame,free=range?.fields.Start ?? m.length;
+    check(use>=0 && use<m.length && free>=0 && free<=m.length,"Check item spend and free frames in "+path+".");
+    const end=range && range.fields.End!==-1 ? range.fields.End : m.length;
+    return {path,slot,use,free,end,length:m.length,source:"motion",trigger:spend.id,range:range?.id};
+  }
   function mpCase(input) {
-    const c=options(input,{player:0,party:0,health:undefined,mp:null,maxMp:null,maxHp:null,gear:[],extraItems:[],events:[]});
+    const c=options(input,{player:0,party:0,stock:undefined,health:undefined,mp:null,maxMp:null,maxHp:null,gear:[],extraItems:[],events:[]});
     const valid=(v,min=0)=>Number.isInteger(v) && v>=min && v<=65535;
     check(valid(c.player) && valid(c.party),"Choose a player and party movement row.");
     check([c.maxHp,c.maxMp].every(n=>n===null || valid(n,1)) && (c.mp===null || valid(c.mp)),
       "Check maximum HP, maximum MP and starting MP.");
     checkGear(c);
+    if (c.stock!==undefined)
+      check(Array.isArray(c.stock) && c.stock.length<=8 && c.stock.every(id=>Number.isInteger(id) && id>=1 && id<=7),
+        "Enter up to eight recovery item IDs from 1 to 7.");
     if (c.health!==undefined) {
       const h=c.health=options(c.health,{level:1,form:"Base",hp:null,allies:[]});
       check(valid(h.level,1) && h.level<=99 && cureForms.includes(h.form),"Choose a level from 1 to 99 and a casting form.");
       check(h.hp===null || valid(h.hp,1),"Choose positive starting HP or leave blank.");
       check(Array.isArray(h.allies) && h.allies.length<=2,"Use up to two allies.");
       h.allies=h.allies.map(a=>{
-        const ally=options(a,{hp:null,maxHp:null,distance:null});
+        const ally=options(a,{hp:null,maxHp:null,distance:null,mp:undefined,maxMp:undefined});
+        if (ally.mp!==undefined || ally.maxMp!==undefined)
+          check(valid(ally.mp) && valid(ally.maxMp,1) && ally.mp<=ally.maxMp,"Enter both ally MP values or leave both blank.");
         check(valid(ally.hp,1) && valid(ally.maxHp,1) && ally.hp<=ally.maxHp,"Check ally HP and maximum HP.");
         check(Number.isFinite(ally.distance) && ally.distance>=0 && ally.distance<=100000,"Use an ally distance from 0 to 100000 cm.");
         return ally;
@@ -1474,13 +1498,23 @@ function createCombatTools(data) {
     check(Array.isArray(c.events) && c.events.length && c.events.length<=64,"Use 1 to 64 MP events.");
     let last=-1;
     c.events=c.events.map((event,i)=>{
-      const e=options(event,{frame:null,action:null,lost:0,paused:false,expect:null,expectHp:undefined});
+      const e=options(event,{frame:null,action:null,lost:0,paused:false,expect:null,expectHp:undefined,expectAllyMp:undefined,expectItem:undefined});
+      const item=typeof e.action==="string" && Object.hasOwn(remedies,e.action);
+      if (e.expectItem!==undefined) {
+        const v=e.expectItem;
+        check(item && Array.isArray(v) && v.length===3 && ["used","cancelled","empty","busy","KO"].includes(v[0]) &&
+          v.slice(1).every(n=>n===null || Number.isSafeInteger(n) && n>=0),"Expected item needs outcome, spend frame and effect frame.");
+      }
+      if (e.expectAllyMp!==undefined)
+        check(c.health?.allies.some(a=>a.maxMp!==undefined) && Array.isArray(e.expectAllyMp) &&
+          e.expectAllyMp.length===c.health.allies.length && e.expectAllyMp.every((n,j)=>
+            c.health.allies[j].maxMp===undefined ? n===null : valid(n)),"Check expected ally MP or clear checks.");
       if (e.expectHp!==undefined)
         check(c.health && Array.isArray(e.expectHp) && e.expectHp.length===1+c.health.allies.length &&
           e.expectHp.every(n=>valid(n)),"Expected HP needs one value per party member. Clear checks after changing the party.");
       check(Number.isInteger(e.frame) && e.frame>last && e.frame<=999999,
         "Event "+(i+1)+" needs an increasing whole frame from 0 to 999999.");
-      check(valid(e.action) || ["hit","fill","wait"].includes(e.action),"Choose a Magic row, hit, refill or wait.");
+      check(item || valid(e.action) || ["hit","fill","wait"].includes(e.action),"Choose a Magic row, recovery item, hit, refill or wait.");
       check(typeof e.paused==="boolean" && !(i===0 && e.paused),"Pause applies between two events.");
       check(valid(e.lost) && (e.action==="hit" || !e.lost),"Enter HP lost only for a hit.");
       check(e.expect===null || Array.isArray(e.expect) && e.expect.length===2 && valid(e.expect[0]) &&
@@ -1532,15 +1566,105 @@ function createCombatTools(data) {
       health={levelRow,magic:lvup.field(levelRow,"Magic")+bonuses.magic,party};
       hp=party.map(a=>a.hp);
     }
-    for (const [i,{frame,action,paused,lost,expect,expectHp}] of c.events.entries()) {
+    const pending=[],stock=c.stock?.slice(),allyMp=c.health?.allies.map(a=>a.mp ?? null);
+    let timing,consumables,started,unspent;
+    function busy(frame) {
+      if (started===undefined) return false;
+      const f=frame-started;
+      return f<timing.length && (f<timing.free || f>=timing.end);
+    }
+    const boost=Math.min(3,copies(411));
+    function startItem(action,frame) {
+      if (!timing) {
+        timing=itemTiming(scenes,p,c.health?.form);
+        consumables=csvTable(null,p,"item",scenes).records;
+      }
+      const id=Number(action.slice(5)),row=consumables.get(action);
+      check(row && scenes.get(system).get(action).itemType===0,"Missing recovery item "+id+".");
+      const cmd=commands.get("cmd/"+row.field("Command"));
+      check(cmd && cmd.field("Execute")===3 && cmd.field("Argument")===id,"Check the use command for "+remedies[action]+".");
+      const result={id,name:remedies[action],value:row.field("Flag1"),party:!!(row.field("Flag0")&2),
+        spend:null,effect:null,outcome:"used"};
+      if (hp?.[0]===0) result.outcome="KO";
+      else if (busy(frame)) result.outcome="busy";
+      else if (stock && !stock.includes(id)) result.outcome="empty";
+      else {
+        interrupt();
+        started=frame;
+        unspent=result;
+        result.spend=frame+timing.use;
+        result.effect=result.spend+30;
+        pending.push(result);
+      }
+      return result;
+    }
+    function interrupt() {
+      started=undefined;
+      if (!unspent) return;
+      pending.pop();
+      unspent.spend=unspent.effect=null;
+      unspent.outcome="cancelled";
+      unspent=undefined;
+    }
+    function resolve(item) {
+      if (hp?.[0]===0) {
+        item.outcome="KO";
+        item.effect=null;
+        return;
+      }
+      function amount(max) {
+        if (item.value===255) return max;
+        const n=max*item.value*(100+boost*settings.field("ItemUp"));
+        check(Number.isSafeInteger(n),"Reduce ItemUp for precise recovery.");
+        return Math.max(1,Math.ceil(n/10000));
+      }
+      if (health && ![3,6].includes(item.id)) {
+        item.hp=health.party.map(({maxHp},j)=>{
+          const gain=j && !item.party ? 0 : Math.min(maxHp-hp[j],amount(maxHp));
+          hp[j]+=gain;
+          return gain;
+        });
+      }
+      if ([3,4,6,7].includes(item.id)) {
+        const gain=amount(maxMp),before=mp;
+        if (charge) {
+          item.cut=Math.min(charge,gain*settings.field("MpToMpDrive"));
+          charge-=item.cut;
+          if (charge<=1e-6) {charge=0;mp=maxMp;}
+        } else mp=Math.min(maxMp,mp+gain);
+        item.mp=mp-before;
+        if (item.party && allyMp) item.allyMp=allyMp.map((value,j)=>{
+          if (value===null) return null;
+          const max=c.health.allies[j].maxMp,add=Math.min(max-value,amount(max));
+          allyMp[j]+=add;
+          return add;
+        });
+      }
+    }
+    function advance(frame,paused) {
+      if (unspent && frame>=unspent.spend) {
+        if (stock) stock.splice(stock.indexOf(unspent.id),1);
+        unspent=undefined;
+      }
       if (charge && !paused) {
         charge-=(frame-last)*rate;
         if (charge<=1e-6) {charge=0;mp=maxMp;}
       }
       last=frame;
+    }
+    for (const {frame,action,paused,lost,expect,expectHp} of c.events) {
+      // Apply due recovery before this frame's command, even during a recharge pause.
+      while (pending.length && pending[0].effect<=frame) {
+        advance(pending[0].effect,paused);
+        resolve(pending.shift());
+      }
+      advance(frame,paused);
       const before=mp;
-      let command=null,cost=null,result=action,cure;
-      if (action==="fill") {
+      let command=null,cost=null,result=action,cure,item;
+      if (Object.hasOwn(remedies,action)) {
+        item=startItem(action,frame);
+        result=item.name;
+      } else if (action==="fill") {
         charge=0;
         mp=maxMp;
       } else if (action==="hit") {
@@ -1548,6 +1672,7 @@ function createCombatTools(data) {
         if (frame<leafUntil) result="Leaf Bracer";
         else {
           const damage=health ? Math.min(hp[0],lost) : lost;
+          if (damage) interrupt();
           if (health) hp[0]-=damage;
           if (!charge) mp=Math.min(maxMp,mp+Math.floor(damage*rage/maxHp+1e-9));
         }
@@ -1555,7 +1680,7 @@ function createCombatTools(data) {
         const cmd=spellCommand(commands,magc,String(action));
         command=magc.field(String(action),"Command");
         cost=cmd.field("Cost");
-        if (charge || hp?.[0]===0) result="blocked";
+        if (charge || hp?.[0]===0 || busy(frame)) result="blocked";
         else if (cost===255 || cost>mp) {
           result="charge";
           mp=0;
@@ -1564,6 +1689,7 @@ function createCombatTools(data) {
           result="cast";
           mp-=cost;
         }
+        if (result!=="blocked") interrupt();
         if (health && result!=="blocked" && magc.field(String(action),"Id")===3) {
           const level=magc.field(String(action),"Level");
           check(level>=1 && level<=3,"Cure needs spell level 1, 2 or 3.");
@@ -1576,11 +1702,25 @@ function createCombatTools(data) {
       const left=Math.max(0,Math.ceil((charge-1e-6)/rate));
       const matches=expect===null && !expectHp ? null : (expect===null || expect[0]===mp && expect[1]===left) &&
         (!expectHp || expectHp.every((n,j)=>n===hp[j]));
-      if (matches===false) failed.push(i+1);
       steps.push({frame,action,command,cost,result,before,mp,left,berserk:charge ? berserk : 0,matches,
+        ...(item ? {item} : {}),...(allyMp?.some(v=>v!==null) ? {allyMp:[...allyMp]} : {}),
         ...(health ? {hp:[...hp],leaf:Math.max(0,leafUntil-frame),cure} : {})});
     }
-    return {items,maxHp,maxMp,start,duration,rate,rage,steps,failed,...(health ? {health} : {})};
+    for (const item of pending) {
+      advance(item.effect,false);
+      resolve(item);
+    }
+    for (const [i,s] of steps.entries()) {
+      const {expectItem:expected,expectAllyMp}=c.events[i];
+      if (expectAllyMp) s.matches=s.matches!==false && expectAllyMp.every((n,j)=>s.allyMp[j]===n);
+      if (expected) {
+        const {outcome,spend,effect}=s.item;
+        s.matches=s.matches!==false && [outcome,spend,effect].every((v,j)=>v===expected[j]);
+      }
+      if (s.matches===false) failed.push(i+1);
+    }
+    return {items,maxHp,maxMp,start,duration,rate,rage,steps,failed,...(health ? {health} : {}),
+      ...(timing ? {timing,boost,stock} : {})};
   }
   const taken={Beginner:50,Standard:100,Proud:200,Critical:400};
   function incomingCase(input) {
@@ -2531,7 +2671,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,cureForms,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -2621,7 +2761,13 @@ if (typeof require === "function" && require.main===module) {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
       const simulate=recipe==="--mp" ? Combat.runMp : recipe==="--volley" ? Combat.runVolley :
         recipe==="--spread" ? Combat.spreadTest : Combat.runIncoming;
-      const result=simulate(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),readRecipe(out));
+      const input=readRecipe(out);
+      if (recipe==="--mp" && Combat.mpCase(input).events.some(e=>Object.hasOwn(Combat.remedies,e.action))) {
+        const key=Combat.itemMotion(input.health?.form);
+        if (Combat.archivePaths.includes(key) && fs.existsSync(path.join(root,key)))
+          scenes.set(key,Combat.encounter(key,await Combat.source(read,key)));
+      }
+      const result=simulate(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),input);
       console.log(JSON.stringify(result,null,2));
       if (recipe!=="--spread" && result.failed.length) process.exitCode=2;
     } else if (recipe==="--chain") {
