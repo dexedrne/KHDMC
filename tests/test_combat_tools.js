@@ -5,7 +5,7 @@ const createCombatTools = require("../tools/khdmc/combat/combat.js");
 
 // Small, synthetic BAR with two attack rows sharing an ID, rewards and grouped combo rows.
 const files={}, inputs=new Map();
-function add(path,parts) {
+function bar(parts) {
   let pos=16+16*parts.length;
   const b=Buffer.alloc(pos+parts.reduce((n,[,p])=>n+p.length,0));
   b.write("BAR\x01");
@@ -19,6 +19,10 @@ function add(path,parts) {
     part.copy(b,pos);
     pos+=part.length;
   });
+  return b;
+}
+function add(path,parts) {
+  const b=bar(parts);
   files[path]=[b.length,createHash("sha256").update(b).digest("hex")];
   inputs.set(path,b);
 }
@@ -171,6 +175,53 @@ async function test() {
     changed[104+4]=255;
     await assert.rejects(tools.recover(read,[system],()=>changed),/outside supported/);
     assert.equal(sys.get("stat/123").field("Attack"),0);
+  }
+  {
+    // A nested preference archive with a null pointer, a shared slot and out-of-order slots.
+    const party=Buffer.alloc(20+2*52), growth=Buffer.alloc(12+2*68);
+    [4,0,72,20,20].forEach((n,i)=>party.writeUInt32LE(n,i*4));
+    [2,12,80].forEach((n,i)=>growth.writeUInt32LE(n,i*4));
+    party.writeFloatLE(8,24);
+    party.writeFloatLE(12,76);
+    growth.writeFloatLE(9,76);
+    const pref=bar([["prty",party,2],["fmab",growth,2]]);
+    const input=bar([["pref",pref,1]]);
+    const view=new DataView(Uint8Array.from(input).buffer);
+    const motion=createCombatTools({...tools.data,files:{...files,[system]:[input.length,createHash("sha256").update(input).digest("hex")]}});
+    const rows=motion.encounter(system,view), scenes=new Map([[system,rows]]);
+    assert.deepEqual([...rows.keys()],["prty/0","prty/1","fmab/0","fmab/1"]);
+    assert.deepEqual(rows.get("prty/0").slots,[2,3]);
+    const objects=Buffer.alloc(8+96*2);
+    objects.writeUInt32LE(2,4);
+    objects.writeUInt32LE(901,8);
+    objects.write("P_TEST",16);
+    objects.writeUInt16LE(3,8+78);
+    const links=motion.movementLinks(rows,new DataView(Uint8Array.from(objects).buffer));
+    assert.deepEqual(links.get("prty/0"),[{object:901,slot:3,model:"P_TEST"}]);
+    const first=motion.importCsv(null,motion.blank(),"Row,RunSpeed\nprty/1,10.5",scenes).recipe;
+    const copy=motion.copyMovement(scenes,first,"prty/1","prty/0","ground");
+    assert.deepEqual(copy.changes,[["prty/0","RunSpeed",8,10.5]]);
+    assert.equal(first.edits.length,1);
+    assert.equal(rows.get("prty/0").field("RunSpeed"),8);
+    assert.throws(()=>motion.copyMovement(scenes,first,"prty/1","fmab/0","all"));
+    assert.throws(()=>motion.copyMovement(scenes,first,"prty/1","prty/0","roll"));
+    const roll=motion.copyMovement(scenes,copy.recipe,"fmab/0","fmab/1","roll");
+    for (const sheet of ["fmab","prty"]) {
+      const csv=motion.exportCsv(null,roll.recipe,sheet,scenes);
+      assert.deepEqual(motion.importCsv(null,roll.recipe,csv,scenes).changes,[]);
+    }
+    const bytes=(await motion.build(()=>input,roll.recipe)).get("installed/"+system);
+    const expected=Buffer.from(input);
+    expected.writeFloatLE(10.5,32+48+24);
+    expected.writeFloatLE(10.5,32+48+76);
+    expected.writeFloatLE(9,32+48+party.length+80+64);
+    assert.deepEqual(Buffer.from(bytes),expected);
+    const p=await motion.recover(()=>input,[system],()=>bytes);
+    assert.deepEqual((await motion.build(()=>input,p)).get("installed/"+system),bytes);
+    bytes[32+48+8]=255;
+    await assert.rejects(motion.recover(()=>input,[system],()=>bytes),/outside supported/);
+    view.setUint32(32+48+8,21,true);
+    assert.throws(()=>motion.encounter(system,view),/offset/);
   }
   const tracker=createCombatTools({...tools.data,actors:{
     "obj/a.mdlx":{ids:"7"},"obj/us/a.mdlx":{ids:"7"},"obj/b.mdlx":{ids:"8"}

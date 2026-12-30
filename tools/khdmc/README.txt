@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.29
+KHDMC Combat Tools 1.30
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -49,6 +49,38 @@ Keyblades pack is a separate download.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
 
+Tune movement and growth
+------------------------
+
+1. Open a compatible 03system.bin. Choose a folder containing this file
+   and 00objentry.bin to include direct object links. Only 03system.bin
+   changes when you edit movement.
+2. Try examples/movement.json. It sets Run Speed to 10 and Jump Height
+   to 220 on prty/0. It also sets Quick Run speed to 32 and Dodge Roll
+   invulnerability to 12 frames on fmab/0.
+3. Open Movement and choose Party movement. Type a row number, a moveset
+   slot such as slot 1, a model name or an object ID such as object 84.
+   Check every linked object before editing. A single row can affect
+   several moveset slots, including alternate character models.
+4. Choose Growth abilities to tune High Jump, Air Dodge, Quick Run,
+   Glide and Dodge Roll. Rows fmab/0 through fmab/3 correspond to levels
+   1 through 4. The extra row fmab/4 has no assumed unlock level.
+5. Apply row saves the fields you entered. To try level 3 Quick Run
+   at level 1, select fmab/0 as the destination. Under Copy from choose
+   fmab/2. Choose Quick Run and Preview copy. Check the differences
+   and apply them together. Undo reverses the whole copy.
+6. Save recipe to share your edits or Build local ZIP for your mod.
+   The copied values stay fixed when you change the source row later.
+   Movement also supports CSV, merge and recovery in 1.30 or newer.
+
+Both tables use zero-based physical row numbers and 32-bit floats.
+Values use file units. Quick Run uses the AirSlide fields. A moveset
+slot is an index into a list of pointers. Empty slots are skipped and
+shared rows appear once. The links cover direct moveset references
+from the object table. A row without links can still be used in game.
+Copying settings leaves the pointers and animation files untouched.
+Check movement, timing and collision in game.
+
 Tune equipment and commands
 ---------------------------
 
@@ -82,7 +114,7 @@ Tune equipment and commands
        Row,Attack,Magic
        stat/123,5,3
 
-Use 1.29 or later for system recipes. A system edit looks like
+Use 1.29 or later for equipment and commands. A system edit looks like
 ["03system.bin","cmd/7","Cost",2]. IDs and item types are read-only.
 Values use the original units. Check your build in game, especially
 when changing flags, command behavior or ability combinations. Keep
@@ -334,7 +366,7 @@ mission, system, Keyblade, style and enemy changes stay intact. The editor
 only imports changes it can reproduce byte for byte.
 
 The inventory checks paths and sizes for all 4,861 files. Direct editing
-covers 12 battle tables, 3 system tables, the style controller, 83 enemy
+covers 12 battle tables, 5 system tables, the style controller, 83 enemy
 scripts, 254 room archives, 118 mission archives and supported Keyblade
 swaps. Native code and music are inventory only. Use a recipe with the
 combat editor and a fighter project with Battle Lab. Neither file is a Garry's Mod profile.
@@ -343,6 +375,13 @@ Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
     node combat.js "/path/to/mod" --inspect 03system.bin
+    node combat.js "/path/to/mod" --movement
+    node combat.js "/path/to/mod" --movement ../examples/movement.json
+    node combat.js "/path/to/mod" --copy-movement fmab/2 fmab/0 slide preview
+    node combat.js "/path/to/mod" --copy-movement fmab/2 fmab/0 slide quick.json
+    node combat.js "/path/to/mod" --copy-movement prty/1 prty/0 jump both.json quick.json
+    node combat.js "/path/to/mod" --export-csv prty party.csv
+    node combat.js "/path/to/mod" --export-csv fmab growth.csv
     node combat.js "/path/to/mod" ../examples/equipment.json equipment.zip
     node combat.js "/path/to/mod" --export-csv stat stats.csv
     node combat.js "/path/to/mod" --export-csv item items.csv
@@ -380,6 +419,21 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+Use --movement to print the movement tables and slots as local JSON.
+An optional recipe includes its applied system edits. When present,
+00objentry.bin provides direct object links. Keep this report private.
+
+For --copy-movement, give the source row, destination row and group.
+Use preview to see changes or a new JSON filename to save the recipe.
+Append a recipe filename to start from its applied values.
+
+    prty    ground, jump, recovery, all
+    fmab    jump, dodge, slide, glide, roll, all
+
+Ground includes speed, turning, acceleration and braking. Party jump
+includes hanging and vertical movement. Recovery covers stun and MP
+charge. All copies the entire row, including Subjective on party rows.
 
 For --assign-keyblade, give the appearance ID first and destination ID
 second. Use preview for the file plan or a new JSON filename to check
@@ -465,7 +519,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.28.
+Open project reads projects saved by Tools 1.0 through 1.29.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -961,7 +1015,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.29.0-GMod.zip
+extract KHDMC-Combat-Tools-1.30.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

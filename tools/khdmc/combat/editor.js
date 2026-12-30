@@ -11,6 +11,7 @@
     lvup:"Level ups",fmlv:"Form levels",przt:"Drops",bons:"Bonuses",btlv:"Battle levels",vtbl:"Voice weights"
   };
   let recipe = Combat.blank(), local = new Map(), scenes = new Map(), original, base, edited, selected, page;
+  let motionLinks;
   const paths = Object.keys(files);
   const history=Combat.recipeHistory();
   function commit(p,label) {
@@ -103,7 +104,14 @@
       } catch(e) {skipped.push(path);}
     }
     if (map.size===1 && skipped.length) throw Error("Incompatible file — "+skipped[0]);
+    let links;
+    if (map.has(Combat.objectFile) && records.has(Combat.system)) {
+      try {
+        links=Combat.movementLinks(records.get(Combat.system),await Combat.source(reader(map),Combat.objectFile));
+      } catch(e) {skipped.push(Combat.objectFile);}
+    }
     edited=grid(recipe,view,records);
+    motionLinks=links;
     scenes=records;
     $("archive").replaceChildren();
     $("enemyRoom").replaceChildren(new Option("All scripts",""));
@@ -239,9 +247,9 @@
     finally {$("build").disabled=false;}
   };
   function show(id) {
-    if (id!==page && (id==="systemPage" || page==="systemPage")) $("findRow").value="";
+    if (id!==page && (systemPage(id) || systemPage(page))) $("findRow").value="";
     page=id;
-    $("recordPage").hidden=page!=="systemPage" && page!=="encounterPage";
+    $("recordPage").hidden=!systemPage(page) && page!=="encounterPage";
     for (const b of document.querySelectorAll("[data-page]")) {
       const active=b.dataset.page===id;
       b.setAttribute("aria-pressed",active);
@@ -268,7 +276,7 @@
   function refresh() {
     updateCount();
     if (page==="battlePage") listRows();
-    if (page==="encounterPage" || page==="systemPage") listRecords();
+    if (page==="encounterPage" || systemPage(page)) listRecords();
     if (page==="enemyPage") {
       matches=Combat.enemySpawns(scenes,recipe);
       listEnemies();
@@ -300,7 +308,10 @@
     } catch(e) {status(e.message,true);}
   }
   $("exportCsv").onclick=()=>exportSheet(table());
-  $("exportSceneCsv").onclick=()=>exportSheet(page==="systemPage" ? $("systemTable").value : $("sceneSheet").value);
+  const systemPage=id=>id==="systemPage" || id==="movementPage";
+  const recordTable=()=>page==="movementPage" ? $("movementTable").value :
+    page==="systemPage" ? $("systemTable").value : $("sceneSheet").value;
+  $("exportSceneCsv").onclick=()=>exportSheet(recordTable());
   $("importSceneCsv").onclick=()=>$("sheet").click();
   $("cancelCsv").onclick=()=>$("csvPreview").close();
   input("importCsv","sheet",async ([file])=>{
@@ -392,7 +403,7 @@
   function spawnLabel(id,row) {
     return overrides?.has(id) ? "Object "+overrides.get(id) : row.label;
   }
-  const recordPath=()=>page==="systemPage" ? Combat.system : $("archive").value;
+  const recordPath=()=>systemPage(page) ? Combat.system : $("archive").value;
   function systemIndex() {
     const rows=scenes.get(Combat.system), links=new Map(), names=new Map();
     const edits=new Map(recipe.edits.filter(e=>e[0]===Combat.system).map(([,id,k,v])=>[id+"/"+k,v]));
@@ -472,18 +483,66 @@
       note.textContent="Item type "+row.itemType+". Stat links to equipment stats for types 2 through 13. Other types use this field differently.";
     }
   }
+  function motionLabel(id,row) {
+    const users=motionLinks?.get(id);
+    return id+" · "+(users?.length ? users[0].model+(users.length>1 ? " +"+(users.length-1) : "") : row.label);
+  }
+  function motionCopy(id,row) {
+    $("motionCopy").hidden=page!=="movementPage" || !row;
+    if ($("motionCopy").hidden) return;
+    const table=recordTable(), party=table==="prty", users=motionLinks?.get(id);
+    const slots=row.slots.join(", ");
+    const impact=party ? "Moveset slots "+slots+". "+(users ?
+      users.length+" direct object links. Other uses may exist." : "Choose a folder with the compatible object table to check model links.") :
+      row.label+". Changes apply wherever the game uses this growth row.";
+    $("motionScope").textContent=impact;
+    $("motionUsers").replaceChildren();
+    for (const user of users || []) $("motionUsers").append(node("div",user.model+" · object "+user.object+" · slot "+user.slot));
+    const from=$("motionSource"), group=$("motionGroup");
+    from.replaceChildren();
+    for (const [key,source] of scenes.get(Combat.system)) {
+      if (key!==id && key.startsWith(table+"/")) from.add(new Option(motionLabel(key,source),key));
+    }
+    const names={ground:"Ground speed and momentum",jump:party ? "Jump and vertical movement" : "High Jump",
+      recovery:"Stun and MP charge",dodge:"Air Dodge",slide:"Quick Run",glide:"Glide",roll:"Dodge Roll"};
+    group.replaceChildren();
+    for (const key of Object.keys(Combat.movementGroups[table])) group.add(new Option(names[key],key));
+    group.add(new Option("All fields","all"));
+    const message=$("motionStatus");
+    message.textContent="";
+    from.onchange=group.onchange=()=>{message.textContent="";};
+    $("motionPreview").onclick=()=>{
+      try {
+        if (pendingRow()) throw Error("Apply or revert your pending row edits first.");
+        const result=Combat.copyMovement(scenes,recipe,from.value,id,group.value);
+        message.className="";
+        if (!result.changes.length) return message.textContent="These values already match.";
+        message.textContent="";
+        previewChanges(result,from.value+" → "+id,impact);
+      } catch(e) {message.className="warn";message.textContent=e.message;}
+    };
+  }
   function listRecords() {
-    const system=page==="systemPage";
-    if (system) systemRows=systemIndex();
+    const system=systemPage(page), motion=page==="movementPage";
+    if (page==="systemPage") systemRows=systemIndex();
     $("encounterSheet").hidden=system;
     $("exportSceneCsv").disabled=$("importSceneCsv").disabled=system ? !scenes.has(Combat.system) : !$("sceneSheet").length;
-    $("findRow").placeholder=system ? "ID or Keyblade name" : "Object ID or command";
+    $("findRow").placeholder=motion ? "Row, model or object 84" : system ? "ID or Keyblade name" : "Object ID or command";
     const path=recordPath(), rows=scenes.get(path), filter=$("findRow").value.trim().toLowerCase();
     overrides=Combat.spawnOverrides(scenes,recipe).get(path);
     const select=$("record"), current=select.value;
     select.replaceChildren();
     for (const [id,row] of rows || []) {
-      if (system && !id.startsWith($("systemTable").value+"/")) continue;
+      if (system && !id.startsWith(recordTable()+"/")) continue;
+      if (motion) {
+        const label=motionLabel(id,row), users=motionLinks?.get(id) || [];
+        const found=/^\d+$/.test(filter) ? id===recordTable()+"/"+filter :
+          /^object \d+$/.test(filter) ? users.some(u=>"object "+u.object===filter) :
+          /^slot \d+$/.test(filter) ? row.slots.includes(Number(filter.slice(5))) :
+          label.toLowerCase().includes(filter) || users.some(u=>u.model.toLowerCase().includes(filter));
+        if (found) select.add(new Option(label,id,false,id===current));
+        continue;
+      }
       const name=(system && systemRows.names.get(id)) || spawnLabel(id,row), label=id+" · "+name;
       if (system && /^\d+$/.test(filter) && id!==$("systemTable").value+"/"+filter) continue;
       const found=/^object [0-9]+$/.test(filter) ? name.toLowerCase()===filter : label.toLowerCase().includes(filter);
@@ -540,6 +599,7 @@
     const body=$("recordFields");
     body.replaceChildren();
     relatedRecords(id,row);
+    motionCopy(id,row);
     $("recordTitle").textContent=row ? $("record").selectedOptions[0].textContent : "Select a row";
     const object=row && path.startsWith("ard/") ? overrides?.get(id) ?? row.field("Object") : null;
     batchForm(path,id,object);
@@ -567,7 +627,7 @@
     for (const k of row.fields) {
       const tr=body.insertRow(), old=row.field(k);
       const current=recipe.edits.find(([n,r,f])=>n===path && r===id && f===k);
-      tr.insertCell().textContent=k;
+      tr.insertCell().textContent=row.slots ? k.replace(/([a-z])([A-Z])/g,"$1 $2") : k;
       tr.insertCell().textContent=old;
       const box=node("input");
       Object.assign(box,{name:k,type:"number",step:"any",value:current ? row.field(k,current[3],true) : old,required:true});
@@ -577,7 +637,7 @@
       tr.insertCell().append(box);
     }
   }
-  $("systemTable").onchange=$("archive").onchange=()=>{$("findRow").value="";listRecords();};
+  $("movementTable").onchange=$("systemTable").onchange=$("archive").onchange=()=>{$("findRow").value="";listRecords();};
   $("findRow").oninput=listRecords;
   $("record").onchange=recordFields;
   $("table").onchange=fields;

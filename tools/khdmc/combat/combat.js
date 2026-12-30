@@ -168,7 +168,12 @@ function createCombatTools(data) {
   }
   function member(view,i) {
     const dir = 16 + i*16;
-    return new DataView(view.buffer,view.getUint32(dir+8,true),view.getUint32(dir+12,true));
+    const start=view.getUint32(dir+8,true), size=view.getUint32(dir+12,true);
+    check(start+size<=view.byteLength,"Member exceeds archive size.");
+    return new DataView(view.buffer,view.byteOffset+start,size);
+  }
+  function memberName(view,i) {
+    return String.fromCharCode(...new Uint8Array(view.buffer,view.byteOffset+20+16*i,4)).replace(/\0+$/,"");
   }
   function rows(view) {
     const result = {};
@@ -207,7 +212,26 @@ function createCombatTools(data) {
     return result;
   }
   const system="03system.bin";
+  const objectFile="00objentry.bin";
+  const movementGroups={
+    fmab:{
+      jump:["HighJumpHeight"], dodge:["AirDodgeHeight","AirDodgeSpeed"],
+      slide:["AirSlideTime","AirSlideSpeed","AirSlideBrake","AirSlideStopBrake","AirSlideInvulnerableFrames"],
+      glide:["GlideSpeed","GlideFallRatio","GlideFallHeight","GlideFallMax","GlideAcceleration","GlideStartHeight","GlideEndHeight","GlideTurnSpeed"],
+      roll:["DodgeRollInvulnerableFrames"]
+    },
+    prty:{
+      ground:["WalkSpeed","RunSpeed","TurnSpeed","DashSpeed","Acceleration","Brake"],
+      jump:["JumpHeight","HangHeight","HangMargin","UpDownSpeed"],
+      recovery:["StunTime","MpChargeTime"]
+    }
+  };
+  const floats=names=>Object.fromEntries(names.map((k,i)=>[k,[4*i,"f"]]));
   const systemFields={
+    // The growth groups above follow the on-disk float order.
+    fmab:floats(Object.values(movementGroups.fmab).flat()),
+    prty:floats(["WalkSpeed","RunSpeed","JumpHeight","TurnSpeed","HangHeight","HangMargin","StunTime",
+      "MpChargeTime","UpDownSpeed","DashSpeed","Acceleration","Brake","Subjective"]),
     cmd:{Execute:[2,"H"],Argument:[4,"h"],SubMenu:[6,"b"],Icon:[7,"B"],Message:[8,"i"],Flags:[12,"I"],
       Range:[16,"f"],Direction:[20,"f"],DirectionRange:[24,"f"],Cost:[28,"B"],Camera:[29,"B"],Priority:[30,"B"],
       Receiver:[31,"B"],Time:[32,"H"],Require:[34,"H"],Mark:[36,"B"],Action:[37,"B"],ReactionCount:[38,"H"],
@@ -256,7 +280,33 @@ function createCombatTools(data) {
     }
     if (path===system) {
       for (let i=0;i<view.getUint32(4,true);i++) {
-        const name=String.fromCharCode(...new Uint8Array(view.buffer,20+16*i,4)).replace(/\0+$/,"");
+        const name=memberName(view,i);
+        if (name==="pref") {
+          const pref=member(view,i);
+          for (let j=0;j<pref.getUint32(4,true);j++) {
+            const table=memberName(pref,j);
+            if (!Object.hasOwn(movementGroups,table)) continue;
+            const part=member(pref,j), count=part.getUint32(0,true);
+            const start=4+count*4, fields=systemFields[table], stride=Object.keys(fields).length*4;
+            check(start<=part.byteLength && (part.byteLength-start)%stride===0,"Incomplete "+table+" table.");
+            // Physical rows have stable recipe keys even when slots are shared or out of order.
+            for (let at=start;at<part.byteLength;at+=stride) {
+              const index=(at-start)/stride, id=table+"/"+index;
+              check(!rows.has(id),"Duplicate "+id);
+              const label=table==="prty" ? "Party movement" : index<4 ? "Growth level "+(index+1) : "Extra growth row";
+              add(id,label,part,at,fields);
+              rows.get(id).slots=[];
+            }
+            for (let slot=0;slot<count;slot++) {
+              const offset=part.getUint32(4+slot*4,true);
+              if (!offset) continue;
+              const row=rows.get(table+"/"+((offset-start)/stride));
+              check(row,"Invalid "+table+" offset.");
+              row.slots.push(slot);
+            }
+          }
+          continue;
+        }
         if (name!=="cmd" && name!=="item") continue;
         const part=member(view,i);
         let pos=0;
@@ -464,7 +514,7 @@ function createCombatTools(data) {
     return Object.keys(tables[name][1]).filter(k=>!k.startsWith("Padding"));
   }
   const encounterSheets={
-    cmd:Object.keys(systemFields.cmd),item:Object.keys(systemFields.item),stat:Object.keys(systemFields.stat),
+    ...Object.fromEntries(Object.entries(systemFields).map(([name,fields])=>[name,Object.keys(fields)])),
     spawns:Object.keys(entityFields), missions:Object.keys(missionFields),
     commands:["Parameter 1","Parameter 2","Parameter 3","Parameter 4"]
   };
@@ -503,6 +553,37 @@ function createCombatTools(data) {
     if (after===row.base(k)) edits.delete(key);
     else edits.set(key,[row.name,row.id,k,after]);
     changes.push([label,k,before,after]);
+  }
+  function movementLinks(rows,view) {
+    const slots=new Map(), links=new Map();
+    for (const [id,row] of rows) {
+      if (!id.startsWith("prty/")) continue;
+      for (const slot of row.slots) slots.set(slot,id);
+      links.set(id,[]);
+    }
+    const count=view.getUint32(4,true);
+    check(view.byteLength===8+count*96,"Unexpected object table size.");
+    for (let at=8;at<view.byteLength;at+=96) {
+      const slot=view.getUint16(at+78,true), id=slots.get(slot);
+      if (!id) continue;
+      const model=String.fromCharCode(...new Uint8Array(view.buffer,view.byteOffset+at+8,32)).split("\0")[0];
+      links.get(id).push({object:view.getUint32(at,true),slot,model});
+    }
+    return links;
+  }
+  function copyMovement(scenes,p,from,to,group) {
+    const table=from.split("/")[0];
+    check(Object.hasOwn(movementGroups,table),"Choose a movement table.");
+    const {records,edits}=csvTable(null,p,table,scenes);
+    const source=records.get(from), target=records.get(to), groups=movementGroups[table];
+    check(source && target && from!==to,"Choose two different rows from the same movement table.");
+    check(group==="all" || Object.hasOwn(groups,group),"Choose "+Object.keys(groups).join(", ")+" or all.");
+    const changes=[];
+    for (const k of group==="all" ? target.fields : groups[group]) {
+      const before=target.field(k), after=source.field(k);
+      if (before!==after) setCell(edits,changes,to,target,k,before,after);
+    }
+    return {recipe:validate({...p,format,edits:[...edits.values()]}),changes};
   }
   const spawnFields=["Delay","Level","Range","Reaction","Object"];
   function delayCounts(values) {
@@ -770,7 +851,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,objectFile,movementGroups,movementLinks,copyMovement,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -782,7 +863,10 @@ if (typeof require === "function" && require.main===module) {
   async function main([root,recipe,out,...extra]) {
     const csv=recipe==="--export-csv" || recipe==="--import-csv";
     const spawnOutput=extra[1]==="Stagger" ? 5 : 3;
-    const valid=recipe==="--assign-keyblade" ? (extra.length===2 || extra.length===3 && extra[2].endsWith(".json")) &&
+    const valid=recipe==="--movement" ? !extra.length && (!out || out.endsWith(".json")) :
+      recipe==="--copy-movement" ? out && (extra.length===3 || extra.length===4 && extra[3].endsWith(".json")) &&
+      (extra[2]==="preview" || extra[2].endsWith(".json")) :
+      recipe==="--assign-keyblade" ? (extra.length===2 || extra.length===3 && extra[2].endsWith(".json")) &&
       (extra[1]==="preview" || extra[1].endsWith(".json")) :
       recipe==="--keyblades" ? out===undefined || extra.length===1 || extra.length===2 && extra[1].endsWith(".zip") :
       recipe==="--enemy-spawns" ? !extra.length && (!out || out.endsWith(".json")) :
@@ -795,7 +879,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -816,7 +900,34 @@ if (typeof require === "function" && require.main===module) {
       }
       return scenes;
     }
-    if (recipe==="--assign-keyblade") {
+    if (recipe==="--movement" || recipe==="--copy-movement") {
+      const [to,group,output]=extra, input=recipe==="--movement" ? out : extra[3];
+      const p=input ? Combat.validate(readRecipe(input)) : Combat.blank();
+      const view=await Combat.source(read,Combat.system);
+      const rows=Combat.applyEncounter(Combat.system,new DataView(view.buffer.slice(0)),p);
+      const objects=(recipe==="--movement" || output==="preview") && fs.existsSync(path.join(root,Combat.objectFile)) ?
+        Combat.movementLinks(rows,await Combat.source(read,Combat.objectFile)) : null;
+      if (recipe==="--movement") {
+        const report={};
+        for (const [id,row] of rows) {
+          if (!row.slots) continue;
+          report[id]={label:row.label,slots:row.slots,objects:objects?.get(id),
+            fields:Object.fromEntries(row.fields.map(k=>[k,row.field(k)]))};
+        }
+        console.log(JSON.stringify({objectTableLoaded:!!objects,rows:report},null,2));
+      } else {
+        const scenes=new Map([[Combat.system,Combat.encounter(Combat.system,view)]]);
+        const {recipe:next,changes}=Combat.copyMovement(scenes,p,out,to,group);
+        if (output==="preview") console.log(JSON.stringify({from:out,to,group,slots:rows.get(to).slots,
+          objectTableLoaded:!!objects,objects:objects?.get(to),changes},null,2));
+        else {
+          if (!changes.length) throw Error("Movement values already match. No file written.");
+          if (Combat.targets(next).length) await Combat.build(read,next);
+          fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
+          console.log(changes.length,"movement edits written to",output);
+        }
+      }
+    } else if (recipe==="--assign-keyblade") {
       const [slot,output,input]=extra;
       const {recipe:next,...report}=Combat.assignKeyblade(input ? readRecipe(input) : Combat.blank(),out,slot);
       if (output==="preview") console.log(JSON.stringify(report,null,2));

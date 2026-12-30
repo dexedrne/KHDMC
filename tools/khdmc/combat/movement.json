@@ -1,0 +1,13 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1000, 2500, 4000, 5500, 7000, 8500],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    ["03system.bin", "prty/0", "RunSpeed", 10],
+    ["03system.bin", "prty/0", "JumpHeight", 220],
+    ["03system.bin", "fmab/0", "AirSlideSpeed", 32],
+    ["03system.bin", "fmab/0", "DodgeRollInvulnerableFrames", 12]
+  ]
+}
