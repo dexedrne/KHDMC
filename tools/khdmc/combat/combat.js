@@ -1499,6 +1499,53 @@ function createCombatTools(data) {
       "Use a nonnegative whole damage total or leave it blank.");
     return e;
   }
+  function breakoutCase(input) {
+    const b=options(input,{limit:100,start:0,delay:20,drain:false,expect:null});
+    check(between(b.limit,1,65535) && between(b.start,0,65535),"Use a limit of 1–65535 and starting meter of 0–65535.");
+    check(typeof b.drain==="boolean" && (b.expect===null || between(b.expect,0,Number.MAX_SAFE_INTEGER)),
+      "Choose drain mode and a whole breakout frame, 0 for none or blank.");
+    if (!between(b.delay,1,65535)) {
+      const d=options(b.delay,{path:null,slot:null});
+      check(archives.has(d.path) && isMotion(d.path) && between(d.slot,0,65535),
+        "Use a delay of 1–65535 or a motion file and slot.");
+      b.delay=d;
+    }
+    return b;
+  }
+  function breakoutTiming(scenes,p,{delay}) {
+    if (typeof delay==="number") return {delay};
+    const {path,slot}=delay;
+    const m=motionReport(path,scenes.get(path),p,String(slot));
+    const trigger=m.triggers.filter(t=>t.kind==="frame" && t.type===28)
+      .sort((a,b)=>a.fields.Frame-b.fields.Frame)[0];
+    check(trigger && between(trigger.fields.Frame,1,m.length),"Choose a reaction with trigger 28 after frame 0 within the motion.");
+    return {delay:trigger.fields.Frame,trigger:trigger.id};
+  }
+  // One repeated hurt motion. Its pending check fires before a new hit on the same frame.
+  function breakoutTrace(hits,{start,limit,drain},timing) {
+    const events=[];
+    let meter=start,last=0,due=null;
+    function advance(frame) {
+      if (drain) meter=Math.max(0,meter-(frame-last));
+      last=frame;
+    }
+    function test() {
+      advance(due);
+      const ready=meter>=limit;
+      events.push({frame:due,kind:ready ? "breakout" : "check",meter});
+      return ready;
+    }
+    for (const hit of hits) {
+      if (due!==null && due<=hit.frame && test()) return {...timing,events,frame:due};
+      advance(hit.frame);
+      meter+=hit.revenge;
+      const ko=hit.remaining===0;
+      events.push({frame:hit.frame,kind:ko ? "ko" : "hit",meter,add:hit.revenge,row:hit.row});
+      if (ko) return {...timing,events,frame:null};
+      due=hit.frame+timing.delay;
+    }
+    return {...timing,events,frame:due!==null && test() ? due : null};
+  }
   function chainCase(input) {
     const defaults={player:0,air:false,block:false,landing:undefined,target:"locked",cos:1,gear:[],extraItems:[],charging:false,presses:[],contact:undefined};
     const c=options(input,defaults);
@@ -1510,13 +1557,15 @@ function createCombatTools(data) {
     check(typeof c.charging==="boolean","Choose whether MP Charge is active.");
     if (!c.charging) delete c.charging;
     if (c.contact!==undefined) {
-      const v=options(c.contact,{from:0,until:null,link:true,expectHits:null,expectPower:null,enemy:undefined,blade:undefined,keys:undefined});
+      const v=options(c.contact,{from:0,until:null,link:true,expectHits:null,expectPower:null,breakout:undefined,enemy:undefined,blade:undefined,keys:undefined});
       check(Number.isSafeInteger(v.from) && v.from>=0 && (v.until===null || Number.isSafeInteger(v.until) && v.until>v.from),
         "Use a nonnegative first contact frame and a later end frame or leave the end blank.");
       check(typeof v.link==="boolean" && [v.expectHits,v.expectPower].every(x=>x===null || Number.isSafeInteger(x) && x>=0),
         "Check hit mode and use nonnegative whole hit and power totals or leave them blank.");
       if (v.enemy!==undefined) v.enemy=enemyCase(v.enemy);
       else delete v.enemy;
+      if (v.breakout!==undefined) v.breakout=breakoutCase(v.breakout);
+      else delete v.breakout;
       if (v.blade!==undefined || v.keys!==undefined) {
         check(isBladeModel(v.blade),"Choose a W_EX010 blade model for target positions.");
         v.keys=targetKeys(v.keys);
@@ -3396,7 +3445,8 @@ return MP
       return result;
     }
     const opening=c.landing ? recoverySettings(scenes,p,"Base") : null;
-    return {c,items,stats,bonuses,limits,boost,grid,groups,preview,clips,bodies,clip,opening};
+    const timing=c.contact?.breakout && breakoutTiming(scenes,p,c.contact.breakout);
+    return {c,items,stats,bonuses,limits,boost,grid,groups,preview,clips,bodies,clip,opening,timing};
   }
   // Keep local pose tracks separate from saved chain results and timeline exports.
   function bladeTrace(original,scenes,p,input) {
@@ -3477,7 +3527,7 @@ return MP
   function runChain(original,scenes,p,input) {
     return simulateChain(chainPlan(original,scenes,p,input));
   }
-  function simulateChain({c,items,stats,bonuses,limits,boost,grid,groups,preview,clips,bodies,clip,opening}) {
+  function simulateChain({c,items,stats,bonuses,limits,boost,grid,groups,preview,clips,bodies,clip,opening,timing}) {
     const steps=[];
     let swing=0,finisher=0,air=c.air,active;
     if (c.block) active={frame:0,selected:{slot:168,motion:42},block:true};
@@ -3556,6 +3606,11 @@ return MP
     }
     const contact=preview?.finish();
     if (c.contact?.enemy) testDamage(grid,c.player,bonuses,c.contact.enemy,contact,limits,boost);
+    if (timing) {
+      const b=c.contact.breakout;
+      contact.breakout=breakoutTrace(contact.hits,b,timing);
+      if (b.expect!==null && (contact.breakout.frame ?? 0)!==b.expect) contact.failed.push("breakout");
+    }
     return {items,stats:[...stats],limits,...(opening ? {after:opening.after} : {}),clips:[...clips.values()],steps,
       ...(contact && {contact}),
       failed:steps.filter(s=>s.matches===false).map(s=>s.frame)};
@@ -3568,6 +3623,7 @@ return MP
     const step=steps[press-1];
     return {gate:step.gate,motion:step.selected?.motion ?? 0,connected:step.connected,
       route:steps.map(s=>s.selected?.motion ?? 0),hits:contact?.hits.length,power:contact?.power,
+      ...(contact?.breakout && {breakout:contact.breakout.frame}),
       damage:contact?.damage?.total,ko:contact?.damage?.ko,failed:[...failed,...(contact?.failed ?? [])]};
   }
   function pressScan(original,scenes,p,input,press,from,to) {
@@ -3589,8 +3645,9 @@ return MP
     return rows;
   }
   function pressCsv(rows) {
-    const fields=["Gate","Motion","Connected","Route","Hits","Power","Damage","KO","Failed"];
-    const values=s=>[s.gate,s.motion,s.connected,s.route.join(" "),s.hits,s.power,s.damage,s.ko,s.failed.join(" ")];
+    const show=rows[0]?.after.breakout!==undefined;
+    const fields=["Gate","Motion","Connected","Route","Hits","Power","Damage","KO",...(show ? ["Breakout"] : []),"Failed"];
+    const values=s=>[s.gate,s.motion,s.connected,s.route.join(" "),s.hits,s.power,s.damage,s.ko,...(show ? [s.breakout ?? 0] : []),s.failed.join(" ")];
     const lines=[["Frame",...fields.map(k=>"Original"+k),...fields.map(k=>"Edited"+k)].join(",")];
     for (const {frame,before,after} of rows) lines.push([frame,...values(before),...values(after)].join(","));
     return lines.join("\r\n")+"\r\n";
@@ -3650,11 +3707,46 @@ local function position(p)
 end
 `;
   }
+  function meterLua({limit,start,drain},delay) {
+    return `
+-- One meter per target. Advance through a pending check before adding hits on its frame.
+function Combo.meter()
+    local m = {value=${start}, events={}}
+    local last = 0
+    local function tick(frame)
+        if ${drain} then m.value = math.max(0, m.value - (frame-last)) end
+        last = frame
+    end
+    function m:advance(frame)
+        assert(type(frame) == "number" and frame >= last and frame % 1 == 0, "Expected a nondecreasing whole frame")
+        if self.frame or self.ko then return self.frame end
+        if self.due and self.due <= frame then
+            tick(self.due)
+            if self.value >= ${limit} then self.frame = self.due end
+            self.events[#self.events+1] = {frame=self.due, kind=self.frame and "breakout" or "check", meter=self.value}
+            self.due = nil
+        end
+        if not self.frame then tick(frame) end
+        return self.frame
+    end
+    function m:hit(frame, add, ko)
+        assert(type(add) == "number" and add >= 0 and add <= 255 and add % 1 == 0, "Expected RevengeDamage byte")
+        assert(ko == nil or type(ko) == "boolean", "Invalid KO flag")
+        if self:advance(frame) or self.ko then return end
+        self.value = self.value + add
+        self.events[#self.events+1] = {frame=frame, kind=ko and "ko" or "hit", meter=self.value, add=add}
+        if ko then self.ko, self.due = frame, nil else self.due = frame + ${delay} end
+    end
+    return m
+end
+`;
+  }
   // Compile the equipped base routes and the selected matchup, without exporting file contents.
   function controllerLua(original,scenes,p,input) {
     const plan=chainPlan(original,scenes,p,input);
     const {c,stats,bonuses,limits,boost,grid,groups,preview,bodies,clip,opening}=plan;
     const {steps,contact}=simulateChain(plan);
+    const meter=c.contact?.breakout;
     const enemy=c.contact?.enemy;
     const rows=groups.find(g=>g.aliases.includes(1)).rows;
     const enabled=f=>f.Motion && (!f.Ability || stats.has(f.Ability));
@@ -3703,7 +3795,7 @@ end
     return `-- KHDMC Combat Tools | local Combo = dofile("controller.lua")
 -- local actor = Combo.new()
 -- local first = actor:step(0, "attack", {distance=80, dy=-60})
-local Combo = {}
+local Combo = {}${meter ? meterLua(meter,plan.timing.delay) : ""}
 local ground, airLimit, finishers = ${limits.ground}, ${limits.air}, ${limits.finishers}
 local master, berserk, slash = ${limits.master}, ${!!limits.berserk}, ${stats.has(101)}
 local landing, after = ${literal(c.landing)}, ${literal(opening?.after)}
@@ -3764,7 +3856,7 @@ local function number(v, default)
 end
 ${keys ? bladeLua(keys,missing) : ""}local options = {hit=true, touching=true, distance=true, dy=true, target=true, cos=true${keys ? ", position=true" : ""}}
 function Combo.new()
-    local actor = {hitCount=0, power=0, drive=0, revenge=0, damage=0, hp=${contact?.damage?.hp ?? "nil"}}
+    local actor = {hitCount=0, power=0, drive=0, revenge=0, damage=0, hp=${contact?.damage?.hp ?? "nil"}}${meter ? "\n    actor.meter = Combo.meter()" : ""}
     local air, swing, finisher = ${c.air}, 0, 0
     local blocking, motion, started = ${!!c.block}, ${c.block ? 42 : "nil"}, 0
     local connected, touching, cursor, last = false, true, 0, -1
@@ -3803,7 +3895,7 @@ function Combo.new()
             if actor.hp == 0 then actor.ko = actor.ko or frame end
         end
         actor.hitCount, actor.power = actor.hitCount + 1, actor.power + a.power
-        actor.drive, actor.revenge = actor.drive + a.drive, actor.revenge + a.revenge
+        actor.drive, actor.revenge = actor.drive + a.drive, actor.revenge + a.revenge${meter ? "\n        actor.meter:hit(frame, a.revenge, actor.hp == 0)" : ""}
         if a.power > 0 then connected = true end
         hits[#hits+1] = h
     end
@@ -3901,7 +3993,7 @@ function Combo.new()
             start(frame, row)
         end
         result.gate, last = gate, frame${keys ? "\n        if motion and moves[motion].unposed and frame-started < moves[motion].length then result.unposed = motion*4 end" : ""}
-        advance(frame+1, result.hits)
+        advance(frame+1, result.hits)${meter ? "\n        actor.meter:advance(frame)" : ""}
         return result
     end
     return actor
@@ -3924,7 +4016,9 @@ local function play(index, frame)
     if (not index or ${c.contact?.expectHits!=null}) and actor.hitCount ~= ${c.contact?.expectHits ?? contact?.hits.length ?? 0} then failed[#failed+1] = "hits" end
     if (not index or ${c.contact?.expectPower!=null}) and actor.power ~= ${c.contact?.expectPower ?? contact?.power ?? 0} then failed[#failed+1] = "power" end
     if (not index or ${enemy?.expectDamage!=null}) and actor.damage ~= ${enemy?.expectDamage ?? contact?.damage?.total ?? 0} then failed[#failed+1] = "damage" end
-    return steps, failed, actor, hits
+${meter ? `    if actor.meter.due then actor.meter:advance(actor.meter.due) end
+    if (not index or ${meter.expect!==null}) and (actor.meter.frame or 0) ~= ${meter.expect ?? contact.breakout.frame ?? 0} then failed[#failed+1] = "breakout" end
+` : ""}    return steps, failed, actor, hits
 end
 function Combo.replay()
     return play()
@@ -3944,7 +4038,7 @@ function Combo.scan(index, first, last)
         local step, route = steps[index], {}
         for i, s in ipairs(steps) do route[i] = s.motion or 0 end
         rows[#rows+1] = {frame=frame, gate=step.gate, motion=route[index], route=route, failed=failed,
-            connected=step.connected, hits=actor.hitCount, power=actor.power, damage=actor.damage, ko=actor.ko}
+            connected=step.connected, hits=actor.hitCount, power=actor.power, damage=actor.damage, ko=actor.ko${meter ? ", breakout=actor.meter.frame or 0" : ""}}
     end
     return rows
 end
@@ -3957,20 +4051,22 @@ return Combo
       motion:s.selected?.motion,slot:s.selected?.slot,swing:s.selected ? s.swing ?? s.scenario.swing : undefined}));
     for (const h of contact?.hits || []) events.push({frame:h.frame,kind:"hit",attack:contact.windows[h.window].attack,
       row:Number(h.row),sub:h.sub,power:h.power,drive:h.drive,revenge:h.revenge,damage:h.damage,remaining:h.remaining});
-    events.sort((a,b)=>a.frame-b.frame);
+    // A due check precedes any new hits on that frame.
+    const checksDue=contact?.breakout?.events.filter(e=>e.kind==="check" || e.kind==="breakout") ?? [];
+    const timeline=[...checksDue,...events].sort((a,b)=>a.frame-b.frame);
     function value(v) {
       if (typeof v==="string" && /^[a-zA-Z0-9 ]+$/.test(v)) return JSON.stringify(v);
       check(Number.isSafeInteger(v),"Invalid chain event.");
       return String(v);
     }
-    const rows=events.map(e=>Object.entries(e).filter(([,v])=>v!==undefined).map(([k,v])=>k+" = "+value(v)).join(", "));
+    const rows=timeline.map(e=>Object.entries(e).filter(([,v])=>v!==undefined).map(([k,v])=>k+" = "+value(v)).join(", "));
     const checks=[...failed,...(contact?.failed || [])];
     return `-- KHDMC Combat Tools | local Chain = dofile("chain.lua")
 -- A fixed timeline from Combo chains. Call player:advance(frame) once per update.
 local events = {
 ${rows.map(row=>"    {"+row+"},").join("\n")}
 }
-local Chain = {last = ${events.at(-1).frame}}
+local Chain = {last = ${timeline.at(-1).frame}}
 function Chain.new()
     local nextEvent, last = 1, -1
     local player = {}
@@ -4954,6 +5050,8 @@ if (typeof require === "function" && require.main===module) {
       if (drive && test.mission) scenes.set(test.mission,Combat.encounter(test.mission,await Combat.source(read,test.mission)));
       const chain=drive ? test.chain : test;
       const required=!chain ? [] : chain.contact ? [Combat.chainMotion,Combat.chainWeapon] : [Combat.chainMotion];
+      const delay=chain?.contact?.breakout?.delay;
+      if (delay?.path && !required.includes(delay.path)) required.push(delay.path);
       if (chain?.contact?.blade) {
         required.push(Combat.chainModel,chain.contact.blade);
         loadPose(scenes,Combat.chainPose);

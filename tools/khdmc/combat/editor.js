@@ -119,6 +119,7 @@
       $("chainBlade").add(new Option(path.slice(4,-5),path));
     $("archive").replaceChildren();
     $("scriptFile").replaceChildren();
+    $("breakSource").replaceChildren(new Option("Fixed delay",""));
     $("hitFile").replaceChildren();
     $("enemyRoom").replaceChildren(new Option("All scripts",""));
     for (const [path,rows] of scenes) {
@@ -131,6 +132,10 @@
         continue;
       }
       if (Combat.isMotion(path)) {
+        const slots=new Set();
+        for (const r of rows.values()) if (r.kind==="frame" && r.type===28)
+          for (const slot of r.motion.slots) slots.add(slot);
+        for (const slot of slots) $("breakSource").add(new Option(path.slice(4,-5)+" · slot "+slot,path+"#"+slot));
         $("scriptFile").add(new Option(path+" · "+rows.size,path,false,path==="obj/P_EX100.mset"));
         continue;
       }
@@ -911,9 +916,12 @@
   };
   function contactInput() {
     const number=optional;
+    const [path,slot]=$("breakSource").value.split("#");
     return $("contactOn").checked ? {contact:{link:$("contactLink").checked,from:number("contactFrom"),
       until:number("contactUntil"),
       ...($("chainBlade").value && {blade:$("chainBlade").value,keys:testInputs($("bladeKeys"))}),
+      ...($("breakOn").checked && {breakout:{limit:number("breakLimit"),start:number("breakStart"),
+        delay:path ? {path,slot:Number(slot)} : number("breakDelay"),drain:$("breakDrain").checked,expect:number("expectBreak")}}),
       expectHits:number("expectHits"),expectPower:number("expectPower"),
       enemy:$("damageRow").value==="" ? undefined : {row:Number($("damageRow").value),
         level:number("enemyLevel"),playerLevel:number("playerLevel"),expectDamage:number("expectDamage"),
@@ -1065,7 +1073,27 @@
         (q.damage.ko===null ? "" : " · KO frame "+q.damage.ko) : "");
     const totals=$("contactTotals");
     totals.replaceChildren(node("div","Original · "+format(original.contact)),node("strong","Edited · "+format(edited.contact)));
-    const {expectHits,expectPower,from}=input.contact;
+    const {expectHits,expectPower,from,breakout}=input.contact;
+    $("breakReport").hidden=!breakout;
+    if (breakout) {
+      const summary=({contact:{breakout:b}})=>b.delay+"f delay · "+(b.frame===null ? "no breakout" : "breakout at F"+b.frame);
+      $("breakSummary").textContent="Original · "+summary(original)+" / Edited · "+summary(edited);
+      const {events,trigger}=report.breakout;
+      $("breakTrigger").hidden=!trigger;
+      $("breakTrigger").onclick=()=>openWindow(breakout.delay.path,breakout.delay.slot,trigger);
+      const rows=$("breakRows");
+      rows.replaceChildren();
+      for (const e of events) {
+        const tr=rows.insertRow();
+        tr.insertCell().textContent=e.frame;
+        tr.insertCell().textContent={hit:"Hit",check:"Below limit",ko:"KO",breakout:"Breakout"}[e.kind];
+        const add=tr.insertCell();
+        if (e.row!=null) add.append(objectButton("+"+e.add,()=>goToBattle("atkp",e.row,"RevengeDamage")));
+        tr.insertCell().textContent=e.meter;
+        tr.insertCell().textContent=breakout.limit;
+        if (e.kind==="breakout") tr.className="warn";
+      }
+    }
     $("shapeHead").hidden=!input.contact.blade;
     bladeInspector();
     const d=report.damage, panel=$("damageStats");
@@ -1101,7 +1129,7 @@
       cell("+"+m.bonus+"%",m.kind);
       cell(h.damage);
     }
-    if (expectHits!==null || expectPower!==null || input.contact.enemy?.expectDamage!=null || input.contact.enemy?.expectSweep) {
+    if (breakout?.expect!=null || expectHits!==null || expectPower!==null || input.contact.enemy?.expectDamage!=null || input.contact.enemy?.expectSweep) {
       const err=edited.contact.failed;
       totals.append(node("div",err.length ? "Failed expectations · "+err.join(", ") : "Hit expectations passed",err.length ? "warn" : "accent"));
     }
@@ -1171,7 +1199,7 @@
       }
       button(hit.interval,()=>goToBattle("atkp",hit.row,"Interval"));
       tr.insertCell().textContent=hit.drive;
-      tr.insertCell().textContent=hit.revenge;
+      button(hit.revenge,()=>goToBattle("atkp",hit.row,"RevengeDamage"));
       if (hit.shape) button(w.model.slice(4,-5)+" #"+hit.shape.slice(6),()=>goToHits(w.model,hit.shape.slice(6)));
     }
     if (report.hits.some(h=>h.full)) totals.append(node("div","All four timers were busy. Some windows could not repeat.","warn"));
@@ -1209,6 +1237,14 @@
     $("contactUntil").value=c.contact?.until ?? "";
     $("expectHits").value=c.contact?.expectHits ?? "";
     $("expectPower").value=c.contact?.expectPower ?? "";
+    const b=c.contact?.breakout;
+    $("breakOn").checked=!!b;
+    $("breakStart").value=b?.start ?? 0;
+    $("breakLimit").value=b?.limit ?? 100;
+    $("breakSource").value=b?.delay.path ? b.delay.path+"#"+b.delay.slot : "";
+    $("breakDelay").value=typeof b?.delay==="number" ? b.delay : 20;
+    $("breakDrain").checked=!!b?.drain;
+    $("expectBreak").value=b?.expect ?? "";
     const e=c.contact?.enemy;
     $("damageRow").value=e?.row ?? "";
     $("enemyLevel").value=e?.level ?? 1;
@@ -1262,6 +1298,8 @@
     $("addBladeKey").disabled=keys.rows.length>=64;
     for (const tr of keys.rows) tr.querySelector("button").disabled=keys.rows.length===1;
     $("matchups").hidden=true;
+    $("breakControls").hidden=!$("breakOn").checked;
+    $("delayLabel").hidden=!!$("breakSource").value;
     $("reachHead").hidden=$("contactControls").hidden=!$("contactOn").checked;
     for (const id of ["enemyLevel","playerLevel","expectDamage","damageDifficulty","applyBoosts","sweep"]) $(id).disabled=$("damageRow").value==="";
     $("editBoosts").disabled=!scenes.get(Combat.system)?.has("sstm/0");
@@ -1371,7 +1409,8 @@
   }
   const routeText=t=>t.route.map(n=>n || "×").join(" → ");
   const totalsText=t=>t.hits===undefined ? "" : " · "+units(t.hits,"hit")+" · "+t.power+" power"+
-    (t.damage===undefined ? "" : " · "+t.damage+" damage")+(t.ko==null ? "" : " · KO at F"+t.ko);
+    (t.damage===undefined ? "" : " · "+t.damage+" damage")+(t.ko==null ? "" : " · KO at F"+t.ko)+
+    (t.breakout===undefined ? "" : t.breakout===null ? " · No breakout" : " · Breakout at F"+t.breakout);
   $("openLink").onclick=()=>{
     try {
       const edit=Combat.openLink(original,chainScenes(),recipe,chainRun.input,chainStep+1);
@@ -1389,7 +1428,7 @@
       const rows=Combat.pressScan(original,chainScenes(),recipe,input,chainStep+1,from,to);
       const contact=input.contact;
       const checks=input.presses.some(s=>s.expect!==null) || contact &&
-        [contact.expectHits,contact.expectPower,contact.enemy?.expectDamage,contact.enemy?.expectSweep].some(x=>x!=null);
+        [contact.expectHits,contact.expectPower,contact.breakout?.expect,contact.enemy?.expectDamage,contact.enemy?.expectSweep].some(x=>x!=null);
       const current=input.presses[chainStep].frame,slider=$("pressTrial"),at=$("pressAt");
       for (const el of [slider,at]) {el.min=from;el.max=to;}
       $("firstLabel").textContent="F"+from;
@@ -1477,6 +1516,7 @@
     else if (chainRun.edited.contact?.sweep)
       sweepChecks[$("sweep").value]=chainRun.edited.contact.sweep.map(r=>[r.hp,r.total,r.ko]);
     if ($("contactOn").checked) {
+      $("expectBreak").value=id==="clearRun" ? "" : chainRun.edited.contact.breakout?.frame ?? 0;
       $("expectHits").value=id==="clearRun" ? "" : chainRun.edited.contact.hits.length;
       $("expectPower").value=id==="clearRun" ? "" : chainRun.edited.contact.power;
       $("expectDamage").value=id==="clearRun" ? "" : chainRun.edited.contact.damage?.total ?? "";

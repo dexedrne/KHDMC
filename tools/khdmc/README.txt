@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.65
+KHDMC Combat Tools 1.66
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -184,6 +184,50 @@ landing, automatic movement, input buffering and form overrides.
 Choose a blade to test collisions. Use a separate case for a new
 starting stance. Gear
 and ability IDs let you test combinations without AP or slot limits.
+
+Test a boss breakout
+--------------------
+
+In Combo chains, load examples/breakout-chain.json with the four
+local files listed below. Open examples/breakout-tuning.json as a
+recipe. Under Boss breakout, compare Original with Edited. Raising
+RevengeDamage from 8 to 24 on row 154 fills the meter on frame 42.
+The boss can escape on 62 instead of 91, before the hit at 71.
+Select a gain to edit that battle row. It affects every use.
+
+Test boss breakout starts one meter at frame 0. Each hit adds its
+revenge value and restarts the same hurt motion. A pending check
+runs before a hit on its frame. A KO ends the test. Drain subtracts
+one point per elapsed frame down to zero. Leave it off to model
+interrupted actions. The first eligible check ends the meter trace.
+Full hit and damage totals still show the uninterrupted combo.
+Actual bosses can change reactions, block escapes or lack a revenge
+action. This test assumes a single target that can retaliate.
+
+Use a fixed delay or select a loaded motion and slot to read its
+first frame trigger 28. Edit trigger 28 opens the shared motion.
+In contact.breakout use start, limit, drain, delay and expect.
+Delay takes a positive frame count or {"path":"obj/B_EX110.mset",
+"slot":10}. Expect takes a frame, 0 for no escape or null to skip.
+Scan timing checks the selected matchup. Its CSV includes both
+escape frames. Export timeline adds check and breakout events.
+
+Run from scripts with your own mod folder.
+
+    node combat.js "/path/to/mod" --chain ../examples/breakout-chain.json ../examples/breakout-tuning.json
+    node combat.js "/path/to/mod" --controller-lua ../examples/breakout-chain.json breakout.lua ../examples/breakout-tuning.json
+
+Try the included breakout.lua in the Lua pack. A controller with
+breakout enabled exposes actor.meter and a separate meter factory.
+Use whole frames in order and pass a third argument of true for KO.
+
+    local Boss = dofile("breakout.lua")
+    local _, failed, actor = Boss.replay()
+    assert(#failed == 0 and actor.meter.frame == 62)
+    local meter = Boss.meter()
+    meter:hit(16, 8)
+    meter:hit(42, 24)
+    assert(meter:advance(62) == 62)
 
 Find the timing for a combo link
 --------------------------------
@@ -2987,7 +3031,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.65.0-GMod.zip
+extract KHDMC-Combat-Tools-1.66.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

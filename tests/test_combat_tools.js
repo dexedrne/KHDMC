@@ -942,6 +942,29 @@ assert(not pcall(b.step,b,7,"typo") and b:step(7,"attack").motion==2)
     const result=simulate({expectHits:5,expectPower:40}).contact;
     assert.deepEqual(result.hits.map(h=>[h.frame,h.sub,h.copy]),[[2,0,1],[5,2,1],[7,2,1],[9,0,1],[10,0,2]]);
     assert.deepEqual([result.drive,result.revenge,result.failed],[5,10,[]]);
+    {
+      const breakout={limit:10,delay:4,expect:14};
+      const test={contact:{breakout},presses:[{frame:0}]};
+      const trace=simulate({breakout});
+      assert.deepEqual(trace.contact.failed,[]);
+      assert.deepEqual(trace.contact.breakout.events.map(e=>e.frame),[2,5,7,9,10,14]);
+      assert.equal(simulate({breakout:{...breakout,drain:true}}).contact.breakout.frame,null);
+      assert.deepEqual(simulate({breakout:{...breakout,expect:0}}).contact.failed,["breakout"]);
+      for (const bad of [{delay:0},{limit:0},{start:-1},{expect:0.5},{drain:1},{delay:{path:"../a.mset",slot:1}}])
+        assert.throws(()=>simulate({breakout:bad}));
+      luaCheck(catalog.chainLua(trace),`local rows,f=M.replay()
+assert(#f==0 and rows[#rows].kind=="breakout" and M.last==14)`);
+      luaCheck(catalog.controllerLua(view,chainScenes,p,test),`local _,f,a=M.replay()
+assert(#f==0 and a.meter.frame==14 and M.scan(1,1,1)[1].breakout==15)
+local m=M.meter()
+m:hit(0,10)
+m:hit(4,1)
+assert(m.frame==4 and m.value==10)
+local k=M.meter()
+k:hit(0,10,true)
+assert(not k:advance(9) and not k.due)
+assert(not pcall(k.hit,k,10,-1))`);
+    }
     assert.deepEqual(simulate({from:3,until:9}).contact.hits.map(h=>h.frame),[3,6,8]);
     assert.deepEqual(simulate({expectHits:2,expectPower:1}).contact.failed,["hits","power"]);
     assert.equal(simulate({},[["atkp","1","Interval",0]]).contact.power,32);

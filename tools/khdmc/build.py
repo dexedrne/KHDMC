@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.65.0"
+RELEASE = "KHDMC-Combat-Tools-1.66.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -64,6 +64,8 @@ def packages():
             b"../index.html", b"Battle Lab.html"),
         "Combat-NOTICE.txt": tool("combat/NOTICE.txt"),
         "scripts/bake-combo.js": tool("combat/bake-combo.js"),
+        "examples/breakout-chain.json": tool("combat/breakout-chain.json"),
+        "examples/breakout-tuning.json": tool("combat/breakout-tuning.json"),
         "examples/link-chain.json": tool("combat/link-chain.json"),
         "examples/blade-chain.json": tool("combat/blade-chain.json"),
         "examples/blade-tuning.json": tool("combat/blade-tuning.json"),
@@ -184,10 +186,12 @@ def lua_pack(folder, files, sources):
                  editor / (name + "-tuning.json")], check=True)
             scripts[output.name] = output.read_bytes()
         if all((Path(folder) / "obj" / name).is_file() for name in ("P_EX100.mset", "W_EX010.mset")):
-            output = Path(tmp) / "controller.lua"
-            run(["node", editor / "combat.js", folder, "--controller-lua", editor / "reach-chain.json",
-                 output, editor / "special-routes.json"], check=True)
-            scripts[output.name] = output.read_bytes()
+            for name, case, recipe in (("controller", "reach-chain", "special-routes"),
+                                       ("breakout", "breakout-chain", "breakout-tuning")):
+                output = Path(tmp) / (name + ".lua")
+                run(["node", editor / "combat.js", folder, "--controller-lua", editor / (case + ".json"),
+                     output, editor / (recipe + ".json")], check=True)
+                scripts[output.name] = output.read_bytes()
             scripts["controller-demo.lua"] = sources[TOOLS + "controller-demo.lua"]
     return scripts
 

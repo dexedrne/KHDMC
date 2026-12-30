@@ -500,6 +500,18 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </div>
 <label><input id="contactLink" type="checkbox" checked> Use projected hits for follow-ups</label>
 <p>Only hits before a press count toward that link. Combo Master can still allow a miss. Clear this option to set Hit manually.</p>
+<label><input type="checkbox" id="breakOn"> Test boss breakout</label>
+<div id="breakControls" hidden>
+<p>Each hit restarts one reaction. The first check at or above the limit marks a possible escape. A check runs before hits on the same frame. The full damage projection continues for comparison.</p>
+<div class="fields">
+<label>Starting meter<input id="breakStart" type="number" min="0" max="65535" value="0"></label>
+<label>Limit<input id="breakLimit" type="number" min="1" max="65535" value="100"></label>
+<label>Reaction<select id="breakSource"><option value="">Fixed delay</option></select></label>
+<label id="delayLabel">Delay in frames<input id="breakDelay" type="number" min="1" max="65535" value="20"></label>
+<label>Expected escape frame<input id="expectBreak" type="number" min="0" placeholder="0 for none"></label>
+</div>
+<label><input type="checkbox" id="breakDrain"> Drain one point per frame from frame 0</label>
+</div>
 <h3>Enemy damage</h3>
 <div class="fields">
 <label>Enemy row<select id="damageRow"><option value="">Off</option></select></label>
@@ -570,6 +582,12 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="row"><h2>Hit timeline</h2><div class="actions"><button id="driveLink">Test Drive gain</button><button id="contactOriginal">Original</button><button id="contactEdited">Edited</button></div></div>
 <p>Assume overlap counts active frames in reach. With a blade selected, blue spans show frames when a shape touches the enemy. Power, DriveDrain and RevengeDamage are sums of battle fields. Actual damage and collision depend on gameplay.</p>
 <div id="contactTotals" role="status"></div>
+<div id="breakReport" hidden>
+<div class="row"><h3>Boss breakout</h3><button id="breakTrigger">Edit trigger 28</button></div>
+<p id="breakSummary" role="status"></p>
+<div class="list"><table><thead><tr><th>Frame</th><th>Event</th><th>Revenge added</th><th>Meter</th><th>Limit</th></tr></thead><tbody id="breakRows"></tbody></table></div>
+<small>Choose an added value to edit RevengeDamage for every use of that attack row.</small>
+</div>
 <div id="damageStats" class="actions" hidden></div>
 <div id="bladeInspector" hidden>
 <div class="row"><h3>Blade contact</h3><div class="actions">
