@@ -742,6 +742,54 @@ async function test() {
     for (const bad of [{armor:[123]},{armor:Array(5).fill(9)},{hp:61},{extraItems:[123]},{enemyLevel:0},
       {playerLevel:2},{difficulty:"Easy"},{attacks:[]},{attacks:[{id:7,linked:true}]},{attacks:[{id:7,count:33}]},
       {attacks:[{id:7,guard:1}]},{hp:1,attacks:[{id:7},{id:99}]}]) assert.throws(()=>incoming(bad));
+    const magic=Buffer.alloc(8+3*56), commands=Buffer.alloc(8+2*48), party=Buffer.alloc(4+52);
+    magic.writeUInt32LE(3,4);
+    commands.writeUInt32LE(2,4);
+    party.writeFloatLE(90,4+28);
+    for (const [i,id] of [49,49,52].entries()) magic.writeUInt16LE(id,8+i*56+38);
+    for (const [i,id] of [49,52].entries()) {
+      const off=8+i*48;
+      commands.writeUInt16LE(id,off);
+      commands.writeUInt16LE(2,off+2);
+      commands[off+28]=i ? 255 : 12;
+    }
+    const spells=new DataView(Uint8Array.from(bar([["plrp",player],["bons",bonus],["lvup",level],
+      ["fmlv",form],["ptya",routes],["magc",magic]])).buffer);
+    const supports=Buffer.from(armor);
+    for (const [i,id] of [265,412,413,395].entries()) supports.writeUInt16LE(id,8+i*24);
+    settings.writeFloatLE(0.5,296);
+    settings.writeFloatLE(75,344);
+    const spellBar=bar([["cmd",commands],["item",supports],["pref",bar([["prty",party],["sstm",settings]])]]);
+    const spellScenes=new Map([[system,catalog.encounter(system,new DataView(Uint8Array.from(spellBar).buffer))]]);
+    const costFor=(row,scope,cost,recipe=p)=>catalog.spellCost(spells,spellScenes,recipe,row,scope,cost);
+    const single=costFor("1","row",10);
+    assert.deepEqual(single.affected,["0","1"]);
+    assert.deepEqual(single.changes,[["cmd/49","Cost",12,10]]);
+    assert.equal(costFor("0","spell",1).changes.length,2);
+    assert.deepEqual(costFor("1","row",12,single.recipe).recipe.edits,[]);
+    for (const args of [["0","all",1],["9","row",0],["0","row",256],["0","row",0.5]])
+      assert.throws(()=>costFor(...args));
+    const cast=(options={},edits=[])=>catalog.runMp(spells,spellScenes,{...p,edits},{maxMp:24,maxHp:60,mp:12,
+      extraItems:[412,413,395],events:[{frame:0,action:0,expect:[0,0]},{frame:5,action:"hit",lost:10},
+        {frame:10,action:2},{frame:20,action:"hit",lost:10},{frame:30,action:1,paused:true},
+        {frame:79,action:1,expect:[0,1]},{frame:80,action:0,expect:[12,0]}],...options});
+    const mp=cast();
+    assert.deepEqual(mp.steps.map(s=>[s.result,s.mp,s.left]),[["cast",0,0],["hit",12,0],["charge",0,60],
+      ["hit",0,50],["blocked",0,50],["blocked",0,1],["cast",12,0]]);
+    assert.deepEqual(mp.failed,[]);
+    assert.equal(mp.steps[2].berserk,2);
+    assert.equal(mp.steps[6].berserk,0);
+    assert.deepEqual(cast({},single.recipe.edits).failed,[1,7]);
+    assert.equal(cast({mp:11}).steps[0].result,"charge");
+    assert.equal(cast({mp:0},[[system,"cmd/49","Cost",0]]).steps[0].result,"cast");
+    assert.equal(cast({},[[system,"prty/0","MpChargeTime",91]]).steps[2].left,61);
+    assert.equal(cast({},[[system,"sstm/0","MpHaste",0]]).steps[2].left,90);
+    assert.equal(cast({},[["magc","0","Command",52]]).steps[0].result,"charge");
+    assert.equal(cast({events:[{frame:0,action:2},{frame:20,action:"fill"}]}).steps[1].mp,24);
+    assert.throws(()=>cast({},[[system,"cmd/49","Execute",4]]),/spell command/);
+    for (const bad of [{mp:25},{gear:[265]},{party:2},{events:[]},{events:[{frame:0,action:0,paused:true}]},
+      {events:[{frame:0,action:"hit",lost:61}]},{events:[{frame:0,action:0,expect:[0]}]},
+      {events:[{frame:0,action:4}]},{events:[{frame:0,action:0},{frame:0,action:1}]}]) assert.throws(()=>cast(bad));
     weapon(Array(5).fill([0,8,7]));
     const full=simulate().contact.hits;
     assert.equal(full.filter(h=>h.full).length,1);

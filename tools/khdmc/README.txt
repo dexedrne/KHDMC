@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.42
+KHDMC Combat Tools 1.43
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -260,6 +260,69 @@ enemy row order, starting at row 0 for the roster. The --chain report
 includes contact.sweep. A mismatch adds "matchups" to contact.failed
 and exits with code 2. The comparison CSV is for analysis. Use the
 lvpm table CSV for importing level edits.
+
+Edit spell costs and test MP
+----------------------------
+
+1. Select a folder with 00battle.bin and 03system.bin. Open Magic & MP
+   with a blank recipe. Choose Open test and load examples/casts.json.
+   The player starts with 20 MP. Two Fire casts cost 12 MP each. The
+   second cast starts MP Charge and three later casts are blocked.
+2. Load examples/quick-charge.json as a recipe. Fire now costs 10 MP
+   on command 49. The second cast leaves 0 MP with no recharge. MP
+   Rage restores 12 MP after a 12 HP loss. Cure uses all MP and starts
+   a 2,000-frame recharge. The spell at frame 200 is blocked. Fire
+   at frame 2120 succeeds, leaving 90 MP. All six checks pass.
+3. Choose Fire 1 (Magic row 0) under Spell cost. Set Scope to All
+   levels and worlds and enter 7. Preview cost lists three commands
+   shared by six Magic rows. Apply changes and return to Magic & MP.
+   Check the new results or undo the entire edit. Linked command
+   changes only the chosen command, including every row using it.
+4. Select a spell frame in the results to edit its Magic row. Its
+   cost links to the edited command. Player MP opens the starting
+   player row. Charge time opens the selected party movement row.
+   MP abilities opens the global ability settings.
+5. With obj/P_EX100.mset loaded, choose an edited MP result to copy
+   player, equipment, extra abilities and charge state into Combo
+   chains. This keeps the current presses and holds the charge state
+   constant for the whole chain. Try frames 120 and 2120 with Berserk
+   Charge (395) to compare Strength and finisher availability.
+6. Choose Use edited results to record MP and charge frames left after
+   each step. Save test preserves the checks for later runs. Save results
+   includes the original and edited reports. Only recipe edits affect
+   the mod. Changing the test loadout does not equip items in game.
+
+The test reads Magic (magc) and follows each row's Command to the
+battle command (cmd) with Execute 2. Costs are whole MP from 0 to 254.
+255 spends all MP and always starts MP Charge. A spell that costs
+more than the current pool can still be cast, including at zero MP.
+During recharge all casts are blocked until the pool refills at once.
+
+Player and party movement are independent selections. Set party to
+the physical prty row that supplies MpChargeTime. The rate starts at
+1 per frame. Each copy of MP Haste (413), Hastera (421) and Hastega
+(422) adds the corresponding MpHaste, MpHastera or MpHastega value.
+For MP Rage (412), multiply HP lost by DamageAspir and the number of
+copies, divide by max HP and round down. No MP returns from damage
+while charging. These four settings start at zero in the supported
+mod. The sample sets MpHaste to 0.5 and DamageAspir to 60.
+
+Test JSON takes player and party row numbers (default 0), optional
+maxHp, maxMp and starting mp, plus gear and extraItems arrays of up
+to 32 item IDs each. Blank maxima use player row values. Starting MP
+defaults to full. Supply 1–64 events in increasing frame order from
+0 to 999999 at 60 frames per second. Each action is a Magic row
+number or one of the following strings.
+
+  hit    Use lost for HP actually lost on this hit.
+  fill   End charge and refill MP.
+  wait   Advance the clock without spending MP.
+
+Set paused to true to freeze charge since the preceding event, for
+example during a Limit. Optional expect holds [MP, charge frames left].
+--mp prints the edited report and returns 2 for failed checks, 1 for
+invalid inputs or 0 on success. The test assumes legal cast frames.
+It does not simulate animation locks, spell effects or ongoing HP.
 
 Test incoming damage
 --------------------
@@ -928,6 +991,10 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --chain ../examples/repeat-hits.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/damage-chain.json ../examples/attack.json
     node combat.js "/path/to/mod" --chain ../examples/boost-chain.json ../examples/fire-finish.json
+    node combat.js "/path/to/mod" --mp ../examples/casts.json ../examples/quick-charge.json
+    node combat.js "/path/to/mod" --spell-cost 0 spell 7 preview ../examples/quick-charge.json
+    node combat.js "/path/to/mod" --spell-cost 0 spell 7 fire.json ../examples/quick-charge.json
+    node combat.js "/path/to/mod" --spell-cost 18 row 40 cure.json fire.json
     node combat.js "/path/to/mod" --incoming ../examples/survival.json ../examples/hit-limit.json
     node combat.js "/path/to/mod" --chain ../examples/level-chain.json ../examples/level-curve.json
     node combat.js "/path/to/mod" --level-curve HpPercent 10 20 34 38 preview
@@ -1169,7 +1236,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.41.
+Open project reads projects saved by Tools 1.0 through 1.42.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1665,7 +1732,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.42.0-GMod.zip
+extract KHDMC-Combat-Tools-1.43.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

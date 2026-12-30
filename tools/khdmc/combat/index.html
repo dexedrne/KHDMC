@@ -76,15 +76,32 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #abilityPage .actions label{width:90px}
 #grantPanel label{display:block;margin-bottom:12px}
 #loadoutRows button{text-align:left}
-#incomingPanel>.grid,#chainPanel>.grid{margin-top:16px}
+#mpPanel>.grid,#incomingPanel>.grid,#chainPanel>.grid{margin-top:16px}
 #incomingPanel .list{margin-bottom:12px}
+#mpPanel section{min-width:0}
+#mpPanel td,#mpPanel th{padding:7px 4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#mpPanel .list{max-height:460px}
+#mpPanel .list button,#mpInputs input,#mpInputs select{font-size:13px;margin:0;padding:6px}
+#mpInputs input[type=number]{min-width:57px;appearance:textfield}
+#mpInputs input[name=frame]{min-width:72px}
+#mpInputs select{min-width:170px}
+#mpInputs input:disabled{opacity:.4}
+#spellCost{max-width:95px}
+#mpCosts{margin:14px 0 8px;align-items:flex-end}#mpCosts label{display:grid}
+#mpResults tr:nth-child(even){background:#14181e}
+#mpResults small{display:block}
+#mpResults .pool{height:5px;background:var(--bg);margin:6px 0;border-radius:4px;overflow:hidden}
+#mpResults .pool i{display:block;height:100%;background:var(--blue)}
+#mpResults .pool i.busy{background:#eeae69}
+#mpResults td:nth-child(2),#mpResults td:nth-child(3){min-width:110px}
+@media(max-width:560px){#mpPanel td,#mpPanel th{font-size:12px;padding:6px 2px}#mpInputs select{min-width:120px}}
 #incomingPanel th,#incomingPanel td{padding:5px 4px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #incomingPanel .list button{font-size:13px;padding:6px}
 #incomingInputs input[type=number]{min-width:48px;appearance:textfield;padding:6px;margin:0}
 #incomingInputs input[name=id]{min-width:64px}
 #incomingInputs input::-webkit-inner-spin-button{appearance:none}
-#incomingPanel .fields{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
-#incomingPanel .fields>*{min-width:0}
+:is(#incomingPanel,#mpPanel) .fields{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
+:is(#incomingPanel,#mpPanel) .fields>*{min-width:0}
 #incomingPanel .hpTrack{height:9px;background:var(--bg);margin:4px 0 12px;overflow:hidden;border-radius:5px}
 #incomingPanel .hpTrack i{display:block;height:100%;background:var(--blue)}
 #incomingPanel .hpTrack:last-child i{background:var(--green)}
@@ -232,7 +249,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="abilityPage">Abilities</button><button data-page="chainPage">Combo chains</button><button data-page="incomingPage">Incoming damage</button><button data-page="mpPage">Magic &amp; MP</button><button data-page="routePage">Combo routes</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -409,6 +426,50 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 </div>
 </div>
+<div id="mpPage" hidden>
+<section id="noMp">Select a folder with 00battle.bin and 03system.bin to test spells and MP recovery.</section>
+<div id="mpPanel" hidden>
+<section>
+<div class="row"><h2>Magic &amp; MP</h2><div class="actions">
+<button id="openMp">Open test</button><input id="mpFile" type="file" accept=".json" hidden>
+<button id="saveMp">Save test</button><button id="saveMpRun">Save results</button></div></div>
+<p>Try a sequence of casts at 60 frames per second. Spending exactly the remaining MP leaves the next spell available. Spending more, or using an all-MP command, starts MP Charge.</p>
+<div class="fields" id="mpSetup">
+<label>Player row<select id="mpPlayer"></select></label>
+<label>Party movement<select id="mpParty"></select></label>
+<label>Max MP<input id="mpMax" type="number" min="1" placeholder="Player row"></label>
+<label>Starting MP<input id="mpStart" type="number" min="0" placeholder="Full"></label>
+<label>Max HP<input id="mpHp" type="number" min="1" placeholder="Player row"></label>
+<label>Equipment IDs<input id="mpGear" placeholder="Optional"></label>
+<label>Extra ability IDs<input id="mpExtras" placeholder="412 413 395"></label>
+</div>
+<div class="actions"><button id="mpBase">Player MP</button><button id="mpTime">Charge time</button><button id="mpAbilities">MP abilities</button></div>
+<div class="actions" id="mpCosts">
+<label>Spell cost<select id="costRow"></select></label>
+<label>Scope<select id="costScope"><option value="row">Linked command</option><option value="spell">All levels and worlds</option></select></label>
+<label>New cost<input id="spellCost" type="number" min="0" max="255" placeholder="0–255"></label>
+<button id="previewCost">Preview cost</button></div>
+<small>255 spends all MP. Each command affects every Magic row using it.</small>
+<p id="mpStats" class="accent"></p>
+<small>Choose the party row for charge time. Equipped abilities count automatically. Add MP Rage (412) or Haste (413, 421, 422) to test your ability settings.</small>
+</section>
+<div class="grid">
+<section>
+<div class="row"><h2>Cast sequence</h2><button id="mpAdd">Add event</button></div>
+<p>Choose a Magic row or an event. For a hit, enter HP actually lost. Pause freezes recharge between the previous frame and this one.</p>
+<div class="list"><table><thead><tr><th>Frame</th><th>Action</th><th>HP lost</th><th>Pause</th><th></th></tr></thead><tbody id="mpInputs"></tbody></table></div>
+<p id="mpStatus" role="status"></p>
+<div class="actions"><button id="mpPin">Use edited results</button><button id="mpClear">Clear checks</button></div>
+<p>Checks compare MP and recharge frames left. Saving a test keeps your sequence separate from recipe edits.</p>
+</section>
+<section>
+<h2>MP after each event</h2>
+<p>Blue shows available MP. Orange shows recharge progress. Choose a frame to edit its Magic row or a cost to edit the linked command.</p>
+<div class="list"><table><thead><tr><th>Frame</th><th>Original</th><th>Edited</th><th>Cost</th></tr></thead><tbody id="mpResults"></tbody></table></div>
+<p id="mpSummary"></p>
+<small>Assumes valid casts at the frames you enter. Ignores animation locks and spell damage. With player motions loaded, select an edited result to try that loadout and charge state for a whole combo.</small>
+</section>
+</div></div></div>
 <div id="incomingPage" hidden>
 <section id="noIncoming">Select a folder with 00battle.bin and 03system.bin to test enemy attacks.</section>
 <div id="incomingPanel" hidden>
@@ -762,7 +823,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.42 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.43 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

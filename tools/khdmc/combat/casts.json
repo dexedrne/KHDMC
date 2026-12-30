@@ -1,0 +1,13 @@
+{
+  "mp": 20,
+  "maxHp": 60,
+  "extraItems": [412, 413, 395],
+  "events": [
+    {"frame": 0, "action": 0, "expect": [10, 0]},
+    {"frame": 40, "action": 0, "expect": [0, 0]},
+    {"frame": 80, "action": "hit", "lost": 12, "expect": [12, 0]},
+    {"frame": 120, "action": 18, "expect": [0, 2000]},
+    {"frame": 200, "action": 0, "expect": [0, 1920]},
+    {"frame": 2120, "action": 0, "expect": [90, 0]}
+  ]
+}
