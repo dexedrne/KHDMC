@@ -71,6 +71,15 @@ dialog{width:min(660px,95vw);color:var(--ink)}
 #objectPanel,#shiftNotice,#frameEvents,#clipScope,#batchStatus,#motionStatus,#motionUsers{overflow-wrap:anywhere}#objectRooms{margin-top:12px}#objectRooms .actions{max-height:185px;overflow:auto;margin-top:8px}#motionUsers{color:var(--blue);font-size:14px}
 #shapeView{width:100%;height:auto;display:block;border-radius:8px;background:var(--bg);margin:8px 0}
 #hitLinks{max-height:145px;overflow:auto}
+#attackPage p,#attackPage small,#attackUses button{overflow-wrap:anywhere}
+#attackUses{max-height:350px}
+#attackUses .actions{margin:6px 0 14px}
+#attackUses button{text-align:left}
+#attackPage .list table{min-width:290px}
+#attackStats{display:block;margin:8px 0}
+#attackPage .actions label{flex:1;min-width:116px}
+#attackPage .actions{align-items:end}
+#attackPage .list:empty{display:none}
 #timeline{display:grid;gap:4px;margin-bottom:10px}
 #timeline button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;text-align:left;padding:7px 10px;font-size:13px;width:100%}
 #timeline button.active{background:#243945}
@@ -102,7 +111,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 #preview b{color:var(--green);font-size:22px}
 [hidden]{display:none!important}
 @media(max-width:800px){.grid{grid-template-columns:1fr}nav,main{padding:14px}.panel,section{padding:14px}h1{font-size:27px}.tabs button,button{font-size:13px;padding:8px}.row{gap:8px}}
-@media(max-width:470px){#battlePage .fields,#recordPage .fields{grid-template-columns:1fr}.list{max-height:300px}}
+@media(max-width:470px){#attackPage .fields,#battlePage .fields,#recordPage .fields{grid-template-columns:1fr}.list{max-height:300px}}
 </style>
 <header><nav>
 <div class="logo"><i></i>KHDMC <span>COMBAT TOOLS</span></div>
@@ -125,7 +134,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 </section>
 <div role="status" id="status"></div>
 <div class="tabs" role="group" aria-label="Combat editor pages">
-<button data-page="battlePage">Battle tables</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
+<button data-page="battlePage">Battle tables</button><button data-page="attackPage">Attack links</button><button data-page="systemPage">Equipment &amp; commands</button><button data-page="scriptPage">Motion scripts</button><button data-page="hitPage">Hitboxes</button><button data-page="objectPage">Objects</button><button data-page="movementPage">Movement</button><button data-page="encounterPage">Encounters</button><button data-page="stylePage">Style &amp; EXP</button><button data-page="enemyPage">Enemy scripts</button><button data-page="bladePage">Keyblades</button><button data-page="indexPage">File inventory</button><button data-page="reviewPage">Review changes</button>
 </div>
 <div id="battlePage" class="grid">
 <section>
@@ -133,7 +142,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <input type="file" id="modified" accept=".bin" hidden>
 <p>Choose a table and field. Use Apply edit to save a value to the recipe. Compare edited file imports changes from another copy of this archive.</p>
 <div class="fields"><label>Table<select id="table"></select></label><label>Field<select id="field"></select></label></div>
-<label>Filter rows<input id="search" type="search" placeholder="Row, group/row or ID"></label>
+<label>Filter rows<input id="search" type="search" placeholder="Row, group/row, ID or #exact row"></label>
 <div class="list"><table><thead><tr><th>Row</th><th>ID</th><th>Base</th><th>Edited</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
 <small id="rowCount"></small>
 </section>
@@ -142,6 +151,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <p id="info">Open the battle archive to edit attacks, combos, enemy stats, rewards and more.</p>
 <form id="change"><label>New value<input id="value" type="number" step="any" required></label>
 <div class="actions" style="margin-top:12px"><button id="apply" class="primary">Apply edit</button><button type="button" id="undo">Restore field</button></div></form>
+<div class="actions" id="attackJump" style="margin-top:12px"></div>
 <hr>
 <h3>Try attack power in Battle Lab</h3>
 <p>Pick an attack row to copy its Power into a test fighter. Open the downloaded project in Battle Lab to rehearse the combo. The simulation uses Arena scoring.</p>
@@ -151,6 +161,47 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <h3>Spreadsheet editing</h3>
 <p>Export the whole table with your current edits. Keep the Row keys. You can remove rows and columns to import just the cells you want. Keep CSV files private.</p>
 <div class="actions"><button id="exportCsv" disabled>Export table CSV</button><button id="importCsv" disabled>Import CSV</button></div>
+</section>
+</div>
+<div id="attackPage" class="grid" hidden>
+<section>
+<div class="row"><h2>Attack links</h2><button id="saveAttacks">Save report</button></div>
+<p>Open <code>00battle.bin</code> or choose a folder with motion files to trace an attack. Keep exported reports private.</p>
+<small id="attackStats"></small>
+<div class="fields">
+<label>Find an attack<input id="attackSearch" type="search" placeholder="ID, name, slot 768 or #row"></label>
+<label>Show<select id="attackFilter"><option value="all">All IDs</option><option value="used">With hit windows</option><option value="multi">Multiple battle rows</option><option value="missing">Missing battle rows</option></select></label>
+</div>
+<label>Attack ID<select id="attackId"></select></label>
+<div id="attackData" hidden>
+<hr>
+<h3>Battle rows</h3>
+<p id="variantNote"></p>
+<div class="list"><table><thead><tr><th>Row</th><th>Sub ID</th><th>Power</th><th>Reaction</th><th>Interval</th></tr></thead><tbody id="attackRows"></tbody></table></div>
+<div id="attackScale">
+<hr>
+<h3>Scale power</h3>
+<p>Adjust every battle row with this ID. This affects all users of those rows, including scripts outside the loaded files.</p>
+<div class="actions"><label>Power in percent<input id="attackPercent" type="number" min="1" max="1000" step="1" value="120"></label>
+<button id="previewPower">Preview power</button></div>
+<p class="warn" role="status" id="powerNotice"></p>
+</div>
+</div>
+</section>
+<section>
+<h2>Hit windows</h2>
+<p id="attackScope"></p>
+<div id="attackUses" class="list"></div>
+<div id="attackRemap" hidden>
+<hr>
+<h3>Change attack ID</h3>
+<p>Keep the timing and collision group. Changes apply to every slot sharing the selected trigger.</p>
+<label>Windows to change<select id="attackSource"></select></label>
+<div class="actions" style="margin-top:10px"><label>Destination ID<input id="attackTo" type="number" step="1" min="0" max="32767" placeholder="Enter ID"></label>
+<button id="previewRemap">Preview change</button></div>
+<p id="destinationInfo"></p>
+<p class="warn" role="status" id="remapNotice"></p>
+</div>
 </section>
 </div>
 <div id="recordPage" class="grid" hidden>
@@ -198,7 +249,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div id="hitLinks" class="actions"></div>
 </div>
 <div id="scriptPanel" hidden>
-<div id="motionHit" class="actions"></div>
+<div class="actions"><div id="motionHit"></div><div id="motionAttack"></div></div>
 <h3 id="clipTitle"></h3>
 <p id="clipScope"></p>
 <div class="row"><label for="playhead">Inspect frame</label><output id="frameNumber"></output></div>
@@ -368,7 +419,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.33 · PC revision 79a23a6d</footer>
+<footer>KHDMC Combat Tools 1.34 · PC revision 79a23a6d</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

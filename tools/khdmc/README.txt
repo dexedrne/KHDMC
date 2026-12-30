@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.33
+KHDMC Combat Tools 1.34
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -48,6 +48,53 @@ Keyblades pack is a separate download.
    Back up saves first. Other mods replacing the same files can conflict.
    Check your edited values in game before relying on a build. A value
    fitting the file format does not guarantee a playable combination.
+
+Trace an attack from the battle table to a hit window
+------------------------------------------------------
+
+1. Choose the supported folder with 00battle.bin and obj. Open Attack
+   links and type 1882. Two battle rows have this ID. The weapon motion
+   in slot 768 uses it between frames 8 and 48, excluding frame 48.
+   Choose Power, Reaction or Interval on either row to edit that field.
+   Use Attack links under the field to return.
+2. Try Open recipe with examples/attack.json. In Attack links, look up
+   1882 again. Both Power values grew by 20 percent, from 50 and 25 to
+   60 and 30. One additional hit window now uses the same attack ID.
+3. Select Trip to see that window in Motion scripts. In weapon slot
+   648 the hit still runs from frame 21 up to frame 28 in group 2.
+   Only its attack ID changed, from 909 to 1882. The window in slot
+   764 still uses 909. Choose Attack ID to return to the matching rows.
+4. Look up slot 648 or route 1/16 to see other attacks on that move.
+   From a route link, edit the Motion field in Combo routes. You can
+   also find a battle row by typing #2495, or search by motion name or
+   filename. Save report exports the full local index including applied
+   edits, regardless of the filter. Keep reports private.
+
+To make your own edits, start with a fresh recipe.
+
+- Scale power changes all battle rows with the selected ID. Identical
+  sub IDs can occur on separate rows. Enter a whole percentage from
+  1 to 1000. Power uses the current values, rounded to whole units.
+  Zero stays zero and positive values stay at least 1. A value above
+  65535 stops the entire batch. Check Preview power before applying.
+- Change attack ID edits the first parameter of matching hit ranges
+  (10 and 33). Choose a single window, one file or all loaded matches.
+  Enter a destination ID with battle rows. Preview change lists each
+  affected trigger. This keeps frame ranges, collision groups and other
+  parameters intact. A shared trigger affects every slot listed.
+- Undo reverses a whole batch. You can merge, save and recover these
+  edits like other changes to the battle table and motion scripts.
+
+With only 00battle.bin loaded you can still inspect and scale battle
+rows. Power edits apply everywhere those rows are used. The list of hit
+windows covers verified motion files in the chosen folder. Other scripts
+can use the same IDs. Missing battle rows flags unmatched references,
+including some in the original files. Check context before changing one.
+
+Base route links match group 1 Motion times four against the slots of
+obj/P_EX100.mset and obj/W_EX010.mset. These are possible connections.
+Form, equipment and action selection determine what runs in game.
+Test damage, reactions, hit effects and repeat hits in game.
 
 Adjust hitboxes and weapon reach
 --------------------------------
@@ -497,6 +544,12 @@ Neither file is a Garry's Mod profile.
 Command line with Node.js 22 or newer, from the scripts directory
 
     node combat.js "/path/to/mod" --audit
+    node combat.js "/path/to/mod" --attacks
+    node combat.js "/path/to/mod" --scale-attack 1882 120 preview
+    node combat.js "/path/to/mod" --scale-attack 1882 120 stronger.json
+    node combat.js "/path/to/mod" --remap-attack 909 1882 "obj/W_EX010.mset#648/range/2" preview stronger.json
+    node combat.js "/path/to/mod" --remap-attack 909 1882 "obj/W_EX010.mset#648/range/2" linked.json stronger.json
+    node combat.js "/path/to/mod" --attacks linked.json
     node combat.js "/path/to/pack" --hitboxes obj/W_EX010_30.mdlx
     node combat.js "/path/to/pack" --scale-hitboxes obj/W_EX010_30.mdlx 1 125 preview
     node combat.js "/path/to/pack" --scale-hitboxes obj/W_EX010_30.mdlx 1 125 larger.json
@@ -565,6 +618,14 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --recover "/path/to/build/installed" recovered.json
     node combat.js "/path/to/mod" --inspect ard/us/al00.ard
     node combat.js "/path/to/mod" --inspect msn/us/AL00_MS101.bar
+
+Use --attacks to list battle rows, hit windows, shared slots and base
+combo routes as JSON. Use --scale-attack with an ID and a percentage,
+or --remap-attack with the current ID, destination ID and scope. Scope
+can be a quoted path#row, a motion path or all. Use the row key in the
+report for shared windows. Finish with preview or a new JSON filename.
+All three commands accept an optional existing recipe as the final
+argument. The examples above recreate examples/attack.json.
 
 Use --hitboxes to print collision rows as JSON. For --scale-hitboxes
 give the model path, zero-based row number, whole percentage from 1
@@ -694,7 +755,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.32.
+Open project reads projects saved by Tools 1.0 through 1.33.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -1190,7 +1251,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.33.0-GMod.zip
+extract KHDMC-Combat-Tools-1.34.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

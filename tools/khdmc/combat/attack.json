@@ -1,0 +1,12 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1000, 2500, 4000, 5500, 7000, 8500],
+  "glow": 5500,
+  "enemies": [],
+  "edits": [
+    ["atkp", "2495", "Power", 60],
+    ["atkp", "2496", "Power", 30],
+    ["obj/W_EX010.mset", "648/range/2", "Param1", 1882]
+  ]
+}

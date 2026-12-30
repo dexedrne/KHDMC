@@ -732,6 +732,74 @@ function createCombatTools(data) {
     for (const [path,rows] of scenes || []) if (isMotion(path)) checkMotionEdits(path,rows,recipe);
     return {recipe,changes};
   }
+  const isHit=row=>row.kind==="range" && [10,33].includes(row.type) && row.fields.includes("Param2");
+  function attackReport(original,scenes,p) {
+    validate(p);
+    check(original,"Open 00battle.bin to inspect attack IDs.");
+    const {atkp,ptya}=tune(new DataView(original.buffer.slice(0)),p);
+    const attacks=new Map(), routes=[], motionFiles=[];
+    function entry(id) {
+      if (!attacks.has(id)) attacks.set(id,{id,variants:[],windows:[]});
+      return attacks.get(id);
+    }
+    for (const row of atkp.ids) {
+      const variant={row};
+      for (const k of ["SubId","Power","Element","EnemyReaction","Interval","KnockbackStrength1","KnockbackStrength2"])
+        variant[k]=atkp.field(row,k);
+      entry(atkp.field(row,"Id")).variants.push(variant);
+    }
+    // Base combo group 1 uses four motion slots per ID. Forms have their own assignments.
+    for (const row of ptya.ids) {
+      if (!row.startsWith("1/")) continue;
+      const motion=ptya.field(row,"Motion");
+      routes.push({row,motion,slot:String(4*motion),ability:ptya.field(row,"Ability")});
+    }
+    const edits=new Map(p.edits.map(e=>[editKey(...e),e[3]]));
+    for (const [path,records] of scenes) {
+      if (!isMotion(path)) continue;
+      checkMotionEdits(path,records,p);
+      motionFiles.push(path);
+      for (const [row,t] of records) {
+        if (!isHit(t)) continue;
+        const value=k=>edits.get(editKey(path,row,k)) ?? t.field(k);
+        const {slots,names}=t.motion;
+        const links=path==="obj/P_EX100.mset" || path==="obj/W_EX010.mset" ?
+          routes.filter(r=>slots.includes(r.slot)).map(r=>r.row) : [];
+        entry(value("Param1")).windows.push({path,row,slots,names,type:t.type,group:value("Param2"),
+          start:value("Start"),end:value("End"),routes:links});
+      }
+    }
+    return {motionFiles,routes,attacks:[...attacks.values()].sort((a,b)=>a.id-b.id)};
+  }
+  function editAttack(original,scenes,p,id,action,value,scope) {
+    const {attacks,motionFiles}=attackReport(original,scenes,p);
+    const attack=attacks.find(a=>a.id===id);
+    check(attack,"Unknown attack ID.");
+    const edits=new Map(p.edits.map(e=>[editKey(...e),e])),changes=[];
+    let windows=attack.windows;
+    if (action==="scale") {
+      check(attack.variants.length,"This attack ID has no battle rows.");
+      check(Number.isInteger(value) && value>=1 && value<=1000,"Use a whole percentage from 1 to 1000.");
+      const base=rows(original).atkp;
+      for (const {row,Power} of attack.variants) {
+        const after=Power===0 ? 0 : Math.max(1,Math.round(Power*value/100));
+        check(after<=65535,"Power exceeds 65,535 at row "+row+".");
+        if (after!==Power) setCell(edits,changes,"atkp/"+row,{name:"atkp",id:row,base:k=>base.field(row,k)},"Power",Power,after);
+      }
+    } else {
+      check(action==="remap","Choose scale or remap.");
+      check(attacks.find(a=>a.id===value)?.variants.length,"Choose a destination ID with battle rows.");
+      check(id!==value,"Choose a different destination ID.");
+      windows=windows.filter(w=>scope==="all" || scope===w.path || scope===w.path+"#"+w.row);
+      check(windows.length,"No matching windows in the selected scope.");
+      for (const {path,row} of windows) {
+        const record=scenes.get(path).get(row);
+        record.field("Param1",value,true);
+        setCell(edits,changes,path+"#"+row,{name:path,id:row,base:record.field},"Param1",id,value);
+      }
+    }
+    return {...finishEdits(p,scenes,edits,changes),windows,filesScanned:motionFiles.length};
+  }
   function hitboxes(path,rows,p) {
     validate(p);
     check(isModel(path) && rows?.size,"No collision shapes in "+path);
@@ -1123,7 +1191,7 @@ function createCombatTools(data) {
     }
   }
   async function build(read,p) {
-    const paths = targets(p);
+    const paths = targets(p).sort();
     check(paths.length,"Change a combat setting or assign a Keyblade first.");
     const output = new Map(), plan=keybladePlan(p.blades);
     let manifest = "title: KHDMC Combat Tools\nassets:\n";
@@ -1175,7 +1243,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -1188,13 +1256,18 @@ if (typeof require === "function" && require.main===module) {
     const csv=recipe==="--export-csv" || recipe==="--import-csv";
     const spawnOutput=extra[1]==="Stagger" ? 5 : 3;
     const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
-    const valid=recipe==="--hitboxes" ? out && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
+    const attackAction=recipe==="--remap-attack" ? "remap" : recipe==="--scale-attack" ? "scale" : null;
+    const attackOutput=attackAction==="remap" ? 2 : 1;
+    const valid=attackAction ? /^-?\d+$/.test(out) && /^\d+$/.test(extra[0]) &&
+      (extra.length===attackOutput+1 || extra.length===attackOutput+2 && extra.at(-1).endsWith(".json")) &&
+      (extra[attackOutput]==="preview" || extra[attackOutput].endsWith(".json")) :
+      recipe==="--hitboxes" ? out && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
       recipe==="--scale-hitboxes" ? out && (extra.length===3 || extra.length===4 && extra[3].endsWith(".json")) &&
         /^\d+$/.test(extra[0]) && /^\d+$/.test(extra[1]) && (extra[2]==="preview" || extra[2].endsWith(".json")) :
       recipe==="--motion" ? out && (extra.length===1 || extra.length===2 && extra[1].endsWith(".json")) :
       recipe==="--shift-motion" ? out && (extra.length===4 || extra.length===5 && extra[4].endsWith(".json")) &&
         /^-?\d+$/.test(extra[2]) && (extra[3]==="preview" || extra[3].endsWith(".json")) :
-      (recipe==="--movement" || recipe==="--objects") ? !extra.length && (!out || out.endsWith(".json")) :
+      (recipe==="--attacks" || recipe==="--movement" || recipe==="--objects") ? !extra.length && (!out || out.endsWith(".json")) :
       (recipe==="--copy-movement" || objectEdit) ? out && (extra.length===3 || extra.length===4 && extra[3].endsWith(".json")) &&
       (extra[2]==="preview" || extra[2].endsWith(".json")) :
       recipe==="--assign-keyblade" ? (extra.length===2 || extra.length===3 && extra[2].endsWith(".json")) &&
@@ -1210,7 +1283,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -1234,7 +1307,25 @@ if (typeof require === "function" && require.main===module) {
     async function objectScenes() {
       return new Map([...await loadScenes("objects"),...await loadScenes("prty"),...await loadScenes("spawns")]);
     }
-    if (recipe==="--hitboxes" || recipe==="--scale-hitboxes") {
+    if (recipe==="--attacks" || attackAction) {
+      const input=attackAction ? extra[attackOutput+1] : out;
+      const p=input ? readRecipe(input) : Combat.blank();
+      const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("windows");
+      if (!attackAction) console.log(JSON.stringify(Combat.attackReport(original,scenes,p),null,2));
+      else {
+        const output=extra[attackOutput];
+        const scope=attackAction==="remap" ? extra[1] : undefined;
+        const {recipe:next,...report}=Combat.editAttack(original,scenes,p,Number(out),attackAction,Number(extra[0]),scope);
+        if (output==="preview") console.log(JSON.stringify(report,null,2));
+        else {
+          if (!report.changes.length) throw Error("No attack changes. No file written.");
+          if (Combat.targets(next).length) await Combat.build(read,next);
+          fs.writeFileSync(output,JSON.stringify(next,null,2)+"\n",{flag:"wx"});
+          console.log("Saved",report.changes.length,"field changes to",output,
+            "after scanning",report.filesScanned,"motion files.");
+        }
+      }
+    } else if (recipe==="--hitboxes" || recipe==="--scale-hitboxes") {
       if (!Combat.archivePaths.includes(out) || !Combat.isModel(out)) throw Error("Choose a supported obj model.");
       const [row,percent,output]=extra, input=recipe==="--hitboxes" ? extra[0] : extra[3];
       const p=input ? readRecipe(input) : Combat.blank();

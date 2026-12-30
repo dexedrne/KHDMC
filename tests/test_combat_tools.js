@@ -378,6 +378,67 @@ async function test() {
       assert.throws(()=>api.encounter(path,new DataView(Uint8Array.from(malformed).buffer)));
     }
   }
+  {
+    const path="obj/W_EX010.mset", other="obj/test.mset";
+    const table=Buffer.alloc(8+48*4), routes=Buffer.alloc(20+68);
+    table.writeUInt32LE(4,4);
+    for (const [i,id,value] of [[0,7,90],[1,7,15],[2,8,0],[3,9,40000]]) {
+      table.writeUInt16LE(id,8+48*i+2);
+      table.writeUInt16LE(value,8+48*i+6);
+    }
+    routes.writeUInt32LE(2,4);
+    routes.writeUInt32LE(16,12);
+    routes.writeUInt32LE(1,16);
+    routes.writeUInt16LE(1,28);
+    const motion=Buffer.alloc(320);
+    motion.writeInt32LE(40,164);
+    const triggers=Buffer.from([3,0,34,0, 4,0,8,0,10,2,7,0,3,0, 10,0,14,0,33,2,7,0,4,0, 15,0,20,0,10,2,42,0,5,0]);
+    const clip=bar([["test",motion,9],["hit",triggers,16]]);
+    const file=bar([["one",clip,17],...Array(4).fill(["two",Buffer.alloc(0),17])]);
+    file.writeUInt32LE(96,88);
+    file.writeUInt32LE(clip.length,92);
+    const data={"00battle.bin":bar([["atkp",table],["ptya",routes]]),[path]:file,[other]:file};
+    const meta=Object.fromEntries(Object.entries(data).map(([k,b])=>[k,[b.length,createHash("sha256").update(b).digest("hex")]]));
+    const api=createCombatTools({...catalog.data,files:meta}), input=k=>data[k];
+    const source=await api.source(input,api.battle), scenes=new Map();
+    for (const k of [path,other]) scenes.set(k,api.encounter(k,await api.source(input,k)));
+    const report=p=>api.attackReport(source,scenes,p).attacks;
+    const edit=(p,...args)=>api.editAttack(source,scenes,p,...args);
+    const base=api.blank(), [a,b,,missing]=report(base);
+    assert.deepEqual(a.variants.map(v=>[v.row,v.SubId,v.Power]),[["0",0,90],["1",0,15]]);
+    assert.deepEqual(a.windows.map(w=>w.routes),[["1/0"],["1/0"],[],[]]);
+    assert.deepEqual(a.windows[0].slots,["0","4"]);
+    assert.equal(missing.id,42);
+    assert.equal(missing.variants.length,0);
+    const all=edit(base,7,"remap",8,"all");
+    assert.equal(all.changes.length,4);
+    const reversed={...all.recipe,edits:[...all.recipe.edits].reverse()};
+    assert.deepEqual(api.zip(await api.build(input,all.recipe)),api.zip(await api.build(input,reversed)));
+    assert.equal(edit(base,7,"remap",8,other).changes.length,2);
+    assert.equal(edit(base,42,"remap",8,path).changes.length,1);
+    assert.equal(edit(base,b.id,"scale",200).changes.length,0);
+    const scaled=edit(base,7,"scale",150).recipe;
+    const scope=path+"#0/range/1";
+    const next=edit(scaled,7,"remap",8,scope).recipe;
+    assert.deepEqual(report(next)[0].variants.map(v=>v.Power),[135,23]);
+    assert.equal(report(next)[1].windows[0].group,4);
+    assert.deepEqual(edit(next,8,"remap",7,scope).recipe,scaled);
+    const changed={...next,edits:[...next.edits,["atkp","0","Id",8],["ptya","1/0","Motion",3],[path,"0/range/1","Start",11]]};
+    const current=report(changed).find(x=>x.id===8);
+    assert.deepEqual(current.variants.map(v=>v.row),["0","2"]);
+    assert.equal(current.windows[0].start,11);
+    assert.deepEqual(current.windows[0].routes,[]);
+    const result=await api.build(input,next);
+    const expected=Buffer.from(file);
+    expected.writeInt16LE(8,96+48+320+4+10+6);
+    assert.deepEqual(Buffer.from(result.get("installed/"+path)),expected);
+    const saved=await api.recover(input,[api.battle,path],k=>result.get("installed/"+k));
+    assert.deepEqual(saved,next);
+    assert.deepEqual(report(base)[0],a);
+    for (const args of [[7,"scale",0],[7,"scale",3.2],[9,"scale",200],[42,"scale",100],
+      [7,"remap",42,path],[7,"remap",7,path],[7,"remap",8,path+"#4/range/0"],[7,"remap",8,"unknown"]])
+      assert.throws(()=>edit(base,...args));
+  }
   const tracker=createCombatTools({...tools.data,actors:{
     "obj/a.mdlx":{ids:"7"},"obj/us/a.mdlx":{ids:"7"},"obj/b.mdlx":{ids:"8"}
   }});

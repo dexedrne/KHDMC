@@ -305,6 +305,7 @@
   function refresh() {
     updateCount();
     if (page==="battlePage") listRows();
+    if (page==="attackPage") loadAttacks();
     if (page==="objectPage") {
       objectReport=scenes.has(Combat.objectFile) ? Combat.objectReport(scenes,recipe) : null;
       if (objectReport && !$("objectList").children.length) {
@@ -404,8 +405,9 @@
   function listRows() {
     const name=table(), t=base?.[name], f=key(), filter=$("search").value.trim();
     const identity=t?.fields.includes("Id") ? "Id" : t?.fields.includes("RewardId") ? "RewardId" : null;
-    const id=row=>identity ? t.field(row,identity) : "—";
-    const rows=t?.ids.filter(r=>!filter || r.includes(filter) || String(id(r))===filter) || [];
+    const id=row=>identity ? edited[name].field(row,identity) : "—";
+    const rows=t?.ids.filter(r=>filter.startsWith("#") ? r===filter.slice(1) :
+      !filter || r.includes(filter) || String(id(r))===filter) || [];
     if (!rows.includes(selected)) selected=rows[0];
     const body=$("rows");
     body.replaceChildren();
@@ -429,6 +431,16 @@
     $("apply").disabled=$("value").disabled=!ready;
     $("undo").disabled=!recipe.edits.some(([n,r,k])=>n===name && r===selected && k===f);
     $("testPower").disabled=!ready || name!=="atkp";
+    $("attackJump").replaceChildren();
+    if (ready && (name==="atkp" || name==="ptya" && selected.startsWith("1/"))) {
+      const slot=name==="ptya" ? String(edited.ptya.field(selected,"Motion")*4) : null;
+      const button=node("button",slot ? "Base attack links · slot "+slot : "Attack links · ID "+id(selected));
+      button.onclick=()=>{
+        if ($("value").valueAsNumber!==edited[name].field(selected,f)) return status("Apply or revert your pending field edit first.",true);
+        goToAttack(slot ? "route "+selected : String(id(selected)));
+      };
+      $("attackJump").append(button);
+    }
   }
   function edit(value) {
     const n=table(), k=key();
@@ -621,7 +633,128 @@
   }
   for (const [key,title] of Object.entries(Combat.motionGroups)) $("shiftGroup").add(new Option(title,key));
   let activeClip;
-  const isHit=row=>row.kind==="range" && [10,33].includes(row.type) && row.fields.includes("Param2");
+  let attackIndex;
+  const units=(n,noun)=>n+" "+noun+(n===1 ? "" : "s");
+  function goToAttack(query,windowKey) {
+    $("attackSearch").value=query;
+    $("attackFilter").value="all";
+    show("attackPage");
+    if (windowKey) $("attackSource").value=windowKey;
+    $("attackId").focus();
+  }
+  function goToBattle(name,row,field) {
+    $("table").value=name;
+    fields();
+    $("search").value="#"+row;
+    $("field").value=field;
+    show("battlePage");
+    $("value").focus();
+    $("value").select();
+  }
+  function loadAttacks() {
+    attackIndex=original ? Combat.attackReport(original,scenes,recipe) : null;
+    $("saveAttacks").disabled=$("attackSearch").disabled=$("attackFilter").disabled=!attackIndex;
+    listAttacks();
+  }
+  function listAttacks() {
+    const q=$("attackSearch").value.trim().toLowerCase(), mode=$("attackFilter").value;
+    const options=$("attackId"), previous=options.value;
+    const matches=(attack)=>{
+      if (mode==="used" && !attack.windows.length || mode==="multi" && attack.variants.length<2 || mode==="missing" && attack.variants.length) return false;
+      if (!q) return true;
+      if (/^-?\d+$/.test(q)) return String(attack.id)===q;
+      if (q.startsWith("#")) return attack.variants.some(v=>v.row===q.slice(1));
+      return attack.windows.some(w=>q.startsWith("slot ") ? w.slots.includes(q.slice(5)) :
+        q.startsWith("route ") ? w.routes.includes(q.slice(6)) :
+        [w.path,...w.names].some(s=>s.toLowerCase().includes(q)));
+    };
+    const found=attackIndex?.attacks.filter(matches) || [];
+    const preferred=found.some(a=>String(a.id)===previous) ? Number(previous) : found.find(a=>a.windows.length && a.variants.length>1)?.id;
+    options.replaceChildren(...found.map(a=>new Option(a.id+" · "+units(a.variants.length,"row")+" · "+units(a.windows.length,"window"),
+      a.id,false,a.id===preferred)));
+    options.disabled=!found.length;
+    $("attackStats").textContent=attackIndex ? units(found.length,"matching ID")+" · "+units(attackIndex.motionFiles.length,"motion file")+" scanned" :
+      "Choose your battle table to begin.";
+    attackDetails();
+  }
+  function attackDetails() {
+    const attack=attackIndex?.attacks.find(a=>String(a.id)===$("attackId").value);
+    $("attackData").hidden=!attack;
+    $("attackRows").replaceChildren();
+    $("attackUses").scrollTop=$("attackRows").closest(".list").scrollTop=0;
+    $("attackUses").replaceChildren();
+    $("attackSource").replaceChildren();
+    for (const key of ["powerNotice","remapNotice","destinationInfo"]) $(key).textContent="";
+    $("attackTo").value="";
+    $("attackRemap").hidden=!attack?.windows.length;
+    $("attackScope").textContent=attackIndex ? "No matching attack IDs." : "Choose a folder containing 00battle.bin and obj.";
+    if (!attack) return;
+    const {id,variants,windows}=attack;
+    $("attackScale").hidden=!variants.length;
+    $("variantNote").textContent=variants.length ? "Choose a value to edit that field. Each row is separate, even when sub IDs repeat." :
+      "No battle row matches this ID. Review the original script before remapping it.";
+    $("variantNote").className=variants.length ? "" : "warn";
+    for (const v of variants) {
+      const tr=$("attackRows").insertRow();
+      for (const value of [v.row,v.SubId]) tr.insertCell().textContent=value;
+      for (const k of ["Power","EnemyReaction","Interval"]) {
+        const b=node("button",v[k]);
+        b.setAttribute("aria-label","Edit "+k+" on row "+v.row);
+        b.onclick=()=>goToBattle("atkp",v.row,k);
+        if (base.atkp.field(v.row,k)!==v[k]) b.className="accent";
+        tr.insertCell().append(b);
+      }
+    }
+    const source=$("attackSource"), paths=new Set(windows.map(w=>w.path));
+    $("attackScope").textContent=!attackIndex.motionFiles.length ? "Choose a folder with motion files to see hit windows." :
+      windows.length ? "ID "+id+" · "+units(windows.length,"matching window")+" in "+units(paths.size,"file")+". Open a window to edit timing. Route links use matching base slots." :
+      "No matching windows in the loaded files. Other scripts or files may still use this ID.";
+    for (const w of windows) {
+      const title=w.path+" · "+w.row, details=node("div",undefined,"actions");
+      const open=node("button",w.names.join(" / ")+" · "+w.start+" – "+(w.end===-1 ? "end" : w.end)+" · group "+w.group);
+      open.onclick=()=>{
+        $("scriptFile").value=w.path;
+        show("scriptPage",w.slots[0]);
+        $("record").value=w.row;
+        recordFields();
+        $("record").focus();
+      };
+      details.append(open);
+      for (const route of w.routes) {
+        const b=node("button","Route "+route);
+        b.onclick=()=>goToBattle("ptya",route,"Motion");
+        details.append(b);
+      }
+      $("attackUses").append(node("small",title+(w.slots.length>1 ? " · shared slots "+w.slots.join(", ") : "")),details);
+      source.add(new Option(title,w.path+"#"+w.row));
+    }
+    if (windows.length>1) {
+      for (const path of paths) source.add(new Option("All matches in "+path,path));
+      if (paths.size>1) source.add(new Option("All loaded matches","all"));
+    }
+    $("attackTo").oninput=()=>{
+      const dest=attackIndex.attacks.find(a=>a.id===$("attackTo").valueAsNumber);
+      $("destinationInfo").textContent=dest?.variants.length ? units(dest.variants.length,"battle row")+" · Power "+
+        dest.variants.map(v=>v.Power).join(", ") : "Choose an ID with battle rows.";
+    };
+    function preview(action) {
+      const scale=action==="scale", notice=$(scale ? "powerNotice" : "remapNotice");
+      try {
+        const value=$(scale ? "attackPercent" : "attackTo").valueAsNumber;
+        const result=Combat.editAttack(original,scenes,recipe,id,action,value,source.value);
+        if (!result.changes.length) throw Error("No attack changes.");
+        const shared=result.windows.filter(w=>w.slots.length>1).length;
+        const info=units(result.windows.length,"matching window")+" · "+shared+" shared across slots · "+units(result.filesScanned,"motion file")+" scanned. ";
+        previewChanges(result,scale ? "Power · ID "+id : "Attack "+id+" → "+value,
+          info+(scale ? "Every use of these battle rows is affected." : "Only the attack ID changes. Check the destination reactions and effects in game."));
+      } catch(e) {notice.textContent=e.message;}
+    }
+    $("previewPower").onclick=()=>preview("scale");
+    $("previewRemap").onclick=()=>preview("remap");
+  }
+  $("attackSearch").oninput=$("attackFilter").onchange=listAttacks;
+  $("attackId").onchange=attackDetails;
+  $("saveAttacks").onclick=()=>json("KHDMC-attack-links.json",attackIndex);
   function goToHits(path,filter="") {
     $("hitFile").value=path;
     show("hitPage",filter);
@@ -676,7 +809,7 @@
     if (row.type===6 && scenes.has(motion)) {
       const edits=new Map(recipe.edits.filter(e=>e[0]===motion && e[2]==="Param2").map(e=>[e[1],e[3]]));
       for (const [key,t] of scenes.get(motion)) {
-        if (!isHit(t) || (edits.get(key) ?? t.field("Param2"))!==row.group) continue;
+        if (!Combat.isHit(t) || (edits.get(key) ?? t.field("Param2"))!==row.group) continue;
         const slot=t.motion.slots[0];
         links.append(objectButton(t.motion.names[0]+" · "+slot+" #"+key.split("/").at(-1),()=>{
           $("scriptFile").value=motion;
@@ -713,7 +846,12 @@
     const selected=report.triggers.find(t=>t.id===id);
     const model=path.replace(/\.mset$/,".mdlx"), group=selected.fields.Param2;
     $("motionHit").replaceChildren();
-    if (isHit(row) && [...scenes.get(model)?.values() || []].some(s=>s.type===6 && s.group===group))
+    $("motionAttack").replaceChildren();
+    if (Combat.isHit(row) && edited) {
+      const attack=String(selected.fields.Param1);
+      $("motionAttack").append(objectButton("Attack ID "+attack,()=>goToAttack(attack,path+"#"+id)));
+    }
+    if (Combat.isHit(row) && [...scenes.get(model)?.values() || []].some(s=>s.type===6 && s.group===group))
       $("motionHit").append(objectButton("Attack shapes · group "+group,()=>goToHits(model,"Attack · group "+group+" ·")));
     const end=t=>t.kind==="frame" ? t.fields.Frame+1 : t.fields.End===-1 ? report.length : t.fields.End;
     const extent=Math.max(report.length,...report.triggers.map(t=>Math.max(end(t),(t.fields.Start ?? 0)+1)));
