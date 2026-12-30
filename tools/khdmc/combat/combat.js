@@ -653,15 +653,27 @@ function createCombatTools(data) {
     }
     return rows;
   }
+  // Controller literals are indexed by the push instruction, in script words.
+  const meterPC={decay:10341,event75:237,capture:15371,motion249:16160,
+    recovery1:24979,recovery2:25011,recovery3:25052,recovery4:25093,recovery5:25134,recovery6:25175,recovery7:25216};
+  const meterDefaults={decay:2.5,event75:400,capture:60,motion249:500};
+  recovery.forEach((v,i)=>meterDefaults["recovery"+(i+1)]=v);
+  const exact=n=>Number.isFinite(n) && Math.fround(n)===n;
+  const pointsOk=n=>exact(n) && n>=0 && n<=10000;
   function validate(p) {
-    const schema = [...Object.keys(blank()),"blades"];
+    const schema = [...Object.keys(blank()),"blades","meter"];
     check((p?.format === format || p?.format === "khdmc-nmc/1") && Object.keys(p).every(k=>schema.includes(k)),"Choose a KHDMC combat recipe.");
     if (Object.hasOwn(p,"blades")) keybladePlan(p.blades);
     check(Number.isInteger(p.exp) && p.exp>=0 && p.exp<=65,"EXP must be an integer from 0 through 65.");
-    const exact = n => Number.isFinite(n) && Math.fround(n) === n;
+    if (Object.hasOwn(p,"meter"))
+      check(p.meter && typeof p.meter==="object" && !Array.isArray(p.meter) &&
+        Object.entries(p.meter).every(([k,v])=>Object.hasOwn(meterDefaults,k) && pointsOk(v)),
+        "Use known style settings and exact float32 values from 0 to 10000.");
+    const levels=recovery.map((v,i)=>p.meter?.["recovery"+(i+1)] ?? v);
+    check(levels[0]>0,"Rank 1 recovery must be positive.");
     check(Array.isArray(p.ranks) && p.ranks.length===6,"Six rank thresholds required.");
-    p.ranks.forEach((n,i)=>check(exact(n) && n>recovery[i] && n<=recovery[i+1],
-      "Rank "+(i+1)+" must be above "+recovery[i]+" and at most "+recovery[i+1]+" (exact float32)."));
+    p.ranks.forEach((n,i)=>check(exact(n) && n>levels[i] && n<=levels[i+1],
+      "Rank "+(i+1)+" threshold must be above "+levels[i]+" and at most "+levels[i+1]+" (exact float32)."));
     check(exact(p.glow) && p.glow>=0 && p.glow<10000,"Glow must be 0 to below 10,000 (exact float32).");
     check(Array.isArray(p.enemies) && new Set(p.enemies).size===p.enemies.length &&
       p.enemies.every(k=>typeof k==="string" && Object.hasOwn(actors,k)),"Unknown or duplicate enemy.");
@@ -708,6 +720,10 @@ function createCombatTools(data) {
     p.exp=combine("EXP",left.exp,right.exp,1);
     p.glow=combine("glow",left.glow,right.glow,5500);
     p.ranks=ranks.map((value,i)=>combine("rank "+(i+1),left.ranks[i],right.ranks[i],value));
+    for (const [key,base] of Object.entries(meterDefaults)) {
+      const value=combine("style "+key,left.meter?.[key] ?? base,right.meter?.[key] ?? base,base);
+      if (value!==base) (p.meter ??= {})[key]=value;
+    }
     p.enemies=[...new Set([...left.enemies,...right.enemies])];
     if (left.blades || right.blades) {
       p.blades={...left.blades};
@@ -731,7 +747,7 @@ function createCombatTools(data) {
     validate(p);
     const paths = [];
     if (p.edits.some(([name])=>Object.hasOwn(tables,name)) || p.exp!==1) paths.push(battle);
-    if (p.glow!==5500 || p.ranks.some((n,i)=>n!==ranks[i])) paths.push(style);
+    if (Object.keys(p.meter || {}).length || p.glow!==5500 || p.ranks.some((n,i)=>n!==ranks[i])) paths.push(style);
     return [...new Set([...paths,...enemyFiles(p),...p.edits.map(e=>e[0]).filter(name=>archives.has(name)),...keybladePlan(p.blades).keys()])];
   }
   function tune(view,p) {
@@ -1501,6 +1517,113 @@ function createCombatTools(data) {
   }
   const driveCommands={Valor:6,Wisdom:7,Limit:673,Master:11,Final:12,Anti:13};
   const driveForms=["Base",...Object.keys(driveCommands)];
+  function styleRank(p,points) {
+    if (!points) return 0;
+    const i=p.ranks.findIndex(v=>points<v);
+    return i<0 ? 7 : i+1;
+  }
+  const styleActions={event75:"Event 75",capture:"Capture pulse",motion249:"Motion 249",decay:"Decay",adjust:"Adjust"};
+  function styleCase(input) {
+    const c=options(input,{points:0,events:[]});
+    check(pointsOk(c.points),"Start at 0–10000 points (exact float32).");
+    check(Array.isArray(c.events) && c.events.length && c.events.length<=64,"Use 1 to 64 style events.");
+    let total=0;
+    c.events=c.events.map((event,i)=>{
+      const e=options(event,{action:null,count:1,amount:null,expect:null});
+      check(typeof e.action==="string" && Object.hasOwn(styleActions,e.action),"Choose a style action.");
+      check(Number.isInteger(e.count) && e.count>=1 && e.count<=10000 && total+e.count<=60000,
+        "Use 1 to 10000 repeats and up to 60000 steps overall.");
+      total+=e.count;
+      check(e.action==="adjust" ? exact(e.amount) && Math.abs(e.amount)<=10000 : e.amount===null,
+        "Event "+(i+1)+" · Only Adjust takes a signed amount from −10000 to 10000 (exact float32).");
+      const v=e.expect;
+      check(v===null || Array.isArray(v) && v.length===3 && pointsOk(v[0]) && Number.isInteger(v[1]) &&
+        v[1]>=0 && v[1]<=7 && typeof v[2]==="boolean","Expected style state needs points, rank and glow.");
+      return e;
+    });
+    return c;
+  }
+  function runStyle(p,input) {
+    const c=styleCase(input), meter={...meterDefaults,...validate(p).meter};
+    let points=c.points, rank=styleRank(p,points);
+    const failed=[],steps=[];
+    for (const [i,{action,amount,count,expect}] of c.events.entries()) {
+      const delta=action==="adjust" ? amount : action==="decay" ? -meter.decay : meter[action];
+      const changes=[];
+      for (let j=1;j<=count;j++) {
+        points=Math.max(0,Math.min(10000,Math.fround(points+delta)));
+        const next=styleRank(p,points);
+        if (next===rank) continue;
+        const before=points;
+        if (next) {
+          const anchor=meter["recovery"+next];
+          points=next<rank ? anchor : Math.max(points,anchor);
+        }
+        changes.push({repeat:j,from:rank,to:next,before,points});
+        rank=next;
+      }
+      const actual=[points,rank,points>p.glow];
+      const matches=expect===null ? null : actual.every((n,j)=>n===expect[j]);
+      if (matches===false) failed.push(i+1);
+      steps.push({action,count,delta,changes,actual,matches});
+    }
+    return {steps,failed};
+  }
+  function styleLua(p) {
+    const m={...meterDefaults,...validate(p).meter};
+    const anchors=recovery.map((_,i)=>m["recovery"+(i+1)]);
+    return `-- KHDMC Combat Tools | local newMeter = dofile("style.lua")
+-- local meter = newMeter(0)
+-- local points, rank, glowing = meter:step("event75")
+local thresholds = { ${p.ranks.join(", ")} }
+local recovery = { ${anchors.join(", ")} }
+local delta = { event75 = ${m.event75}, capture = ${m.capture}, motion249 = ${m.motion249}, decay = -${m.decay} }
+local glow = ${p.glow}
+
+-- Round the gauge to single precision after each change.
+local function single(x)
+    if x == 0 then return 0 end
+    if string.pack and string.unpack then return (string.unpack("<f", string.pack("<f", x))) end
+    local _, e = math.frexp(x)
+    local unit = 2 ^ math.max(e - 24, -149)
+    local n = x / unit
+    local low = math.floor(n)
+    if n - low > 0.5 or (n - low == 0.5 and low % 2 == 1) then low = low + 1 end
+    return low * unit
+end
+
+local function grade(points)
+    if points == 0 then return 0 end
+    for i, threshold in ipairs(thresholds) do
+        if points < threshold then return i end
+    end
+    return 7
+end
+
+local function step(self, action, amount)
+    local change = delta[action]
+    if action == "adjust" then
+        assert(type(amount) == "number" and math.abs(amount) <= 10000, "invalid adjustment")
+        change = single(amount)
+    else
+        assert(change and amount == nil, "invalid style action")
+    end
+    local points = single(math.max(0, math.min(10000, self.points + change)))
+    local rank = grade(points)
+    if rank > 0 and rank < self.rank then points = recovery[rank]
+    elseif rank > self.rank then points = math.max(points, recovery[rank]) end
+    self.points, self.rank, self.glow = points, rank, points > glow
+    return points, rank, self.glow
+end
+
+return function(points)
+    if points == nil then points = 0 end
+    assert(type(points) == "number" and points >= 0 and points <= 10000, "invalid style points")
+    points = single(points)
+    return {points = points, rank = grade(points), glow = points > glow, step = step}
+end
+`;
+  }
   function driveCase(input) {
     const c=options(input,{bars:9,points:0,level:1,boss:false,charging:false,anti:0,seed:1,chain:undefined,events:[]});
     const valid=(x,min,max)=>Number.isInteger(x) && x>=min && x<=max;
@@ -2770,10 +2893,14 @@ function createCombatTools(data) {
           recoverRows(path,original,bytes,file.edits,p.edits.length);
         }
         if (path===style) {
-          const {byteOffset,byteLength}=member(original,2);
+          const base=member(original,2), {byteOffset,byteLength}=base;
           const script=new DataView(bytes.buffer,bytes.byteOffset+byteOffset,byteLength);
           file.ranks=ranks.map((_,i)=>script.getFloat32(rankOffset(i),true));
           file.glow=script.getFloat32(glowOffset,true);
+          for (const [k,pc] of Object.entries(meterPC)) {
+            const offset=at(pc+1), value=script.getFloat32(offset,true);
+            if (value!==base.getFloat32(offset,true)) (file.meter ??= {})[k]=value;
+          }
         } else if (Object.hasOwn(actors,path)) {
           const {ordinal,helper,branches}=actors[path];
           const base=member(original,ordinal);
@@ -2796,6 +2923,7 @@ function createCombatTools(data) {
         if (path===style) {
           p.ranks=file.ranks;
           p.glow=file.glow;
+          if (file.meter) p.meter=file.meter;
         }
         p.edits.push(...file.edits);
         p.enemies.push(...file.enemies);
@@ -2811,6 +2939,12 @@ function createCombatTools(data) {
       const script = member(view,2);
       p.ranks.forEach((value,i)=>script.setFloat32(rankOffset(i),value,true));
       script.setFloat32(glowOffset,p.glow,true);
+      for (const [k,value] of Object.entries(p.meter || {})) {
+        const pc=meterPC[k], offset=at(pc+1);
+        check(script.getUint16(at(pc),true)===16 && script.getFloat32(offset,true)===meterDefaults[k],
+          "Unexpected style setting "+k);
+        script.setFloat32(offset,value,true);
+      }
     } else if (Object.hasOwn(actors,path) && enemyFiles(p).includes(path)) {
       const {ordinal,helper,branches} = actors[path];
       const script = member(view,ordinal);
@@ -2886,7 +3020,7 @@ function createCombatTools(data) {
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,driveCommands,driveCase,runDrive,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainCase,runChain,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,cureForms,remedies,itemMotion,mpCase,runMp,incomingCase,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;
@@ -2901,7 +3035,8 @@ if (typeof require === "function" && require.main===module) {
     const objectEdit=recipe==="--copy-object" || recipe==="--swap-object";
     const attackAction=recipe==="--remap-attack" ? "remap" : recipe==="--scale-attack" ? "scale" : null;
     const attackOutput=attackAction==="remap" ? 2 : 1;
-    const valid=(recipe==="--drive" || recipe==="--chain" || recipe==="--mp" || recipe==="--volley" || recipe==="--spread" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
+    const valid=recipe==="--style-lua" ? out?.endsWith(".lua") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
+      (recipe==="--style" || recipe==="--drive" || recipe==="--chain" || recipe==="--mp" || recipe==="--volley" || recipe==="--spread" || recipe==="--incoming" || recipe==="--pick-route") ? out?.endsWith(".json") && (!extra.length || extra.length===1 && extra[0].endsWith(".json")) :
       recipe==="--spell-view" ? out && /^\d+$/.test(extra[1]) && /^\d+$/.test(extra[2]) &&
         ([3,7].includes(extra.length) || [4,8].includes(extra.length) && extra.at(-1).endsWith(".json")) &&
         extra.slice(3,extra.length%2 ? extra.length : -1).every(v=>v.trim() && Number.isFinite(Number(v))) :
@@ -2937,7 +3072,7 @@ if (typeof require === "function" && require.main===module) {
       recipe==="--recover" ? out && extra.length===1 && extra[0].endsWith(".json") :
       !extra.length && (!out || recipe==="--inspect" || (recipe!=="--audit" && out.endsWith(".zip")));
     if (!root || !valid)
-      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --drive case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
+      throw Error("Usage: node combat.js <mod folder> [--audit | --volley case.json [recipe.json] | --spread case.json [recipe.json] | --spell-view magi/row spell frame blocks [x y radius halfHeight] [recipe.json] | --copy-spell from to spell preview|new.json [recipe.json] | --spell-cost magicRow row|spell cost preview|new.json [recipe.json] | --mp case.json [recipe.json] | --incoming case.json [recipe.json] | --level-curve field from to first last preview|new.json [recipe.json] | --chain case.json [recipe.json] | --style case.json [recipe.json] | --style-lua new.lua [recipe.json] | --drive case.json [recipe.json] | --abilities [recipe.json] | --edit-ability item scope value preview|new.json [recipe.json] | --routes [recipe.json] | --pick-route scenario.json [recipe.json] | --edit-route from to action preview|new.json [recipe.json] | --attacks [recipe.json] | --scale-attack ID percent preview|new.json [recipe.json] | --remap-attack ID destination scope preview|new.json [recipe.json] | --hitboxes path [recipe.json] | --scale-hitboxes path row percent preview|new.json [recipe.json] | --motion path slot [recipe.json] | --shift-motion path slot group offset preview|new.json [recipe.json] | --objects [recipe.json] | (--copy-object | --swap-object) sourceID targetID group preview|new.json [recipe.json] | --movement [recipe.json] | --copy-movement from to group preview|new.json [recipe.json] | --assign-keyblade appearance slot preview|new.json [recipe.json] | --keyblades [slot modified|models|full [new.zip]] | --scale-pacing action|all regular|harder|both percent preview|new.json [recipe.json] | --enemy-spawns [recipe.json] | --edit-spawns scope object (field value | Shift offset | Stagger start gap size) preview|new.json [recipe.json] | --merge current.json incoming.json new.json [--prefer-current | --prefer-incoming] | --inspect path | --export-csv table new.csv [recipe.json] | --import-csv file.csv new.json [recipe.json] | --recover installed new.json | recipe.json [new.zip]]");
     if ([Combat.battle,Combat.system,Combat.objectFile].some(name=>fs.existsSync(path.join(root,"installed",name)))) root=path.join(root,"installed");
     function read(key,dir=root,size=Combat.data.files[key]?.[0]) {
       const file=path.join(dir,key);
@@ -2987,6 +3122,16 @@ if (typeof require === "function" && require.main===module) {
       const result=simulate(original,scenes,extra[0] ? readRecipe(extra[0]) : Combat.blank(),input);
       console.log(JSON.stringify(result,null,2));
       if (recipe!=="--spread" && result.failed.length) process.exitCode=2;
+    } else if (recipe==="--style" || recipe==="--style-lua") {
+      const p=extra[0] ? readRecipe(extra[0]) : Combat.blank();
+      if (recipe==="--style-lua") {
+        fs.writeFileSync(out,Combat.styleLua(p),{flag:"wx"});
+        console.log("Standalone style module written to",out);
+      } else {
+        const result=Combat.runStyle(p,readRecipe(out));
+        console.log(JSON.stringify(result,null,2));
+        if (result.failed.length) process.exitCode=2;
+      }
     } else if (recipe==="--chain" || recipe==="--drive") {
       const original=await Combat.source(read,Combat.battle), scenes=await loadScenes("item");
       const drive=recipe==="--drive",test=(drive ? Combat.driveCase : Combat.chainCase)(readRecipe(out));

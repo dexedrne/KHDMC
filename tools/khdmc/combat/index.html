@@ -278,26 +278,30 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 #spellCopy label{display:block;margin:12px 0}
 #recordFields input{margin:0;padding:5px;min-width:68px}
 #recordFields td:first-child{width:35%}#recordFields td{overflow-wrap:anywhere}#recordForm table{table-layout:fixed}#systemLinks{margin:10px 0}
-#drivePanel>.grid{margin-top:16px}
-#drivePanel .fields{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));align-items:end}
-#drivePanel .fields>*{min-width:0}
-#drivePanel td,#drivePanel th{padding:7px 3px;font-variant-numeric:tabular-nums}
-#drivePanel .list :is(button,input,select){padding:6px 3px;font-size:13px;margin:0}
-#driveInputs input[type=number]{appearance:textfield}
-#driveInputs input::-webkit-inner-spin-button{appearance:none}
-#driveInputs :disabled{opacity:.4}
-#drivePanel .list table{table-layout:fixed}
-#drivePanel .list th{white-space:normal}
-#driveTimeline td{vertical-align:top;white-space:normal;overflow-wrap:anywhere}
-#driveTimeline small{display:block;font-size:12px}
-#driveTimeline .track{margin:4px 0}
-#driveTimeline .track:after{display:none}
-#driveTimeline .track i{min-width:0}
-#driveTimeline td:last-child i{background:var(--green)}
-#driveTimeline tr:nth-child(odd){background:#14181e}
-#driveCosts,#driveOdds,#drivePanel .list,.driveChecks{margin:12px 0}
-#drivePanel .list{max-height:580px}
-#drivePanel .actions button{font-size:13px;padding:7px}
+:is(#drivePanel,#styleReplay)>.grid{margin-top:16px}
+:is(#drivePanel,#styleReplay) .fields{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));align-items:end}
+:is(#drivePanel,#styleReplay) .fields>*{min-width:0}
+:is(#drivePanel,#styleReplay) td,:is(#drivePanel,#styleReplay) th{padding:7px 3px;font-variant-numeric:tabular-nums}
+:is(#drivePanel,#styleReplay) .list :is(button,input,select){padding:6px 3px;font-size:13px;margin:0}
+:is(#driveInputs,#styleEvents) input[type=number]{appearance:textfield}
+:is(#driveInputs,#styleEvents) input::-webkit-inner-spin-button{appearance:none}
+:is(#driveInputs,#styleEvents) :disabled{opacity:.4}
+:is(#drivePanel,#styleReplay) .list table{table-layout:fixed}
+:is(#drivePanel,#styleReplay) .list th{white-space:normal}
+:is(#driveTimeline,#styleTimeline) td{vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+:is(#driveTimeline,#styleTimeline) small{display:block;font-size:12px}
+:is(#driveTimeline,#styleTimeline) .track{margin:4px 0}
+:is(#driveTimeline,#styleTimeline) .track:after{display:none}
+:is(#driveTimeline,#styleTimeline) .track i{min-width:0}
+:is(#driveTimeline,#styleTimeline) td:last-child i{background:var(--green)}
+:is(#driveTimeline,#styleTimeline) tr:nth-child(odd){background:#14181e}
+#driveCosts,#driveOdds,:is(#drivePanel,#styleReplay) .list,.driveChecks{margin:12px 0}
+:is(#drivePanel,#styleReplay) .list{max-height:580px}
+:is(#drivePanel,#styleReplay) .actions button{font-size:13px;padding:7px}
+#styleReplay{margin-top:16px}
+#styleReplay .grid>*{min-width:0}
+#styleStart{width:110px;margin-left:8px}
+#styleStatus{overflow-wrap:anywhere}
 #preview b{color:var(--green);font-size:22px}
 [hidden]{display:none!important}
 @media(max-width:800px){.grid{grid-template-columns:1fr}nav,main{padding:14px}.panel,section{padding:14px}h1{font-size:27px}.tabs button,button{font-size:13px;padding:8px}.row{gap:8px}}
@@ -994,14 +998,36 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div id="scriptSheets"></div>
 </section>
 </div>
-<div id="stylePage" class="grid" hidden>
+<div id="stylePage" hidden>
+<div class="grid">
 <section><h2>Style thresholds</h2><p>Set the six points where your displayed style rank increases. Keep each inside its recovery interval.</p><div class="fields" id="ranks"></div>
 <label>Glow above<input id="glow" type="number" step="any" min="0" max="9999.9999" required></label>
 <hr><label>Preview style points<input id="points" type="range" min="0" max="10000" value="1100"></label><div id="preview"></div></section>
-<section><h2>Enemy EXP</h2><p>Multiply each enemy reward by a whole number from 0 to 65. Direct Experience edits take priority. Level-up thresholds stay unchanged.</p>
+<section>
+<div class="row"><h2>Style meter</h2><button id="exportStyle">Export Lua meter</button></div>
+<p>Set the points per award and the loss per decay tick. On a rank increase, recovery sets a minimum. On a rank drop, the meter moves to that rank’s recovery value.</p>
+<div class="fields" id="meterValues"></div>
+<details><summary>Recovery points by rank</summary><div class="fields" id="meterRecovery"></div></details>
+<hr><h2>Enemy EXP</h2><p>Multiply each enemy reward by a whole number from 0 to 65. Direct Experience edits take priority. Level-up thresholds stay unchanged.</p>
 <label>EXP multiplier<input type="number" min="0" max="65" id="exp" required></label><p id="rewards"></p>
-<hr><h3>Try a recipe</h3><p>Double enemy EXP and move the first style threshold to 1,100. This updates the controls on this page only.</p>
+<hr><h3>Try a recipe</h3><p>Double enemy EXP and move the first style threshold to 1,100. This resets the other style settings on this page.</p>
 <div class="actions"><button id="sample">Try 2× EXP</button><button id="defaults">Reset style &amp; EXP</button></div></section>
+</div>
+<section id="styleReplay">
+<div class="row"><h2>Style replay</h2>
+<div class="actions"><button id="openStyle">Open test</button><input id="styleFile" hidden type="file" accept=".json">
+<button id="saveStyle">Save test</button><button id="saveStyleRun">Save results</button></div></div>
+<p>Each repeat applies one award, decay tick or signed adjustment, then checks rank and glow. Enter only events that should fire. Use Adjust for your own scoring rules.</p>
+<div class="grid">
+<div>
+<div class="row"><label>Starting points<input id="styleStart" type="number" min="0" max="10000" step="any" value="0"></label>
+<button id="addStyle">Add event</button></div>
+<div class="list"><table><thead><tr><th style="width:41%">Action</th><th style="width:21%">Count</th><th style="width:26%">Adjust</th><th></th></tr></thead><tbody id="styleEvents"></tbody></table></div>
+<p role="status" id="styleStatus"></p><div class="actions"><button id="pinStyle">Use edited results</button><button id="clearStyle">Clear checks</button></div>
+</div>
+<div><div class="list"><table><thead><tr><th style="width:26%">Event</th><th>Original</th><th>Edited</th></tr></thead>
+<tbody id="styleTimeline"></tbody></table></div></div>
+</div></section>
 </div>
 <section id="enemyPage" hidden>
 <div class="row"><h2>Enemy scripts</h2><output><span id="picked"></span><span id="overrideCount"></span></output></div>
@@ -1095,7 +1121,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <div class="list"><table><thead><tr><th>Row</th><th>Field</th><th>Current</th><th>New</th></tr></thead><tbody id="csvChanges"></tbody></table></div>
 <div class="actions"><button id="applyCsv" class="primary">Apply changes</button><button id="cancelCsv" autofocus>Cancel</button></div>
 </dialog>
-<footer>KHDMC Combat Tools 1.52</footer>
+<footer>KHDMC Combat Tools 1.53</footer>
 </main>
 <script src="../battle.js"></script>
 <script src="catalog.js"></script>

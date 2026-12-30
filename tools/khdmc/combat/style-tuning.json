@@ -1,0 +1,12 @@
+{
+  "format": "khdmc-combat/1",
+  "exp": 1,
+  "ranks": [1200, 2500, 4000, 5500, 7000, 8500],
+  "glow": 1590,
+  "meter": {
+    "event75": 450, "capture": 100, "motion249": 550, "decay": 5,
+    "recovery1": 600, "recovery2": 1650
+  },
+  "enemies": [],
+  "edits": []
+}

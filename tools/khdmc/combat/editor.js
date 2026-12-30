@@ -329,7 +329,11 @@
       matches=Combat.enemySpawns(scenes,recipe);
       listEnemies();
     }
-    if (page==="stylePage") preview();
+    if (page==="stylePage") {
+      preview();
+      if ($("styleEvents").rows.length) runStyle();
+      else setStyle(Combat.styleCase({events:[{action:"event75"},{action:"capture",count:2},{action:"motion249"},{action:"decay",count:220}]}));
+    }
     if (page==="bladePage") listBlades();
     if (page==="indexPage") inventory();
     if (page==="reviewPage") review();
@@ -2966,11 +2970,33 @@
     const label=node("label","Rank "+(i+1)+" → "+(i+2));
     const box=node("input");
     Object.assign(box,{type:"number",step:"any",id:"rank"+i,required:true});
-    label.append(box,node("small","> "+recovery[i]+" through "+recovery[i+1]));
+    label.append(box,node("small"));
     $("ranks").append(label);
   });
+  const meterLabels={...Combat.styleActions,decay:"Decay per tick"};
+  const meterBoxes={};
+  for (const [k,v] of Object.entries(Combat.meterDefaults)) {
+    const anchor=k.startsWith("recovery");
+    if (anchor) meterLabels[k]="Rank "+k.slice(-1)+" recovery";
+    const label=node("label",meterLabels[k]), box=node("input");
+    Object.assign(box,{type:"number",step:"any",min:0,max:10000,name:k,value:v});
+    label.append(box);
+    $(anchor ? "meterRecovery" : "meterValues").append(label);
+    meterBoxes[k]=box;
+    box.onchange=()=>{
+      const next={...recipe,meter:{...recipe.meter,[k]:box.valueAsNumber}};
+      if (next.meter[k]===v) delete next.meter[k];
+      if (!Object.keys(next.meter).length) delete next.meter;
+      change(next,"style "+k);
+      styleInputs();
+    };
+  }
+  $("exportStyle").onclick=()=>download("style.lua",Combat.styleLua(recipe));
   const styleBoxes=[...ranks.map((_,i)=>$("rank"+i)),$("glow"),$("exp")];
   function styleInputs() {
+    const values={...Combat.meterDefaults,...recipe.meter};
+    for (const [k,box] of Object.entries(meterBoxes)) box.value=values[k];
+    ranks.forEach((_,i)=>styleBoxes[i].nextSibling.textContent="> "+values["recovery"+(i+1)]+" through "+values["recovery"+(i+2)]);
     styleBoxes.forEach((b,i)=>b.value=[...recipe.ranks,recipe.glow,recipe.exp][i]);
   }
   for (const box of styleBoxes) box.onchange=()=>{
@@ -2980,7 +3006,7 @@
   };
   function preview() {
     const n=$("points").valueAsNumber;
-    const rank=n ? 1+recipe.ranks.filter(x=>n>=x).length : 0;
+    const rank=Combat.styleRank(recipe,n);
     $("preview").replaceChildren(node("b","Rank "+rank),node("div",n+" points · Glow "+(n>recipe.glow?"on":"off")));
     const t=edited?.enmp;
     $("rewards").textContent=t ? t.ids.length+" rows · Highest reward "+Math.max(...t.ids.map(r=>t.field(r,"Experience"))) :
@@ -2989,10 +3015,83 @@
   $("points").oninput=preview;
   for (const id of ["sample","defaults"]) $(id).onclick=()=>{
     const p={...recipe,exp:1,glow:5500,ranks:[...ranks]};
+    delete p.meter;
     if (id==="sample") {p.exp=2;p.ranks[0]=1100;}
     change(p,"style and EXP preset");
     styleInputs();
   };
+  let styleRun;
+  function addStyleRow(e) {
+    const tr=testRow($("styleEvents"),e,{count:"Repeat count",amount:"Signed adjustment"},"style event",runStyle);
+    const select=node("select"), box=tr.querySelector("[name=amount]");
+    box.min=-10000;box.max=10000;box.step="any";
+    select.setAttribute("aria-label","Style action");
+    for (const [id,label] of Object.entries(Combat.styleActions)) select.add(new Option(label,id));
+    select.value=e.action;
+    tr.insertCell(0).append(select);
+    tr.expect=e.expect;
+    return tr;
+  }
+  function setStyle(c) {
+    $("styleStart").value=c.points;
+    $("styleEvents").replaceChildren();
+    c.events.forEach(addStyleRow);
+    runStyle();
+  }
+  function runStyle() {
+    const body=$("styleEvents"), message=$("styleStatus"), timeline=$("styleTimeline");
+    timeline.replaceChildren();
+    styleRun=null;
+    $("addStyle").disabled=body.rows.length>=64;
+    try {
+      const events=testInputs(body).map((values,i)=>{
+        const tr=body.rows[i],action=tr.querySelector("select").value;
+        tr.querySelector("button").disabled=body.rows.length===1;
+        tr.querySelector("[name=amount]").disabled=action!=="adjust";
+        return {...values,action,amount:action==="adjust" ? values.amount : null,expect:tr.expect};
+      });
+      const input=Combat.styleCase({points:$("styleStart").valueAsNumber,events});
+      const original=Combat.runStyle(Combat.blank(),input), edited=Combat.runStyle(recipe,input);
+      styleRun={input,original,edited};
+      const checks=edited.steps.filter(s=>s.matches!==null).length;
+      message.className=edited.failed.length ? "warn" : "accent";
+      message.textContent=edited.failed.length ? "Failed style checks at events "+edited.failed.join(", ") :
+        checks ? "Style checks passed · "+checks : "No style checks set.";
+      for (const [i,s] of edited.steps.entries()) {
+        const tr=timeline.insertRow(), event=tr.insertCell();
+        event.append(node("strong",Combat.styleActions[s.action]),node("small","× "+s.count));
+        if (s.matches===false) event.append(node("small","Failed","warn"));
+        for (const r of [original.steps[i],s]) {
+          const [points,rank,glow]=r.actual,cell=tr.insertCell(),track=node("div",undefined,"track"),fill=node("i");
+          fill.style.width=points/100+"%";
+          track.append(fill);
+          cell.append(node("strong","Rank "+rank+(glow ? " · Glow" : "")),track,node("small",points+" pts"));
+          for (const step of r.changes)
+            cell.append(node("small","#"+step.repeat+" · Rank "+step.from+" → "+step.to+
+              (step.before!==step.points ? " · "+step.before+" → "+step.points+" pts" : "")));
+        }
+      }
+    } catch(e) {message.className="warn";message.textContent=e.message;}
+    for (const id of ["saveStyle","saveStyleRun","pinStyle"]) $(id).disabled=!styleRun;
+  }
+  $("styleEvents").oninput=$("styleStart").oninput=runStyle;
+  $("addStyle").onclick=()=>{
+    const tr=addStyleRow({action:"adjust",count:1,amount:100,expect:null});
+    runStyle();
+    tr.querySelector("select").focus();
+  };
+  for (const id of ["pinStyle","clearStyle"]) $(id).onclick=()=>{
+    for (const tr of $("styleEvents").rows)
+      tr.expect=id==="pinStyle" ? styleRun.edited.steps[tr.sectionRowIndex].actual : null;
+    runStyle();
+  };
+  $("saveStyle").onclick=()=>json("style.json",styleRun.input);
+  $("saveStyleRun").onclick=()=>json("style-results.json",styleRun);
+  input("openStyle","styleFile",async ([file])=>{
+    if (file.size>524288) throw Error("Style test exceeds 512 KiB.");
+    setStyle(Combat.styleCase(JSON.parse(await file.text())));
+    status("Style test loaded. Recipe unchanged.");
+  });
   let matches;
   function filtered() {
     const q=$("enemySearch").value.trim().toLowerCase(), room=$("enemyRoom").value;
@@ -3398,6 +3497,14 @@
     recipe.ranks.forEach((v,i)=>{
       if (v!==ranks[i]) item("Rank "+(i+1)+" → "+(i+2),v,()=>update({ranks:recipe.ranks.map((x,j)=>i===j?ranks[i]:x)}));
     });
+    for (const [key,value] of Object.entries(recipe.meter || {})) {
+      item("Style · "+meterLabels[key],Combat.meterDefaults[key]+" → "+value,()=>{
+        const next=structuredClone(recipe);
+        delete next.meter[key];
+        if (!Object.keys(next.meter).length) delete next.meter;
+        if (change(next,"style removal")) styleInputs();
+      });
+    }
     for (const [slot,look] of Object.entries(recipe.blades || {})) {
       item("Keyblade · "+bladeLabel(slot),bladeLabel(look),()=>{
         const next={...recipe,blades:{...recipe.blades}};

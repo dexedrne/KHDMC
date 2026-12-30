@@ -44,7 +44,13 @@ for (const [pc,op] of [[10,0x47],[22,0x87]]) {
   script.writeUInt16LE(op,16+2*pc);
 }
 add("obj/test.mdlx",[["test",script]]);
-add("obj/style.mdlx",[["a",Buffer.alloc(0)],["b",Buffer.alloc(0)],["c",Buffer.alloc(50000)]]);
+const controller=Buffer.alloc(51000);
+for (const [pc,n] of [[10341,2.5],[237,400],[15371,60],[16160,500],[24979,500],[25011,1500],
+    [25052,3000],[25093,4500],[25134,6000],[25175,7500],[25216,9000]]) {
+  controller.writeUInt16LE(16,16+pc*2);
+  controller.writeFloatLE(n,18+pc*2);
+}
+add("obj/style.mdlx",[["a",Buffer.alloc(0)],["b",Buffer.alloc(0)],["c",controller]]);
 const room="ard/us/test.ard", mission="msn/us/test.bar";
 const spawn=Buffer.alloc(8+44+64), header=Buffer.alloc(44);
 spawn.writeUInt32LE(2);
@@ -140,6 +146,42 @@ async function test() {
       {events:[]},{chain:{presses:[{frame:0}]}},{events:[{...entry,action:"Anti"}]},{events:[{...hit,row:158}]},
       {events:[{...entry,expect:[0,"Final"]}]},{events:[{...hit,frame:1},entry]}])
       assert.throws(()=>run({...full,...bad}));
+  }
+  {
+    const test=require("../tools/khdmc/combat/style.json");
+    const p=require("../tools/khdmc/combat/style-tuning.json");
+    const result=catalog.runStyle(p,test);
+    assert.deepEqual(result.failed,[]);
+    assert.deepEqual(result.steps[4].changes,[{repeat:79,from:2,to:1,before:1195,points:600}]);
+    assert.equal(catalog.runStyle(catalog.blank(),test).failed[0],1);
+    const check=(points,amount)=>catalog.runStyle(p,{points,events:[{action:"adjust",amount}]}).steps[0].actual;
+    assert.deepEqual(check(1199,1),[1650,2,true]);
+    assert.deepEqual(check(1591,-1),[1590,2,false]);
+    assert.deepEqual(check(7000,-1),[6000,5,true]);
+    assert.deepEqual(check(2300,-2300),[0,0,false]);
+    assert.deepEqual(check(8192,2**-11),[8192,6,true]);
+    assert.deepEqual(check(8192,3*2**-11),[8192+2**-9,6,true]);
+    for (const meter of [false,[],null,{recovery1:0},{recovery2:1000},{recovery7:10001},
+      {decay:-1},{event75:Infinity},{capture:0.1},{motion249:"20"},{constructor:42}])
+      assert.throws(()=>catalog.styleLua({...p,meter}));
+    for (const event of [{action:"adjust"},{action:"heal"},{action:"event75",count:10001},
+      {action:"capture",expect:[2,1,1]},{action:"decay",amount:-5},{action:"adjust",amount:10001}])
+      assert.throws(()=>catalog.runStyle(p,{events:[event]}));
+    assert.throws(()=>catalog.runStyle(p,{events:Array(7).fill({action:"decay",count:10000})}));
+    assert.throws(()=>catalog.runStyle(p,{points:-1,events:test.events}));
+    assert.match(catalog.styleLua(p),/event75 = 450/);
+    const one={...catalog.blank(),meter:{decay:4}};
+    assert.deepEqual(catalog.targets(one),[catalog.data.style]);
+    assert.throws(()=>catalog.merge(one,p),/Conflict/);
+    assert.deepEqual(catalog.merge(one,p,()=>"incoming"),p);
+    const file=tools.data.style;
+    const readOut=async recipe=>Buffer.from((await tools.build(read,recipe)).get("installed/"+file));
+    const output=await readOut(p);
+    const recovered=await tools.recover(read,[file],()=>output);
+    assert.deepEqual(recovered,p);
+    assert.deepEqual(await readOut(recovered),output);
+    output.writeFloatLE(1250,64+18+24979*2);
+    await assert.rejects(tools.recover(read,[file],()=>output),/threshold/);
   }
   const replacements=catalog.keybladeIndex("all","modified");
   assert.equal(replacements.models,36);

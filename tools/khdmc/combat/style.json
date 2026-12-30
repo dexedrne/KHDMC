@@ -1,0 +1,12 @@
+{
+  "events": [
+    {"action": "event75", "expect": [600, 1, false]},
+    {"action": "capture", "count": 2, "expect": [800, 1, false]},
+    {"action": "motion249", "expect": [1650, 2, true]},
+    {"action": "decay", "count": 12, "expect": [1590, 2, false]},
+    {"action": "decay", "count": 79, "expect": [600, 1, false]},
+    {"action": "adjust", "amount": 9200, "expect": [9800, 7, true]},
+    {"action": "event75", "expect": [10000, 7, true]},
+    {"action": "adjust", "amount": -10000, "expect": [0, 0, false]}
+  ]
+}

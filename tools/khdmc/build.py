@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.52.0"
+RELEASE = "KHDMC-Combat-Tools-1.53.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -66,6 +66,8 @@ def packages():
         "scripts/catalog.js": editor["catalog.js"],
         "scripts/combat.js": editor["combat.js"],
         "examples/combat-recipe.json": tool("combat/example.json"),
+        "examples/style.json": tool("combat/style.json"),
+        "examples/style-tuning.json": tool("combat/style-tuning.json"),
         "examples/pacing.json": tool("combat/pacing.json"),
         "examples/behavior.json": tool("combat/behavior.json"),
         "examples/air-chain.json": tool("combat/air-chain.json"),
@@ -110,7 +112,7 @@ def packages():
         "examples/equipment.json": tool("combat/equipment.json"),
         "examples/keyblades.json": tool("combat/keyblades.json"),
     }
-    for name in ("battle.js", "run.js", "duel.lua", "contacts.lua"):
+    for name in ("battle.js", "run.js", "duel.lua", "contacts.lua", "style-demo.lua"):
         files["scripts/" + name] = tool(name)
     for name in ("battle.lua", "profiles.lua"):
         files["scripts/" + name] = sources[LUA + "kh2sora/core/" + name]

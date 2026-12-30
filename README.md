@@ -2,17 +2,21 @@
 
 KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
 
-**[Download KHDMC Combat Tools 1.52](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.52.0/KHDMC-Combat-Tools-1.52.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.52.0/KHDMC-Combat-Tools-1.52.0-GMod.zip)
+**[Download KHDMC Combat Tools 1.53](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.53.0/KHDMC-Combat-Tools-1.53.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.53.0/KHDMC-Combat-Tools-1.53.0-GMod.zip)
 
-[Modified Keyblades](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip) · [Standalone source and tests](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.52.0/KHDMC-Combat-Tools-1.52.0-Source.zip) · [Browse source](tools/khdmc)
+[Modified Keyblades](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip) · [Standalone source and tests](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.53.0/KHDMC-Combat-Tools-1.53.0-Source.zip) · [Browse source](tools/khdmc)
 
 Extract the tools ZIP and choose an offline editor. Both run without Garry’s Mod.
 
 **KHDMC Combat Tools** — Open `KHDMC Combat Tools.html` and choose your compatible PC mod folder. Under **Encounters**, select a room to change spawn positions and delays or a mission to edit rewards and command parameters. You can also edit 13 battle tables, tune style ranks and choose harder enemy scripts. For battle tables alone, open `00battle.bin`.
 
+**Build a style meter** — [Download the example Lua meter](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.53.0/style.lua) or make your own. In **Style & EXP**, load `examples/style-tuning.json` as a recipe and `examples/style.json` as a test. Tune awards, decay and rank recovery. **Export Lua meter** gives you a standalone `style.lua` for your own combat scripts. The replay and Lua export work without game files.
+
 **Tune enemy timing** — Open `examples/pacing.json` and choose **Enemy scripts**. Search for `1107`, expand **script checks** and choose **Edit timing**. The example shortens the regular idle range from 15–45 to 8–23 and raises the harder wait from 2 to 6. Use **Preview timing** to scale an action across filtered files. Recipes and timing spreadsheets work offline without game files.
 
-**Test Drive gain** — Open a compatible folder with `00battle.bin` and `03system.bin`. In **Drive**, open `examples/drive.json` as a test and `examples/drive-tuning.json` as a recipe. Compare the same attack before and after the edit. It now fills the third bar and lets Wisdom start on frame 1. To test your own combo, choose **Tune enemy timing** — Open `examples/pacing.json` and choose **Enemy scripts**. Search for `1107`, expand **script checks** and choose **Edit timing**. The example shortens the regular idle range from 15–45 to 8–23 and raises the harder wait from 2 to 6. Use **Preview timing** to scale an action across filtered files. Recipes and timing spreadsheets work offline without game files.
+**Test Drive gain** — Open a compatible folder with `00battle.bin` and `03system.bin`. In **Drive**, open `examples/drive.json` as a test and `examples/drive-tuning.json` as a recipe. Compare the same attack before and after the edit. It now fills the third bar and lets Wisdom start on frame 1. To test your own combo, choose **Build a style meter** — [Download the example Lua meter](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.53.0/style.lua) or make your own. In **Style & EXP**, load `examples/style-tuning.json` as a recipe and `examples/style.json` as a test. Tune awards, decay and rank recovery. **Export Lua meter** gives you a standalone `style.lua` for your own combat scripts. The replay and Lua export work without game files.
+
+**Tune enemy timing** — Open `examples/pacing.json` and choose **Enemy scripts**. Search for `1107`, expand **script checks** and choose **Edit timing**. The example shortens the regular idle range from 15–45 to 8–23 and raises the harder wait from 2 to 6. Use **Preview timing** to scale an action across filtered files. Recipes and timing spreadsheets work offline without game files.
 
 **Test Drive gain** in the **Combo chains** hit timeline.
 

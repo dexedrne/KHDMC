@@ -1,4 +1,4 @@
-KHDMC Combat Tools 1.52
+KHDMC Combat Tools 1.53
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
@@ -481,6 +481,65 @@ height in cm. A recipe may come last. The JSON report includes the
 shapes and, with a target, the overlap result. --copy-spell takes two
 magi rows and fire, blizzard, thunder, cure, magnet, reflect or all.
 Use preview or a new JSON filename, then an optional input recipe.
+
+Build a style meter
+-------------------
+
+Open examples/style-tuning.json as a recipe. In Style & EXP, choose
+Open test under Style replay and select examples/style.json. You can
+use the meter, replay and Lua export without any game files.
+
+1. Compare Original and Edited. The first award changes from 400 to
+   450. Rank 1 recovery raises it to 600. Two capture pulses and one
+   Motion 249 award bring the edited meter to rank 2 and 1650 points.
+2. The first twelve decay ticks turn glow off at exactly 1590 points.
+   On tick 79 of the next row the gauge crosses below 1200 and drops
+   to rank 1. The edited recovery value takes it to 600.
+3. Change the awards, decay per tick or recovery points. Use edited
+   results saves the new expectations in the current test. Save test
+   and Save recipe separately. Save results includes the rank changes
+   inside each row. Reset style & EXP resets the meter settings too.
+4. Choose Export Lua meter to save a standalone style.lua. Create a
+   meter for each player. Call step once per award or decay tick.
+
+    local newMeter = dofile("style.lua")
+    local meter = newMeter(0)
+    local points, rank, glowing = meter:step("event75")
+    meter:step("adjust", 125)
+    meter:step("decay")
+    print(meter.points, meter.rank, meter.glow)
+
+To try the eight example checks from the scripts folder, run
+
+    node combat.js . --style-lua style.lua ../examples/style-tuning.json
+    lua style-demo.lua
+
+The module works with Lua 5.1, LuaJIT and current Lua. Your script
+supplies events and draws the display. For a local OpenKH build, the
+style settings instead patch the controller in obj/P_EX020.mdlx.
+Use version 1.53 or later for recipes containing a meter object.
+
+Style test format
+
+- Optional points starts the meter at 0–10000 with its current rank.
+  The default is zero. Starting points do not cause recovery.
+- Supply 1–64 events. Each has an action and optional count of 1–10000
+  repeats (default 1, up to 60000 total). event75, capture and motion249
+  apply one award from the respective controller check. decay subtracts
+  one tick. adjust takes a signed amount from −10000 to 10000 and can
+  represent your own bonuses or penalties. The test assumes each action
+  fires. It skips motion, target and mission conditions. Omit decay
+  while paused. The replay checks rank and glow after every repeat.
+- Use exact single-precision values. The meter clamps at 0 and 10000.
+  Reaching a rank threshold counts. Glow requires strictly more than
+  its threshold. A rank increase raises points to at least the new
+  recovery value. A rank decrease sets points to that rank's recovery
+  value. Reaching zero clears the rank. Keep each recovery value inside
+  its rank, with positive recovery for rank 1.
+- Optional expect checks [points, rank, glow] after the last repeat.
+  Glow is true or false. The command exits with 2 on a mismatch and
+  1 for invalid input. The recipe's optional meter object accepts
+  event75, capture, motion249, decay and recovery1 through recovery7.
 
 Test Drive and Anti Form
 ------------------------
@@ -1131,7 +1190,7 @@ a harder move_slide range of 12–36 instead of 20–60.
   check in play. Timing edits leave branch selection unchanged.
 
 Save a recipe to share the settings. Building the example ZIP locally
-requires obj/B_CA020.mdlx and obj/M_EX610.mdlx. Use version 1.52 or
+requires obj/B_CA020.mdlx and obj/M_EX610.mdlx. Use version 1.53 or
 later for timing recipes. The fields RegularMin, RegularMax, HardFixed,
 HardMin and HardMax use the same path and check PC as Harder. Values
 must be whole numbers in the exact range 1 to 16777216.
@@ -1424,6 +1483,8 @@ Command line with Node.js 22 or newer, from the scripts directory
     node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard preview
     node combat.js "/path/to/mod" --copy-spell magi/2 magi/0 blizzard frost.json
     node combat.js "/path/to/mod" --export-csv magi spells.csv frost.json
+    node combat.js . --style ../examples/style.json ../examples/style-tuning.json
+    node combat.js . --style-lua style.lua ../examples/style-tuning.json
     node combat.js "/path/to/mod" --drive ../examples/drive.json ../examples/drive-tuning.json
     node combat.js "/path/to/mod" --drive ../examples/anti.json
     node combat.js "/path/to/mod" --mp ../examples/rescue.json ../examples/early-items.json
@@ -1684,7 +1745,7 @@ Battle Lab
 
 Open Battle Lab.html in a current desktop browser.
 The editor runs offline without a game, a server or a Lua installation.
-Open project reads projects saved by Tools 1.0 through 1.47.
+Open project reads projects saved by Tools since 1.0.
 Projects before 1.4 leave Guard cancel off. Enable it separately for each
 fighter you want to change, then save the project and export Lua.
 
@@ -2180,7 +2241,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.52.0-GMod.zip
+extract KHDMC-Combat-Tools-1.53.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 
