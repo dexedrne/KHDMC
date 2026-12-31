@@ -268,17 +268,19 @@
   input("open","recipe",([file])=>importRecipe(file,false));
   input("merge","other",([file])=>importRecipe(file,true));
   $("save").onclick=()=>json("KHDMC-recipe.json",recipe);
-  $("build").onclick=async ()=>{
+  for (const id of ["build","patch"]) $(id).onclick=async ()=>{
+    const patch=id==="patch";
     const p=structuredClone(recipe), map=local;
     try {
-      $("build").disabled=true;
+      $(id).disabled=true;
       status("Checking source files…");
-      const entries=await Combat.build(reader(map),p);
+      const entries=await (patch ? Combat.attackPatch : Combat.build)(reader(map),p);
       if (map!==local || JSON.stringify(p)!==JSON.stringify(recipe)) throw Error("Settings changed during the build. Build again.");
-      download("KHDMC-local.zip",Combat.zip(entries));
-      status("Built "+(entries.size-1)+" replacement files. Keep this ZIP private.");
+      download(patch ? "KHDMC-attacks.zip" : "KHDMC-local.zip",Combat.zip(entries));
+      status(patch ? "Exported the KH2 attack list patch. No game files included." :
+        "Built "+(entries.size-1)+" replacement files. Keep this ZIP private.");
     } catch(e) {status(e.message,true);}
-    finally {$("build").disabled=false;}
+    finally {$(id).disabled=false;}
   };
   function show(id,filter) {
     if (id!==page && (usesTableFile(id) || usesTableFile(page))) $("findRow").value="";

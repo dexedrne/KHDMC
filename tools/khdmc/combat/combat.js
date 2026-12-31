@@ -4933,6 +4933,29 @@ return Chain
       }
     }
   }
+  async function attackPatch(read,p) {
+    const paths=targets(p);
+    check(paths.length===1 && paths[0]===battle && p.exp===1 && p.edits.length &&
+      p.edits.every(([name,,field])=>name==="atkp" && ["Power","DriveDrain","RevengeDamage"].includes(field)),
+      "Use a recipe with only attack Power, DriveDrain or RevengeDamage edits.");
+    const {atkp}=tune(await source(read,battle),p);
+    const identity=row=>"- Id: "+atkp.field(row,"Id")+"\n  SubId: "+atkp.field(row,"SubId");
+    const unique=new Set(), repeated=new Set(), edits=new Map();
+    for (const row of atkp.ids) {
+      const key=identity(row);
+      if (unique.has(key)) repeated.add(key);
+      unique.add(key);
+    }
+    for (const [,row,field,value] of p.edits) {
+      const key=identity(row);
+      check(!repeated.has(key),"Attack row "+row+" has a repeated Id and SubId. Use a local build.");
+      if (!edits.has(key)) edits.set(key,[key]);
+      edits.get(key).push("  "+field+": "+value);
+    }
+    const enc=new TextEncoder();
+    return new Map([["mod.yml",enc.encode("title: KHDMC Combat Tools - Custom\ndescription: Custom KH2 FM attack tuning.\ngame: kh2\nassets:\n- name: 00battle.bin\n  method: binarc\n  source:\n  - name: atkp\n    type: List\n    method: listpatch\n    source:\n    - name: attacks.yml\n      type: atkp\n")],
+      ["attacks.yml",enc.encode([...edits.values()].flat().join("\n")+"\n")]]);
+  }
   async function build(read,p) {
     const paths = targets(p).sort();
     check(paths.length,"Change a combat setting or assign a Keyblade first.");
@@ -4986,7 +5009,7 @@ return Chain
     u32(0x06054b50); u32(0); u16(records.length); u16(records.length); u32(length); u32(start); u16(0);
     return bytes;
   }
-  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainPose,chainModel,isBladeModel,chainCase,runChain,pressBounds,pressScan,pressCsv,nextLink,openLink,breakoutRows,fitBreakout,bladeTrace,chainLua,controllerLua,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,recoveryMotion,recoverySettings,windowPoint,travelPoint,pathCsv,pathEnd,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,zip};
+  return {data,battle,system,systemFields,spellGroups,copySpell,spellEffect,volleyCase,volley,runVolley,spreadTest,objectFile,objectGroups,copyObject,objectReport,checkObjectSpawns,movementGroups,movementLinks,copyMovement,isHit,chainMotion,chainWeapon,chainPose,chainModel,isBladeModel,chainCase,runChain,pressBounds,pressScan,pressCsv,nextLink,openLink,breakoutRows,fitBreakout,bladeTrace,chainLua,controllerLua,spellCost,meterDefaults,styleRank,styleActions,styleCase,runStyle,styleLua,driveCommands,driveCase,runDrive,driveLua,cureForms,remedies,itemMotion,recoveryMotion,recoverySettings,windowPoint,travelPoint,pathCsv,pathEnd,mpCase,runMp,mpLua,incomingCase,incomingMp,runIncoming,levelCurve,abilityLabels,abilityReport,editAbility,routeGroups,editRoute,pickRoute,attackReport,editAttack,isModel,hitboxes,scaleHitboxes,isMotion,motionGroups,motionReport,shiftMotion,checkMotionEdits,keyblades,keybladeIndex,keybladePack,keybladePlan,assignKeyblade,archivePaths,encounter,applyEncounter,spawnFields,editSpawns,spawnOverrides,enemySpawns,enemyReport,enemyFiles,isScript,scalePacing,blank,recipeHistory,matches,source,rows,validate,merge,targets,tune,compare,editableFields,csvLimit,csvName,encounterSheets,encounterSheet,exportCsv,importCsv,recover,build,attackPatch,zip};
 }
 
 const Combat = typeof COMBAT_DATA !== "undefined" ? createCombatTools(COMBAT_DATA) : null;

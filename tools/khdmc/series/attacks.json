@@ -1,0 +1,19 @@
+{
+  "Classic": {
+    "126": {"RevengeDamage": 3},
+    "127": {"RevengeDamage": 3},
+    "129": {"Power": 220}
+  },
+  "Roxas": {
+    "201": {"RevengeDamage": 4},
+    "199": {"RevengeDamage": 4},
+    "133": {"Power": 250}
+  },
+  "Friends": {
+    "126": {"DriveDrain": 8},
+    "127": {"DriveDrain": 6},
+    "988": {"Power": 175, "RevengeDamage": 3},
+    "996": {"Power": 175, "RevengeDamage": 4},
+    "999": {"Power": 60}
+  }
+}

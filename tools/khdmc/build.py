@@ -1,5 +1,6 @@
 """Build the standalone editors, optional bridge and complete tool sources offline."""
 import argparse
+import json
 from hashlib import sha256
 from pathlib import Path
 from subprocess import run
@@ -9,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.68.0"
+RELEASE = "KHDMC-Combat-Tools-1.69.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -160,7 +161,40 @@ def packages():
     tool("combat/Keyblade-credits.txt")
     read("tests/test_combat_tools.js")
     read("tests/test_khdmc_tools.js")
-    return {"": files, "-GMod": bridge, "-Source": sources}
+    tool("series/test_days.lua")
+    tool("series/test_series.py")
+    guide = tool("series/README.md")
+    extra = {"LICENSE.txt": common["LICENSE.txt"], "CREDITS.txt": common["CREDITS.txt"],
+             "README.md": guide}
+    days = {"mod.ini": tool("series/mod.ini"), "scripts/main.lua": tool("series/days.lua"), **extra}
+    bundles = {"": files, "-GMod": bridge, "-Source": sources,
+               "-Days": {"KHDMC/" + name: data for name, data in days.items()},
+               "-Routes": {"KHDMC.ahk": tool("series/KHDMC.ahk"), **extra}}
+    profiles = json.loads(tool("series/attacks.json"))
+    if set(profiles) != {"Classic", "Roxas", "Friends"}:
+        raise ValueError("Expected three KH2 combat styles")
+    for style, attacks in profiles.items():
+        bundles["-KH2-" + style] = {"mod.yml": tool("series/mod.yml").replace(b"STYLE", style.encode()),
+                                   "attacks.yml": attack_patch(attacks), **extra}
+    return bundles
+
+
+def attack_patch(attacks):
+    """Emit only the fields supported by the style presets, keyed by Id and SubId."""
+    limits = {"Power": 65535, "DriveDrain": 255, "RevengeDamage": 255}
+    if not isinstance(attacks, dict) or not attacks:
+        raise ValueError("Missing attacks")
+    lines = []
+    for key, changes in attacks.items():
+        if str(int(key)) != key or not 0 <= int(key) <= 65535 or not isinstance(changes, dict) or not changes:
+            raise ValueError(f"Invalid attack {key}")
+        lines.extend([f"- Id: {key}", "  SubId: 0"])
+        for field, value in changes.items():
+            if field not in limits or type(value) is not int or not 0 <= value <= limits[field]:
+                raise ValueError(f"Invalid attack {key} field {field}")
+            lines.append(f"  {field}: {value}")
+    return ("\n".join(lines) + "\n").encode()
+
 
 
 def modified_models(folder):

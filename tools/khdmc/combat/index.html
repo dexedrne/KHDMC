@@ -1267,7 +1267,8 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 <section id="reviewPage" hidden>
 <div class="row"><h2>Changes from the original files</h2><div class="actions"><button id="reviewImpact" hidden>Review enemy scripts</button><button id="reset">Clear all edits</button></div></div>
 <p>Share the JSON recipe with other modders. It contains settings and field edits. Each modder builds with their own matching files. Merge recipe combines separate edits and lets you choose between conflicting values.</p>
-<p class="warn">Keep the ZIP private. It contains game data. Install it as a separate OpenKH mod with priority over the base mod. Other mods changing these same files can conflict.</p>
+<p><button id="patch">Export attack patch</button> Share a KH2 list patch for recipes containing only attack Power, DriveDrain and RevengeDamage edits. Requires matching attack IDs.</p>
+<p class="warn">Keep the local build ZIP private. It contains game data. Install it as a separate OpenKH mod with priority over the base mod. Other mods changing these same files can conflict.</p>
 <div class="list" id="changes"></div>
 </section>
 <input type="file" id="sheet" accept=".csv" hidden>

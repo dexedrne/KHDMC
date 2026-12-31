@@ -1,8 +1,14 @@
-KHDMC Combat Tools 1.68
+KHDMC Combat Tools 1.69
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
 Battle Lab.html to try combat scripts. Both run offline in a desktop browser.
+
+For the separate KH2 FM patches, Days PC port mod and Windows shortcuts,
+see tools/khdmc/series/README.md in the Source ZIP. Download the matching
+KH2-Classic, KH2-Roxas, KH2-Friends, Days or Routes ZIP from the release.
+To share attack-only edits, choose Export attack patch under Review.
+Install one KH2 variant at a time. Windows shortcuts require AutoHotkey v2.
 
 For the standalone Lua pack, extract the ZIP and run these commands
 inside the extracted folder with Lua 5.1 or newer or LuaJIT.
@@ -3105,7 +3111,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.68.0-GMod.zip
+extract KHDMC-Combat-Tools-1.69.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

@@ -708,6 +708,13 @@ assert(g:step(11, "hit", {drain = 12, boss = true, charging = true}).points == 2
     const report=p=>api.attackReport(source,scenes,p).attacks;
     const edit=(p,...args)=>api.editAttack(source,scenes,p,...args);
     const base=api.blank(), [a,b,,missing]=report(base);
+    const patch={...base,edits:[["atkp","2","Power",123],["atkp","2","RevengeDamage",5]]};
+    const filesOut=await api.attackPatch(input,patch);
+    assert.deepEqual([...filesOut.keys()],["mod.yml","attacks.yml"]);
+    assert.equal(new TextDecoder().decode(filesOut.get("attacks.yml")),"- Id: 8\n  SubId: 0\n  Power: 123\n  RevengeDamage: 5\n");
+    await assert.rejects(api.attackPatch(input,{...base,edits:[["atkp","0","Power",12]]}),/repeated/);
+    for (const invalid of [base,{...patch,exp:2},{...patch,glow:5600},{...patch,edits:[["atkp","2","Id",4]]}])
+      await assert.rejects(api.attackPatch(input,invalid),/only attack/);
     assert.deepEqual(a.variants.map(v=>[v.row,v.SubId,v.Power]),[["0",0,90],["1",0,15]]);
     assert.deepEqual(a.windows.map(w=>w.routes),[["1/0"],["1/0"],[],[]]);
     assert.deepEqual(a.windows[0].slots,["0","4"]);

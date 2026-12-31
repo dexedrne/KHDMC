@@ -1,0 +1,13 @@
+title: KHDMC Combat Tools - STYLE
+description: KH2 FM STYLE attack tuning. Enable only one KHDMC attack patch.
+game: kh2
+assets:
+- name: 00battle.bin
+  method: binarc
+  source:
+  - name: atkp
+    type: List
+    method: listpatch
+    source:
+    - name: attacks.yml
+      type: atkp
