@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Chain of Memories • KHDMC Combat Tools</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;--line:#344152;--muted:#aebed1;--accent:#c0f766;--cyan:#79d9fb}
+body{margin:0;color:#f1f5f9;background:#0e1219}
+main{max-width:1120px;margin:auto;padding:22px clamp(16px,4vw,48px) 44px}
+header,.actions,.heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{color:var(--muted);font-size:.87rem;border-bottom:1px solid var(--line);padding-bottom:18px}
+header b{letter-spacing:.12em;color:var(--accent)}
+h1{font-size:clamp(1.85rem,5vw,3rem);letter-spacing:-.05em;margin:20px 0 0}
+h2{font-size:1.13rem;margin:0}
+p{color:var(--muted);margin:5px 0 15px}
+button,input{font:inherit}
+button{background:#242f3d;color:inherit;border:1px solid #465469;border-radius:7px;padding:9px 14px;font-weight:600;cursor:pointer}
+button:enabled:hover,button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+button.primary,button.primary:enabled:hover{background:var(--accent);border-color:transparent;color:#142009}
+button:disabled{opacity:.45;cursor:default}
+section,.source{background:#19212d;border:1px solid var(--line);border-radius:13px;padding:18px}
+.source{display:flex;align-items:center;gap:15px;flex-wrap:wrap;margin-bottom:16px}
+#status{flex:1;min-width:170px;overflow-wrap:anywhere}
+.error{color:#ffc599}
+.grid{display:grid;gap:16px;grid-template-columns:1.04fr 1fr;align-items:start}
+.actions{justify-content:flex-start;gap:7px}
+#styles{margin:14px 0 10px}
+#styles button{flex:auto;padding:8px}
+#hint{font-size:.92rem;min-height:2.8em}
+label{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;margin:9px 0;gap:2px 12px;font-size:.94rem}
+input[type=range]{grid-column:1/-1;margin:0;width:100%;accent-color:var(--accent);height:21px;cursor:pointer}
+output,td{font-variant-numeric:tabular-nums}
+output,#count{color:var(--accent);font-weight:600}
+.small,small,th{color:var(--muted);font-size:.85rem}
+#chart{display:grid;gap:14px;margin:18px 0}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.track{height:7px;position:relative;margin-top:6px;background:#354150;border-radius:6px}
+.track i,.track b{position:absolute;border-radius:4px}
+.track i{background:var(--cyan);inset:0 auto 0 0}
+.track b{background:white;top:-3px;width:2px;height:13px}
+hr{border:0;border-top:1px solid var(--line);margin:17px 0}
+summary{cursor:pointer;font-weight:600}
+.scroll{max-height:270px;overflow:auto;margin:8px 0}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:.88rem}
+td,th{border-bottom:1px solid var(--line);padding:7px 4px}
+th{position:sticky;top:0;background:#19212d}
+td:nth-last-child(-n+2),th:nth-last-child(-n+2){text-align:right}
+td:last-child{color:var(--cyan)}
+#message{min-height:1.5em;margin-bottom:0}
+@media(max-width:780px){.grid{grid-template-columns:1fr}section,.source{padding:14px}.source button{width:100%}}
+</style>
+<main>
+<header><b>KHDMC COMBAT TOOLS</b><span>Game Boy Advance &nbsp; / &nbsp; US · B8CE</span></header>
+<h1>Chain of Memories</h1>
+<p>Set when hits land, keep enemies close or give finishers more lift. Your files stay in this browser.</p>
+<div class="source">
+<input type="file" accept=".gba" hidden id="rom">
+<button id="choose" class="primary">Open clean .gba</button>
+<span role="status" id="status">Select your US original to compare values and export. You can tune settings first.</span>
+</div>
+<div class="grid">
+<section>
+<div class="heading"><h2>Combat style</h2><span id="current"></span></div>
+<div class="actions" id="styles" aria-label="Presets"></div>
+<p id="hint"></p>
+<div id="controls"></div>
+</section>
+<section>
+<div class="heading"><h2>Hit timing</h2><span class="small">0 – 24 frames</span></div>
+<p class="small">The blue bar ends at contact. The white tick marks the original frame. Each bar shows one timing slot.</p>
+<div id="chart"></div>
+<details id="details">
+<summary>Review changes &nbsp; <span id="count"></span></summary>
+<div class="scroll" tabindex="0" aria-label="Adjusted values">
+<table><thead><tr><th>Field</th><th>Slot / ID</th><th>Old</th><th>New</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+<p class="small">Timing uses slot numbers. Other rows show attack IDs and raw field values. Final damage depends on the battle.</p>
+</details>
+<hr>
+<h2>Export</h2>
+<p class="small">Share the IPS patch or JSON settings. Keep the patched .gba private. Use a separate save and apply only one patch to a clean original.</p>
+<div class="actions">
+<button class="primary" id="patch" disabled>Save IPS patch</button>
+<button id="copy" disabled>Save local .gba</button>
+</div>
+<hr>
+<div class="actions">
+<button id="save">Save settings</button>
+<button id="load">Load settings</button>
+<input id="settings" type="file" hidden accept=".json">
+</div>
+<p role="status" id="message"></p>
+</section>
+</div>
+</main>
+<script src="com.js"></script>
+<script src="com-editor.js"></script>
+</html>

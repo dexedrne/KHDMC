@@ -1,8 +1,14 @@
-KHDMC Combat Tools 1.69
+KHDMC Combat Tools 1.70
 =======================
 
 Extract the ZIP. Open KHDMC Combat Tools.html to edit local files or
-Battle Lab.html to try combat scripts. Both run offline in a desktop browser.
+Battle Lab.html to try combat scripts. Chain of Memories.html opens the
+US Game Boy Advance editor. All three run offline in a desktop browser.
+
+Open your clean US B8CE .gba in Chain of Memories.html. Choose a style,
+tune the sliders and review changes. Share settings or a small IPS patch.
+Keep patched .gba files private. The optional Chain-GBA ZIP also includes
+three ready-made patches. Apply only one to a clean original. Back up saves.
 
 For the separate KH2 FM patches, Days PC port mod and Windows shortcuts,
 see tools/khdmc/series/README.md in the Source ZIP. Download the matching
@@ -3111,7 +3117,7 @@ Optional Garry's Mod bridge
 
 Close the game and back up kh2sora outside addons, including custom profiles.
 KHDMC 0.16.0 includes the bridge. For versions 0.3.0 through 0.15.0,
-extract KHDMC-Combat-Tools-1.69.0-GMod.zip
+extract KHDMC-Combat-Tools-1.70.0-GMod.zip
 and merge kh2sora into GarrysMod/garrysmod/addons, replacing matching files.
 Put your exported profiles.lua in
 

@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.69.0"
+RELEASE = "KHDMC-Combat-Tools-1.70.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -57,12 +57,16 @@ def packages():
     editor = {"../battle.js": lab["battle.js"]}
     for name in ("catalog.js", "combat.js", "editor.js"):
         editor[name] = tool("combat/" + name)
+    chain = inline(tool("series/com.html"), {name: tool("series/" + name)
+                                             for name in ("com.js", "com-editor.js")})
+    tool("series/test_com.js")
     files = {
+        "Chain of Memories.html": chain,
         **common,
         "Battle Lab.html": inline(tool("index.html"), lab).replace(
             b"combat/index.html", b"KHDMC Combat Tools.html"),
         "KHDMC Combat Tools.html": inline(tool("combat/index.html"), editor).replace(
-            b"../index.html", b"Battle Lab.html"),
+            b"../index.html", b"Battle Lab.html").replace(b"../series/com.html", b"Chain of Memories.html"),
         "Combat-NOTICE.txt": tool("combat/NOTICE.txt"),
         "scripts/bake-combo.js": tool("combat/bake-combo.js"),
         "examples/balance-chain.json": tool("combat/balance-chain.json"),
@@ -231,12 +235,24 @@ def lua_pack(folder, files, sources):
     return scripts
 
 
-def build(output, models, lua=None):
+def build(output, models, lua=None, chain=None):
     if output.exists():
         raise SystemExit("Choose a new output directory.")
     bundles = packages()
     if lua:
         bundles["-Lua"] = lua_pack(lua, bundles[""], bundles["-Source"])
+    if chain:
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "patches"
+            result = run(["node", ROOT / TOOLS / "series/com.js", chain, folder])
+            if result.returncode:
+                raise SystemExit("Could not build Chain of Memories patches.")
+            pack = {name: bundles[""][name] for name in ("LICENSE.txt", "CREDITS.txt", "Chain of Memories.html")}
+            pack["README.md"] = bundles["-Source"][TOOLS + "series/README.md"]
+            for style in ("Classic", "Roxas", "Friends"):
+                name = style + ".ips"
+                pack[name] = (folder / name).read_bytes()
+            bundles["-Chain-GBA"] = pack
     if models:
         bundles["-Keyblades"] = modified_models(models)
     output.mkdir(parents=True, exist_ok=False)
@@ -260,5 +276,6 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path, help="New output directory")
     parser.add_argument("--keyblades", type=Path, help="Optional folder containing the modified Keyblade assets")
     parser.add_argument("--lua", type=Path, help="Build the Lua pack from a compatible folder with both system and battle tables")
+    parser.add_argument("--chain", type=Path, help="Build the optional IPS pack from a clean US GBA copy")
     args = parser.parse_args()
-    build(args.output, args.keyblades, args.lua)
+    build(args.output, args.keyblades, args.lua, args.chain)

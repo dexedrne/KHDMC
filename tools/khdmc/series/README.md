@@ -2,6 +2,27 @@
 
 Choose a download by its suffix. Each works independently. Back up saves before trying gameplay mods. Use offline in single player.
 
+## Chain of Memories on Game Boy Advance
+
+Use a clean 32 MiB US B8CE copy. The GBA patches and the Windows remake shortcuts are separate downloads. Back up your save before trying a new build.
+
+1. Extract the **Chain-GBA** ZIP. Open **Chain of Memories.html** in a desktop browser and choose your original .gba file. The editor verifies it offline.
+2. Pick a style or start from Original. Review the changes. Each timing slot shows the original contact frame and the new one. The game chooses the slot for a given attack.
+3. Choose **Save local .gba** to play a separate copy privately. Leave the original intact. To undo, switch back to the original. Alternatively, apply one bundled IPS patch with a patcher to a fresh US copy. An IPS file alone cannot detect a wrong base.
+4. Share an IPS patch or JSON settings. Load settings to keep editing. A full game file belongs on your machine only.
+
+| Style | Contact shift | Combat changes |
+| --- | --- | --- |
+| Classic | 2 frames earlier | Less pushback and hit stop. Finishers gain 10% power. |
+| Roxas | 3 frames earlier | Opening power drops 10% and pushback halves. Finishers gain 30% power and 25% launch. |
+| Friends | 1 frame earlier | Opening pushback drops 20%. Eight friend attacks gain 25% power and half pushback. |
+
+The two frame controls cover five normal attack timings for Sora and eight for Riku. The first two hits and finisher controls scale shared records for 18 weapon sets and Riku. Friend controls affect attack IDs 119–122, 149–150 and 162–163. Percentages are relative to the original and round to whole units. A field already at zero stays at zero. Each export starts from the verified original. The patches leave animations, decks, story and character selection alone.
+
+For the Source ZIP, use Node 22 or later. Run **node tools/khdmc/series/test_com.js clean.gba** to compare the patches with direct edits. Add **--chain clean.gba** to the Python build command below to include the IPS pack.
+
+Battle table and timing references from [Pheenoh/khcom](https://github.com/Pheenoh/khcom) (CC0), especially the attack definitions, collision logic and friend actions in src/btl.
+
 ## KH2 Final Mix on PC
 
 Install **one** of the three KH2 ZIPs with a manager that supports OpenKH attack list patches. In [Moogle Workshop](https://github.com/Yokimitsuro/moogle-workshop), import the ZIP for KH2, review the proposed changes to the attack list in 00battle.bin and build the mod. Disable the patch and rebuild to remove it. Check for conflicts with any other mod editing the same attacks.
