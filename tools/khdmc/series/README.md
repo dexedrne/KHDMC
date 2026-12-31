@@ -13,15 +13,27 @@ Use a clean 32 MiB US B8CE copy. The GBA patches and the Windows remake shortcut
 
 | Style | Contact shift | Combat changes |
 | --- | --- | --- |
+| Relay | Sora 2 frames earlier | Kingdom Key values use different attack actions. Less pushback and hit stop on the first two hits. |
 | Classic | 2 frames earlier | Less pushback and hit stop. Finishers gain 10% power. |
 | Roxas | 3 frames earlier | Opening power drops 10% and pushback halves. Finishers gain 30% power and 25% launch. |
 | Friends | 1 frame earlier | Opening pushback drops 20%. Eight friend attacks gain 25% power and half pushback. |
 
-The two frame controls cover five normal attack timings for Sora and eight for Riku. The first two hits and finisher controls scale shared records for 18 weapon sets and Riku. Friend controls affect attack IDs 119–122, 149–150 and 162–163. Percentages are relative to the original and round to whole units. A field already at zero stays at zero. Each export starts from the verified original. The patches leave animations, decks, story and character selection alone.
+The two frame controls cover five normal attack timings for Sora and eight for Riku. The first two hits and finisher controls scale shared records for 18 weapon sets and Riku. Friend controls affect attack IDs 119–122, 149–150 and 162–163. Percentages are relative to the original and round to whole units. A field already at zero stays at zero. Each export starts from the verified original. The editor does not change save files or replace models.
+
+### Make a card combo
+
+Start with **Relay**. Play Kingdom Key 1, 2 and 3 separately for Oblivion, Oathkeeper and Olympia attacks. Values 4–6 and 7–9 repeat the sequence. Zero retains the original action. The card name, number, artwork and base CP stay intact. The new action uses the chosen weapon’s normal attack timing and power.
+
+* **Card editor** lets you assign actions to any of 170 Keyblade cards. Choose a value and change **Use attack from**. Assignments read the original action, so swapping two cards works without creating a loop.
+* **Base CP** covers 380 attack, magic, summon and item cards. Normal costs increase with the card number, with zero counted as ten. Premium cost equals base CP. Changing CP can change resale prices. Keep separate saves and check deck totals in game. Existing decks can retain cached costs.
+* **Apply to all 10 values** copies the selected base CP and attack choice across that card. **Reset value** restores one value. Save settings before changing styles since presets replace card edits.
+* **Three-hit preview** shows each attack’s contact frame, raw power and normal CP cost. Select a card and use First, Second or Finisher to place it. Reverse the first two hits to compare the alternate ground order. The preview assumes ordinary ground attacks without enemy modifiers. It does not simulate sleights, actual damage or whether each hit connects.
+
+To rebuild a shared settings file from the Source ZIP, run **node tools/khdmc/series/com.js clean.gba new-folder settings.json**. This creates Custom.ips. Omit the settings file to build the four presets. Earlier settings still load.
 
 For the Source ZIP, use Node 22 or later. Run **node tools/khdmc/series/test_com.js clean.gba** to compare the patches with direct edits. Add **--chain clean.gba** to the Python build command below to include the IPS pack.
 
-Battle table and timing references from [Pheenoh/khcom](https://github.com/Pheenoh/khcom) (CC0), especially the attack definitions, collision logic and friend actions in src/btl.
+Battle table and timing references from [Pheenoh/khcom](https://github.com/Pheenoh/khcom) (CC0), especially the attack definitions, collision logic and friend actions in src/btl, card selection in src/card and CP costs in src/map/lockon.c.
 
 ## KH2 Final Mix on PC
 

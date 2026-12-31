@@ -19,7 +19,13 @@ const Chain = (() => {
   };
   const base = {format, sora:0, riku:0, opening:100, push:100, pause:100,
     finish:100, lift:100, impact:100, friends:100, assistPush:100};
+  // Card rows have ten consecutive values (0–9) per kind. Exclude temporary friend cards.
+  const kinds = Array.from({length:45}, (_, i) => i)
+    .filter(i => i < 24 || (i >= 26 && i <= 32) || i >= 38);
+  const relay = Object.fromEntries(Array.from({length:9}, (_, i) =>
+    [i + 1, {blade:[13,12,8][i % 3]}]));
   const presets = {
+    Relay: {...base, sora:2, push:65, pause:65, cards:relay},
     Classic: {...base, sora:2, riku:2, push:75, pause:65, impact:75, finish:110},
     Roxas: {...base, sora:3, riku:3, opening:90, push:50, pause:35, finish:130, lift:125, impact:90},
     Friends: {...base, sora:1, riku:1, push:80, friends:125, assistPush:50},
@@ -27,11 +33,27 @@ const Chain = (() => {
   };
 
   function validate(tune) {
-    if (tune?.format !== format || Object.keys(tune).length !== Object.keys(base).length)
+    if (tune?.format !== format ||
+        Object.keys(tune).some(key => key !== "cards" && !Object.hasOwn(base,key)))
       throw Error("Choose a Chain of Memories settings file.");
     for (const [key, [label, min, max]] of Object.entries(controls)) {
       if (!Number.isInteger(tune[key]) || tune[key] < min || tune[key] > max)
         throw Error(label + " must be a whole number from " + min + " to " + max + ".");
+    }
+    if (Object.hasOwn(tune,"cards")) {
+      if (!tune.cards || typeof tune.cards !== "object" || Array.isArray(tune.cards))
+        throw Error("Expected card edits indexed by card ID.");
+      for (const [key, change] of Object.entries(tune.cards)) {
+        if (!/^(0|[1-9][0-9]{0,2})$/.test(key) || !kinds.includes(Math.floor(+key / 10)) ||
+            !change || typeof change !== "object" || !Object.keys(change).length ||
+            Object.keys(change).some(k => k !== "blade" && k !== "cp"))
+          throw Error("Unknown card or setting.");
+        if ("cp" in change && (!Number.isInteger(change.cp) || change.cp < 5 || change.cp > 50))
+          throw Error("Base CP must be a whole number from 5 to 50.");
+        if ("blade" in change && (+key >= 170 || !Number.isInteger(change.blade) ||
+            change.blade < 0 || change.blade >= 17))
+          throw Error("Use a Keyblade attack card and one of the 17 Keyblade actions.");
+      }
     }
     return tune;
   }
@@ -53,6 +75,42 @@ const Chain = (() => {
       sora: slots.sora.map(offset => view.getUint8(offset)),
       riku: slots.riku.map(offset => view.getUint16(offset, true))
     };
+    // CardDef in the US catalog. Read names and action IDs from the verified local file.
+    const cardOffset = id => 0xf70ab0 + id * 52;
+    const action = kind => view.getUint32(cardOffset(kind * 10) + 36,true);
+    const names = {};
+    for (const kind of kinds) {
+      const start = view.getUint32(cardOffset(kind * 10) + 12,true) - 0x8000000;
+      names[kind] = new TextDecoder("utf-16le").decode(data.subarray(start,start + 64)).split("\0")[0];
+    }
+    function card(tune, id) {
+      const kind = Math.floor(id / 10);
+      if (!Number.isInteger(id) || !kinds.includes(kind)) throw Error("Choose an editable card.");
+      const cp = view.getUint16(cardOffset(id) + 44,true);
+      const change = tune.cards?.[id];
+      const baseCP = change?.cp ?? cp;
+      const blade = kind < 17 ? change?.blade ?? kind : null;
+      // GetCardCpCost counts a normal zero as ten. Premium cards use base CP directly.
+      const cost = n => n + Math.floor(n / 10) * ((id % 10 || 10) - 1);
+      return {id, kind, name:names[kind], value:id % 10, cp, baseCP, blade,
+        normal:cost(baseCP), original:cost(cp)};
+    }
+    function combo(tune, ids, reverse = false) {
+      validate(tune);
+      if (!Array.isArray(ids) || ids.length !== 3) throw Error("Select three attack cards.");
+      // Contact slots follow the action switch in btl.c. Ground starters can swap the first two hits.
+      const contact = [2,0,3,1,2,2,0,1,3,3,4,1,1,2,3,2,0,1];
+      return ids.map((id,index) => {
+        const row = card(tune,id);
+        if (row.blade === null) throw Error("The preview accepts only Keyblade attacks.");
+        const slot = action(row.blade);
+        const hit = reverse && index < 2 ? 1 - index : index;
+        const attack = view.getUint32(0x13c0fc + hit * 72 + slot * 4,true);
+        const power = view.getUint32(0x13400c + 24 * attack,true);
+        return {...row, attack, move:names[row.blade], frame:frames.sora[contact[slot]] - tune.sora,
+          power:Math.round(power * (hit === 2 ? tune.finish : tune.opening) / 100)};
+      });
+    }
     function plan(tune) {
       validate(tune);
       const changes = [];
@@ -77,6 +135,13 @@ const Chain = (() => {
       }
       for (const id of [119,120,121,122,149,150,162,163])
         attack(id, [[0,"friends"], [4,"assistPush"]]);
+      for (const key of Object.keys(tune.cards || {})) {
+        const row = +key, {cp, baseCP, blade, kind} = card(tune,row);
+        if (cp !== baseCP) changes.push({offset:cardOffset(row)+44, width:2,
+          field:"cp", row, before:cp, after:baseCP});
+        if (blade !== null && blade !== kind) changes.push({offset:cardOffset(row)+36, width:4,
+          field:"blade", row, before:action(kind), after:action(blade)});
+      }
       return changes.sort((a,b) => a.offset - b.offset);
     }
 
@@ -98,7 +163,7 @@ const Chain = (() => {
       patch.push(69,79,70); // EOF
       return {copy, ips:Uint8Array.from(patch)};
     }
-    return {plan, build, frames};
+    return {plan, build, frames, card, combo, names};
   }
   function serialize(tune) {
     return JSON.stringify(validate(tune), null, 2) + "\n";
@@ -109,13 +174,16 @@ const Chain = (() => {
 if (typeof module !== "undefined") module.exports = Chain;
 if (typeof require === "function" && require.main === module) {
   const fs = require("node:fs"), path = require("node:path");
-  async function main([file, folder, ...extra]) {
-    if (!folder || extra.length) throw Error("Usage: node com.js clean.gba new-folder");
+  async function main([file, folder, recipe, ...extra]) {
+    if (!folder || extra.length) throw Error("Usage: node com.js clean.gba new-folder [settings.json]");
     if (fs.statSync(file).size !== Chain.size) throw Error("Choose a 32 MiB US .gba file.");
     const game = await Chain.open(fs.readFileSync(file));
+    if (recipe && fs.statSync(recipe).size > 65536) throw Error("Choose a small settings file.");
+    const styles = recipe ? {Custom:JSON.parse(fs.readFileSync(recipe,"utf8"))} : Chain.presets;
+    const patches = Object.entries(styles).filter(([name]) => name !== "Original")
+      .map(([name, tune]) => [name, game.build(tune).ips]);
     fs.mkdirSync(folder);
-    for (const name of ["Classic", "Roxas", "Friends"]) {
-      const {ips} = game.build(Chain.presets[name]);
+    for (const [name, ips] of patches) {
       fs.writeFileSync(path.join(folder, name + ".ips"), ips, {flag:"wx"});
     }
   }

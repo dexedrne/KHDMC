@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.70.0"
+RELEASE = "KHDMC-Combat-Tools-1.71.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -249,7 +249,7 @@ def build(output, models, lua=None, chain=None):
                 raise SystemExit("Could not build Chain of Memories patches.")
             pack = {name: bundles[""][name] for name in ("LICENSE.txt", "CREDITS.txt", "Chain of Memories.html")}
             pack["README.md"] = bundles["-Source"][TOOLS + "series/README.md"]
-            for style in ("Classic", "Roxas", "Friends"):
+            for style in ("Classic", "Roxas", "Friends", "Relay"):
                 name = style + ".ips"
                 pack[name] = (folder / name).read_bytes()
             bundles["-Chain-GBA"] = pack

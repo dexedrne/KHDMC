@@ -15,7 +15,27 @@ header b{letter-spacing:.12em;color:var(--accent)}
 h1{font-size:clamp(1.85rem,5vw,3rem);letter-spacing:-.05em;margin:20px 0 0}
 h2{font-size:1.13rem;margin:0}
 p{color:var(--muted);margin:5px 0 15px}
-button,input{font:inherit}
+button,input,select{font:inherit}
+select{background:#101721;border:1px solid #53647c;border-radius:6px;color:inherit;min-width:0;width:100%;padding:8px}
+select:focus-visible{outline:2px solid var(--cyan)}
+[hidden]{display:none!important}
+#deck{margin-bottom:16px}
+#deck label{display:block;margin:6px 0}
+#deck select{display:block;margin:4px 0 10px}
+#values{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:5px 0 14px}
+#values button{padding:7px 0;position:relative}
+#values .tuned:after{position:absolute;content:"";bottom:2px;left:32%;right:32%;height:2px;background:var(--cyan)}
+#preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hit{padding:10px;border-radius:9px;background:#111925;border-top:3px solid var(--cyan);overflow-wrap:anywhere}
+.hit:last-child{border-color:var(--accent)}
+.hit strong,.hit span{display:block}
+.hit strong{margin:8px 0}
+.hit span{font-size:.85rem;color:var(--muted)}
+#total,#cost{color:var(--cyan);font-variant-numeric:tabular-nums}
+#deck .actions button{padding:6px 10px}
+#deck .grid{gap:24px;margin-top:10px}
+#preview + label{margin:12px 0}
+@media(max-width:460px){#preview{grid-template-columns:1fr}.hit strong{margin:0}.hit span{display:inline;margin-right:8px}}
 button{background:#242f3d;color:inherit;border:1px solid #465469;border-radius:7px;padding:9px 14px;font-weight:600;cursor:pointer}
 button:enabled:hover,button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
@@ -55,12 +75,36 @@ td:last-child{color:var(--cyan)}
 <main>
 <header><b>KHDMC COMBAT TOOLS</b><span>Game Boy Advance &nbsp; / &nbsp; US · B8CE</span></header>
 <h1>Chain of Memories</h1>
-<p>Set when hits land, keep enemies close or give finishers more lift. Your files stay in this browser.</p>
+<p>Swap card attacks, tune CP costs and test three-hit strings. Your files stay in this browser.</p>
 <div class="source">
 <input type="file" accept=".gba" hidden id="rom">
 <button id="choose" class="primary">Open clean .gba</button>
 <span role="status" id="status">Select your US original to compare values and export. You can tune settings first.</span>
 </div>
+<section id="deck" hidden>
+<div class="heading"><h2>Card editor</h2><span id="cardCount" class="small"></span></div>
+<div class="grid">
+<div>
+<label>Card<select id="kind"></select></label>
+<span class="small">Value · blue marks show edits</span>
+<div id="values" role="group" aria-label="Card value"></div>
+<label id="bladeLabel">Use attack from<select id="blade"></select></label>
+<label>Base CP &nbsp; <output id="baseCost" for="cp"></output>
+<input type="range" id="cp" min="5" max="50"></label>
+<div id="cost"></div>
+<p class="small">CP changes can affect resale prices. Check existing decks in game. Changing a style replaces card edits.</p>
+<div class="actions"><button id="spread">Apply to all 10 values</button><button id="restore">Reset value</button></div>
+</div>
+<div>
+<div class="heading"><h2>Three-hit preview</h2><span id="total"></span></div>
+<p class="small">Select a Keyblade card and place it in a slot. Preview three normal attacks played separately. Stacking can trigger a sleight.</p>
+<div id="preview"></div>
+<label><input id="reverse" type="checkbox"> Reverse the first two ground hits</label>
+<div class="actions" id="place"><span class="small">Place selected card</span></div>
+<p class="small" id="explain">Contact frames count from each swing. Power is the raw attack value. The total uses normal cards.</p>
+</div>
+</div>
+</section>
 <div class="grid">
 <section>
 <div class="heading"><h2>Combat style</h2><span id="current"></span></div>
@@ -77,7 +121,7 @@ td:last-child{color:var(--cyan)}
 <div class="scroll" tabindex="0" aria-label="Adjusted values">
 <table><thead><tr><th>Field</th><th>Slot / ID</th><th>Old</th><th>New</th></tr></thead><tbody id="rows"></tbody></table>
 </div>
-<p class="small">Timing uses slot numbers. Other rows show attack IDs and raw field values. Final damage depends on the battle.</p>
+<p class="small">Timing uses slot numbers. Card edits use card names and values. Other rows show attack IDs and raw field values. Final damage depends on the battle.</p>
 </details>
 <hr>
 <h2>Export</h2>
