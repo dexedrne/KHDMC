@@ -13,6 +13,7 @@ Use a clean 32 MiB US B8CE copy. The GBA patches and the Windows remake shortcut
 
 | Style | Contact shift | Combat changes |
 | --- | --- | --- |
+| Cards May Cry (CMC) | 3 frames earlier | Fast low cards, shared sleight matching for values 4–6, stronger finishers and friend attacks. [Play guide](https://github.com/dexedrne/KHDMC/blob/khdmc-tools-v1.72.0/tools/khdmc/series/Cards-May-Cry.txt) |
 | Relay | Sora 2 frames earlier | Kingdom Key values use different attack actions. Less pushback and hit stop on the first two hits. |
 | Classic | 2 frames earlier | Less pushback and hit stop. Finishers gain 10% power. |
 | Roxas | 3 frames earlier | Opening power drops 10% and pushback halves. Finishers gain 30% power and 25% launch. |
@@ -22,14 +23,16 @@ The two frame controls cover five normal attack timings for Sora and eight for R
 
 ### Make a card combo
 
-Start with **Relay**. Play Kingdom Key 1, 2 and 3 separately for Oblivion, Oathkeeper and Olympia attacks. Values 4–6 and 7–9 repeat the sequence. Zero retains the original action. The card name, number, artwork and base CP stay intact. The new action uses the chosen weapon’s normal attack timing and power.
+**Cards May Cry (CMC)** is the default. The standalone pack includes the same editor, patch and settings. For a different combo, choose **Relay**. Play Kingdom Key 1, 2 and 3 separately for Oblivion, Oathkeeper and Olympia attacks. Values 4–6 and 7–9 repeat the sequence. Zero retains the original action. The card name, number, artwork and base CP stay intact. The new action uses the chosen weapon’s normal attack timing and power.
 
 * **Card editor** lets you assign actions to any of 170 Keyblade cards. Choose a value and change **Use attack from**. Assignments read the original action, so swapping two cards works without creating a loop.
+* **Match sleights as** changes the group used by Sliding Dash and Stun Impact. Group matching runs first. Blitz and Sonic Blade still use the original card types when all three differ. **Use attack from** independently changes single attacks.
+* **Played as a stack** checks eight attack sleights for Sora. Pick your learned moves to see what activates. Select a suggested third card to complete the stack at the lowest available normal CP for that move. The planner assumes you own every card, including duplicates. Checkboxes affect the preview only. Enemy modifiers and multiplayer are outside its scope.
 * **Base CP** covers 380 attack, magic, summon and item cards. Normal costs increase with the card number, with zero counted as ten. Premium cost equals base CP. Changing CP can change resale prices. Keep separate saves and check deck totals in game. Existing decks can retain cached costs.
-* **Apply to all 10 values** copies the selected base CP and attack choice across that card. **Reset value** restores one value. Save settings before changing styles since presets replace card edits.
-* **Three-hit preview** shows each attack’s contact frame, raw power and normal CP cost. Select a card and use First, Second or Finisher to place it. Reverse the first two hits to compare the alternate ground order. The preview assumes ordinary ground attacks without enemy modifiers. It does not simulate sleights, actual damage or whether each hit connects.
+* **Apply to all 10 values** copies the selected base CP, matching group and attack choice across that card. **Reset value** restores one value. Save settings before changing styles since presets replace card edits.
+* **Three-hit preview** shows each attack’s contact frame, raw power and normal CP cost. Select a card and use First, Second or Finisher to place it. Reverse the first two hits to compare the alternate ground order. The preview assumes ordinary ground attacks without enemy modifiers. Use the separate stack result for sleights. Actual damage and whether each hit connects depend on the battle.
 
-To rebuild a shared settings file from the Source ZIP, run **node tools/khdmc/series/com.js clean.gba new-folder settings.json**. This creates Custom.ips. Omit the settings file to build the four presets. Earlier settings still load.
+To rebuild a shared settings file from the Source ZIP, run **node tools/khdmc/series/com.js clean.gba new-folder settings.json**. This creates Custom.ips. Omit the settings file to build the five presets. Earlier settings still load.
 
 For the Source ZIP, use Node 22 or later. Run **node tools/khdmc/series/test_com.js clean.gba** to compare the patches with direct edits. Add **--chain clean.gba** to the Python build command below to include the IPS pack.
 

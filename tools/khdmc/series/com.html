@@ -3,11 +3,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
-<title>Chain of Memories • KHDMC Combat Tools</title>
+<title>Cards May Cry • KHDMC Combat Tools</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;--line:#344152;--muted:#aebed1;--accent:#c0f766;--cyan:#79d9fb}
-body{margin:0;color:#f1f5f9;background:#0e1219}
+:root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;--line:#433b50;--muted:#aebed1;--accent:#ffd184;--cyan:#ff8c96}
+body{margin:0;color:#f1f5f9;background:#100e16}
 main{max-width:1120px;margin:auto;padding:22px clamp(16px,4vw,48px) 44px}
 header,.actions,.heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 header{color:var(--muted);font-size:.87rem;border-bottom:1px solid var(--line);padding-bottom:18px}
@@ -16,7 +16,7 @@ h1{font-size:clamp(1.85rem,5vw,3rem);letter-spacing:-.05em;margin:20px 0 0}
 h2{font-size:1.13rem;margin:0}
 p{color:var(--muted);margin:5px 0 15px}
 button,input,select{font:inherit}
-select{background:#101721;border:1px solid #53647c;border-radius:6px;color:inherit;min-width:0;width:100%;padding:8px}
+select{background:#15131d;border:1px solid #53647c;border-radius:6px;color:inherit;min-width:0;width:100%;padding:8px}
 select:focus-visible{outline:2px solid var(--cyan)}
 [hidden]{display:none!important}
 #deck{margin-bottom:16px}
@@ -26,7 +26,7 @@ select:focus-visible{outline:2px solid var(--cyan)}
 #values button{padding:7px 0;position:relative}
 #values .tuned:after{position:absolute;content:"";bottom:2px;left:32%;right:32%;height:2px;background:var(--cyan)}
 #preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.hit{padding:10px;border-radius:9px;background:#111925;border-top:3px solid var(--cyan);overflow-wrap:anywhere}
+.hit{padding:10px;border-radius:9px;background:#17141f;border-top:3px solid var(--cyan);overflow-wrap:anywhere}
 .hit:last-child{border-color:var(--accent)}
 .hit strong,.hit span{display:block}
 .hit strong{margin:8px 0}
@@ -36,12 +36,12 @@ select:focus-visible{outline:2px solid var(--cyan)}
 #deck .grid{gap:24px;margin-top:10px}
 #preview + label{margin:12px 0}
 @media(max-width:460px){#preview{grid-template-columns:1fr}.hit strong{margin:0}.hit span{display:inline;margin-right:8px}}
-button{background:#242f3d;color:inherit;border:1px solid #465469;border-radius:7px;padding:9px 14px;font-weight:600;cursor:pointer}
+button{background:#302a3c;color:inherit;border:1px solid #53485d;border-radius:7px;padding:9px 14px;font-weight:600;cursor:pointer}
 button:enabled:hover,button[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
-button.primary,button.primary:enabled:hover{background:var(--accent);border-color:transparent;color:#142009}
+button.primary,button.primary:enabled:hover{background:var(--accent);border-color:transparent;color:#30151c}
 button:disabled{opacity:.45;cursor:default}
-section,.source{background:#19212d;border:1px solid var(--line);border-radius:13px;padding:18px}
+section,.source{background:#211e2b;border:1px solid var(--line);border-radius:13px;padding:18px}
 .source{display:flex;align-items:center;gap:15px;flex-wrap:wrap;margin-bottom:16px}
 #status{flex:1;min-width:170px;overflow-wrap:anywhere}
 .error{color:#ffc599}
@@ -66,29 +66,56 @@ summary{cursor:pointer;font-weight:600}
 .scroll{max-height:270px;overflow:auto;margin:8px 0}
 table{width:100%;border-collapse:collapse;text-align:left;font-size:.88rem}
 td,th{border-bottom:1px solid var(--line);padding:7px 4px}
-th{position:sticky;top:0;background:#19212d}
+th{position:sticky;top:0;background:#211e2b}
 td:nth-last-child(-n+2),th:nth-last-child(-n+2){text-align:right}
 td:last-child{color:var(--cyan)}
 #message{min-height:1.5em;margin-bottom:0}
 @media(max-width:780px){.grid{grid-template-columns:1fr}section,.source{padding:14px}.source button{width:100%}}
+.hero{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 0}
+.hero svg{width:clamp(110px,21vw,210px);flex:none}
+.hero h1{font:italic bold clamp(2.1rem,5.4vw,4.1rem)/1 Georgia,serif;letter-spacing:-.05em;margin:0}
+.hero em{color:var(--cyan)}
+.hero p{margin:9px 0 0}
+#stack{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+#skill{color:var(--accent);font-weight:bold}
+#learned{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+#deck #learned label{margin:3px 0}
+#choices button{text-align:left;font-size:.85rem}
+#choices{margin-top:9px}
+#choices button span{display:block;color:var(--muted);font-weight:400}
+@media(max-width:560px){.hero p{font-size:.84rem}.hero h1{max-width:7em}.hero svg{width:28%}}
 </style>
 <main>
 <header><b>KHDMC COMBAT TOOLS</b><span>Game Boy Advance &nbsp; / &nbsp; US · B8CE</span></header>
-<h1>Chain of Memories</h1>
-<p>Swap card attacks, tune CP costs and test three-hit strings. Your files stay in this browser.</p>
+<div class="hero">
+<div><h1>Cards <em>May Cry</em></h1>
+<p>Chain of Memories · Combat mod and card editor</p></div>
+<svg viewBox="0 0 244 132" aria-hidden="true">
+<defs><g id="face" stroke="#ffd184" stroke-width="1.6">
+<rect x="-36" y="-54" width="72" height="108" rx="7" fill="currentColor"/>
+<rect x="-31" y="-49" width="62" height="98" rx="5" opacity=".4" fill="none"/>
+<path d="M0 -25L6 -7L19 0L6 7L0 25L-6 7L-19 0L-6 -7Z" fill="#ffd184"/>
+<path d="M0 -12L4 0L0 12L-4 0Z" fill="currentColor" stroke="none"/>
+</g></defs>
+<g font-size="18" font-family="Georgia,serif" font-weight="bold" fill="#ffdfac">
+<g transform="translate(68 72) rotate(-20)" color="#392034"><use href="#face"/><text x="-26" y="-29">4</text></g>
+<g transform="translate(176 72) rotate(20)" color="#612535"><use href="#face"/><text x="16" y="-29">6</text></g>
+<g transform="translate(122 59)" color="#a82841"><use href="#face"/><text x="-26" y="-29">5</text></g>
+</g></svg></div>
 <div class="source">
 <input type="file" accept=".gba" hidden id="rom">
 <button id="choose" class="primary">Open clean .gba</button>
-<span role="status" id="status">Select your US original to compare values and export. You can tune settings first.</span>
+<span role="status" id="status">Open a clean US copy to try Cards May Cry. All edits stay local.</span>
 </div>
 <section id="deck" hidden>
 <div class="heading"><h2>Card editor</h2><span id="cardCount" class="small"></span></div>
 <div class="grid">
 <div>
 <label>Card<select id="kind"></select></label>
-<span class="small">Value · blue marks show edits</span>
+<span class="small">Value · pink marks show edits</span>
 <div id="values" role="group" aria-label="Card value"></div>
 <label id="bladeLabel">Use attack from<select id="blade"></select></label>
+<label id="groupLabel">Match sleights as<select id="group"></select></label>
 <label>Base CP &nbsp; <output id="baseCost" for="cp"></output>
 <input type="range" id="cp" min="5" max="50"></label>
 <div id="cost"></div>
@@ -101,7 +128,14 @@ td:last-child{color:var(--cyan)}
 <div id="preview"></div>
 <label><input id="reverse" type="checkbox"> Reverse the first two ground hits</label>
 <div class="actions" id="place"><span class="small">Place selected card</span></div>
-<p class="small" id="explain">Contact frames count from each swing. Power is the raw attack value. The total uses normal cards.</p>
+<p class="small" id="explain">Frames start at each swing. Power is the raw attack value.</p>
+<div id="stack">
+<div class="heading"><h2>Played as a stack</h2><span id="skill" role="status"></span></div>
+<p class="small" id="match"></p>
+<details><summary>Learned sleights · preview only</summary><div id="learned"></div></details>
+<p class="small">Pick a finisher below to replace slot three. Each suggestion minimizes total normal CP for the first two cards. Assumes all values are available.</p>
+<div class="actions" id="choices"></div>
+</div>
 </div>
 </div>
 </section>
@@ -114,7 +148,7 @@ td:last-child{color:var(--cyan)}
 </section>
 <section>
 <div class="heading"><h2>Hit timing</h2><span class="small">0 – 24 frames</span></div>
-<p class="small">The blue bar ends at contact. The white tick marks the original frame. Each bar shows one timing slot.</p>
+<p class="small">The pink bar ends at contact. The white tick marks the original frame. Each bar shows one timing slot.</p>
 <div id="chart"></div>
 <details id="details">
 <summary>Review changes &nbsp; <span id="count"></span></summary>

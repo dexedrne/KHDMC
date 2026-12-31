@@ -2,6 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const notes = {
+    CMC:"Cards May Cry • Play 1, 2, 3 for quick strikes. Stack 4, 5, 6 across different Keyblades for Sliding Dash once learned.",
     Relay:"Play Kingdom Key 1, 2 and 3 separately to chain Oblivion, Oathkeeper and Olympia attacks.",
     Classic:"Land hits sooner and cut the pause between strikes. Finish with a small power boost.",
     Roxas:"Trade opener power for faster contact, tighter strings and a stronger launch.",
@@ -36,10 +37,36 @@
     }
   }
   let value = 1;
-  const combo = [1,2,3];
+  const combo = [4,15,26];
   const selected = () => Number($("kind").value) * 10 + value;
 
+  const learned = new Set(Chain.sleights);
+  for (const name of Chain.sleights) {
+    const box = node("input"), label = node("label");
+    box.type = "checkbox";
+    box.checked = true;
+    box.onchange = () => {
+      if (box.checked) learned.add(name);
+      else learned.delete(name);
+      showCombo();
+    };
+    label.append(box," " + name);
+    $("learned").append(label);
+  }
   function showCombo() {
+    const stack = game.stack(tune,combo,learned);
+    $("skill").textContent = stack.total + " · " + (stack.skill || "No attack sleight");
+    const before = game.stack(Chain.presets.Original,combo,learned);
+    $("match").textContent = "Original game · " + (before.skill || "No attack sleight") +
+      ". Only learned sleights can activate. The checkboxes below do not unlock them.";
+    $("choices").replaceChildren();
+    for (const {skill, third, cost} of stack.choices) {
+      const button = node("button",skill);
+      button.append(node("span",third.name + " " + third.value + " · " + cost + " CP"));
+      button.onclick = () => {combo[2] = third.id; showCombo();};
+      $("choices").append(button);
+    }
+    if (!stack.choices.length) $("choices").append(node("span","Try a different first or second card."));
     const hits = game.combo(tune,combo,$("reverse").checked);
     $("total").textContent = hits.reduce((sum,row) => sum + row.normal,0) + " CP";
     $("preview").replaceChildren();
@@ -60,8 +87,9 @@
       button.setAttribute("aria-pressed",n === value);
       button.classList.toggle("tuned",!!tune.cards?.[row.kind * 10 + n]);
     }
-    $("bladeLabel").hidden = $("place").hidden = row.blade === null;
+    $("groupLabel").hidden = $("bladeLabel").hidden = $("place").hidden = row.blade === null;
     $("blade").value = row.blade;
+    $("group").value = row.group;
     $("cp").value = row.baseCP;
     $("baseCost").textContent = row.baseCP;
     $("cost").textContent = "Normal " + row.original + " → " + row.normal +
@@ -75,6 +103,7 @@
       const next = {...cards[id], ...changes};
       if (original.cp === next.cp) delete next.cp;
       if (original.kind === next.blade) delete next.blade;
+      if (original.kind === next.group) delete next.group;
       if (Object.keys(next).length) cards[id] = next;
       else delete cards[id];
     }
@@ -85,12 +114,13 @@
   function initCards() {
     $("kind").replaceChildren();
     $("blade").replaceChildren();
+    $("group").replaceChildren();
     for (const [id,name] of Object.entries(game.names)) {
       $("kind").add(new Option(name,id));
-      if (+id < 17) $("blade").add(new Option(name,id));
+      if (+id < 17) for (const menu of ["blade","group"]) $(menu).add(new Option(name,id));
     }
     value = 1;
-    combo.splice(0,3,1,2,3);
+    combo.splice(0,3,4,15,26);
     $("reverse").checked = false;
   }
   for (const n of [1,2,3,4,5,6,7,8,9,0]) {
@@ -106,16 +136,17 @@
   $("kind").onchange = showCard;
   $("reverse").onchange = showCombo;
   $("blade").onchange = () => changeCards([selected()],{blade:Number($("blade").value)});
+  $("group").onchange = () => changeCards([selected()],{group:Number($("group").value)});
   $("cp").oninput = () => changeCards([selected()],{cp:$("cp").valueAsNumber});
   $("restore").onclick = () => {
     const row = game.card(tune,selected());
-    changeCards([row.id],{cp:row.cp, blade:row.kind});
+    changeCards([row.id],{cp:row.cp, blade:row.kind, group:row.kind});
   };
   $("spread").onclick = () => {
     const row = game.card(tune,selected());
     const settings = {cp:row.baseCP};
-    if (row.blade !== null) settings.blade = row.blade;
-    if (confirm("Replace all ten values of " + row.name + " with the selected base CP and action settings?"))
+    if (row.blade !== null) Object.assign(settings,{blade:row.blade, group:row.group});
+    if (confirm("Replace all ten values of " + row.name + " with the selected base CP, action and matching settings?"))
       changeCards(Array.from({length:10},(_,i) => row.kind * 10 + i),settings);
   };
 
@@ -147,7 +178,7 @@
     for (const {field, row, before, after} of changes) {
       const tr = node("tr");
       const cells = Chain.controls[field] ? [Chain.controls[field][0], row, before, after] :
-        [field === "cp" ? "Base CP" : "Action ID", game.names[Math.floor(row/10)] + " " + row%10, before, after];
+        [field === "cp" ? "Base CP" : field === "group" ? "Stack key" : "Action ID", game.names[Math.floor(row/10)] + " " + row%10, before, after];
       for (const value of cells) tr.append(node("td",value));
       $("rows").append(tr);
     }
@@ -197,7 +228,7 @@
   function save(ext, body) {
     const link = node("a");
     link.href = URL.createObjectURL(new Blob([body],{type:"application/octet-stream"}));
-    link.download = "KHDMC-Chain-" + style + "." + ext;
+    link.download = (style === "CMC" ? "Cards-May-Cry" : "KHDMC-Chain-" + style) + "." + ext;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 3000);
   }
@@ -208,5 +239,5 @@
       catch (e) { inform("message",e.message,true); }
     };
   }
-  render(Chain.presets.Relay);
+  render(Chain.presets.CMC);
 })();

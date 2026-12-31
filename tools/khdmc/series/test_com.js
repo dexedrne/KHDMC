@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const chain = require("./com.js");
-const {Classic, Roxas, Friends, Original, Relay} = chain.presets;
+const {CMC, Classic, Roxas, Friends, Original, Relay} = chain.presets;
 
 // Decode the single-byte IPS records independently and reject redundant changes.
 function apply(original, patch) {
@@ -29,7 +29,7 @@ async function test(file) {
   for (const bad of [null, {}, {...Classic, format:"bad"}, {...Classic, extra:1},
     {...Classic, sora:5}, {...Classic, finish:NaN}, {...Classic, lift:"90"},
     {...Classic, opening:74}, {...Classic, pause:1.5}]) assert.throws(() => chain.validate(bad));
-  for (const cards of [null, [], {1:{}}, {2:{blade:17}}, {1:{cp:4}}, {8:{cp:51}},
+  for (const cards of [{0:{group:-1}},{170:{group:0}},{3:{group:17}},{9:{group:1.5}},null, [], {1:{}}, {2:{blade:17}}, {1:{cp:4}}, {8:{cp:51}},
       {"01":{cp:10}}, {2:{cp:10.5}}, {170:{blade:0}}, {240:{cp:5}}, {449:{action:6}},
       {450:{cp:5}}, {1:{blade:"3"}}, {1:{cp:NaN}}, {359:{cp:20}}])
     assert.throws(() => chain.validate({...Original,cards}));
@@ -45,6 +45,24 @@ async function test(file) {
   const game = await chain.open(original);
   assert.deepEqual(game.plan(Original),[]);
   assert.throws(() => game.build(Original),/Change/);
+  for (const [ids,skill] of [
+    [[4,15,26],"Blitz"], [[4,5,6],"Sliding Dash"], [[7,7,8],"Stun Impact"],
+    [[7,17,28],"Sonic Blade"], [[1,2,3],"Ars Arcanum"], [[1,2,5],"Ragnarok"],
+    [[7,8,9],"Strike Raid"], [[0,0,0],"Zantetsuken"], [[9,9,9],"Zantetsuken"],
+    [[6,6,6],null], [[4,4,15],null]
+  ]) assert.equal(game.stack(Original,ids).skill,skill);
+  const sample = [4,15,26];
+  assert.equal(game.stack(CMC,sample).skill,"Sliding Dash");
+  assert.equal(game.stack(CMC,sample,new Set(["Blitz"])).skill,"Blitz");
+  assert.equal(game.stack(CMC,sample,new Set()).skill,null);
+  assert.equal(game.stack(CMC,sample,new Set()).choices.length,0);
+  assert.equal(game.stack(CMC,[7,17,28]).skill,"Sonic Blade");
+  assert.equal(game.stack(CMC,[4,15,26]).total,15);
+  assert.deepEqual(game.combo(CMC,[1,2,3]).map(hit=>hit.frame),[9,7,9]);
+  const cheap = {...CMC,cards:{...CMC.cards,124:{cp:5,group:0}}};
+  const best = game.stack(cheap,sample).choices.find(choice => choice.skill === "Sliding Dash");
+  assert.equal(best.third.id,124);
+  assert.equal(best.cost,game.card(cheap,4).normal + game.card(cheap,15).normal + 5);
   const demo = game.combo(Relay,[1,2,3]);
   assert.deepEqual(demo.map(h => h.move),["Oblivion","Oathkeeper","Olympia"]);
   assert.deepEqual(demo.map(h => h.attack),[54,52,20]);
@@ -63,18 +81,18 @@ async function test(file) {
   for (const kind of Object.keys(game.names)) {
     for (let n = 0; n < 10; n++) {
       const id = 10*kind + n;
-      all.cards[id] = +kind < 17 ? {cp:7,blade:(+kind + 1) % 17} : {cp:7};
+      all.cards[id] = +kind < 17 ? {cp:7,blade:(+kind + 1) % 17,group:(+kind + 2) % 17} : {cp:7};
     }
   }
   assert.equal(Object.keys(all.cards).length,380);
-  assert.equal(game.plan(all).length,550);
+  assert.equal(game.plan(all).length,720);
   assert(chain.serialize(all).length < 65536);
   const low = {...Original}, high = {...Original};
   for (const [k,[,min,max]] of Object.entries(chain.controls)) {
     low[k] = min;
     high[k] = max;
   }
-  for (const settings of [Classic, Roxas, Friends, low, high, Relay, custom, all]) {
+  for (const settings of [Classic, Roxas, Friends, low, high, Relay, custom, all, CMC]) {
     const {ips, copy} = game.build(settings);
     const result = apply(original,ips);
     assert(result.equals(copy));
@@ -102,6 +120,8 @@ async function test(file) {
     for (const [id, change] of Object.entries(settings.cards || {})) {
       const offset = 0xf70ab0 + 52 * id;
       if (change.cp !== undefined) expected.writeUInt16LE(change.cp,offset+44);
+      if (change.group !== undefined)
+        expected.writeUInt16LE(change.group * 10 + 1,offset + 40);
       if (change.blade !== undefined)
         original.copy(expected,offset+36,0xf70ad4+520*change.blade,0xf70ad8+520*change.blade);
     }

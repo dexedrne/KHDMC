@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = "tools/khdmc/"
 LUA = "addon/kh2sora/lua/"
-RELEASE = "KHDMC-Combat-Tools-1.71.0"
+RELEASE = "KHDMC-Combat-Tools-1.72.0"
 # Only these examples and bridge scripts belong in public downloads.
 EXAMPLES = """
 blast-radius comeback crossfire dash-to-blast deflect flash-counter flash-deflect
@@ -60,6 +60,7 @@ def packages():
     chain = inline(tool("series/com.html"), {name: tool("series/" + name)
                                              for name in ("com.js", "com-editor.js")})
     tool("series/test_com.js")
+    tool("series/Cards-May-Cry.txt")
     files = {
         "Chain of Memories.html": chain,
         **common,
@@ -249,16 +250,24 @@ def build(output, models, lua=None, chain=None):
                 raise SystemExit("Could not build Chain of Memories patches.")
             pack = {name: bundles[""][name] for name in ("LICENSE.txt", "CREDITS.txt", "Chain of Memories.html")}
             pack["README.md"] = bundles["-Source"][TOOLS + "series/README.md"]
-            for style in ("Classic", "Roxas", "Friends", "Relay"):
+            pack["CMC.json"] = (folder / "CMC.json").read_bytes()
+            for style in ("Classic", "Roxas", "Friends", "Relay", "CMC"):
                 name = style + ".ips"
                 pack[name] = (folder / name).read_bytes()
             bundles["-Chain-GBA"] = pack
+            bundles["-CMC"] = {
+                "CMC.ips": pack["CMC.ips"], "CMC.json": pack["CMC.json"],
+                "Cards May Cry.html": pack["Chain of Memories.html"],
+                "README.txt": bundles["-Source"][TOOLS + "series/Cards-May-Cry.txt"],
+                "LICENSE.txt": pack["LICENSE.txt"], "CREDITS.txt": pack["CREDITS.txt"],
+            }
     if models:
         bundles["-Keyblades"] = modified_models(models)
     output.mkdir(parents=True, exist_ok=False)
     sums = []
     for suffix, files in bundles.items():
-        path = output / (RELEASE + suffix + ".zip")
+        filename = "Cards-May-Cry-GBA-1.0.0.zip" if suffix == "-CMC" else RELEASE + suffix + ".zip"
+        path = output / filename
         with ZipFile(path, "x") as archive:
             for name, contents in sorted(files.items()):
                 # Use fixed timestamps and permissions for reproducible archives.

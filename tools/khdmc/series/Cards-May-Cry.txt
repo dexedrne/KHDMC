@@ -1,0 +1,51 @@
+Cards May Cry (CMC) 1.0.0
+Kingdom Hearts Chain of Memories • Game Boy Advance • US B8CE
+
+Make a private game copy
+------------------------
+Back up your save. Extract this ZIP. Open Cards May Cry.html in a desktop
+browser and choose a clean 32 MiB US .gba file. CMC is selected by default.
+Choose Save local .gba under Export, then play the downloaded copy with
+a separate save. All files stay local.
+
+Alternatively, apply CMC.ips once to a clean US copy with an IPS patcher.
+Do not apply it on top of another patch. Return to the original to undo.
+Share the IPS or CMC.json settings and keep full game files private.
+
+Try these strings
+-----------------
+1 • 2 • 3   Play the cards separately
+Any Keyblade's 1 swings like Three Wishes, 2 like Diamond Dust and 3 like
+One-Winged Angel. Try a grounded string with a 3 as the finisher.
+
+4 + 5 + 6   Stack the cards
+Try Kingdom Key 4, Three Wishes 5 and Crabclaw 6. Their total is 15.
+CMC makes values 4 through 6 share the Kingdom Key matching group across
+all Keyblades. Sliding Dash takes priority if learned. Otherwise the
+three different printed types can still give Blitz if you learned it.
+
+7 • 8 • 9   Play Kingdom Key cards separately
+The high cards use Oblivion, Oathkeeper and Olympia attacks respectively.
+Other weapons keep their high-card actions. Zeros keep their own actions.
+
+Normal hits land three frames earlier for Sora and Riku. Less pushback
+and hit stop on opening hits keep targets close. Finishers have 15% more
+power and 35% more launch. Friend attacks gain 20% power and less pushback.
+Percentages round to whole units. Printed values and base CP stay intact.
+CMC does not unlock abilities or change the cards in your save.
+
+Make your own version
+---------------------
+In Card editor, choose a card and value. Change Use attack from to swap
+a normal attack or Match sleights as to edit the matching group. Place a
+card in the three-hit preview. Played as a stack checks the same cards
+against eight attack sleights. Uncheck abilities you have not learned.
+Choose a suggested third card to try a different sleight.
+
+Save settings before switching presets. Load CMC.json to restore CMC.
+The preview assumes ordinary single-player combat without enemy modifiers.
+This version has automated patch and selection tests. Live gameplay is
+untested.
+
+Built with KHDMC Combat Tools • https://github.com/dexedrne/KHDMC
+Battle data reference • Pheenoh/khcom (CC0) • https://github.com/Pheenoh/khcom

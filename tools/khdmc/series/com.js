@@ -24,7 +24,20 @@ const Chain = (() => {
     .filter(i => i < 24 || (i >= 26 && i <= 32) || i >= 38);
   const relay = Object.fromEntries(Array.from({length:9}, (_, i) =>
     [i + 1, {blade:[13,12,8][i % 3]}]));
+  // Low cards chain quick swings. Mid cards share a matching group for attack sleights.
+  const cmc = {};
+  for (let kind = 0; kind < 17; kind++) {
+    for (let value = 1; value <= 3; value++) {
+      const blade = [1,14,15][value - 1];
+      if (blade !== kind) cmc[kind * 10 + value] = {blade};
+    }
+    if (kind !== 0) for (let value = 4; value <= 6; value++)
+      cmc[kind * 10 + value] = {group:0};
+  }
+  for (const value of [7,8,9]) cmc[value] = relay[value];
   const presets = {
+    CMC: {...base, sora:3, riku:3, push:55, pause:35, lift:135, finish:115, impact:75,
+      friends:120, assistPush:65, cards:cmc},
     Relay: {...base, sora:2, push:65, pause:65, cards:relay},
     Classic: {...base, sora:2, riku:2, push:75, pause:65, impact:75, finish:110},
     Roxas: {...base, sora:3, riku:3, opening:90, push:50, pause:35, finish:130, lift:125, impact:90},
@@ -46,16 +59,36 @@ const Chain = (() => {
       for (const [key, change] of Object.entries(tune.cards)) {
         if (!/^(0|[1-9][0-9]{0,2})$/.test(key) || !kinds.includes(Math.floor(+key / 10)) ||
             !change || typeof change !== "object" || !Object.keys(change).length ||
-            Object.keys(change).some(k => k !== "blade" && k !== "cp"))
+            Object.keys(change).some(k => k !== "blade" && k !== "cp" && k !== "group"))
           throw Error("Unknown card or setting.");
         if ("cp" in change && (!Number.isInteger(change.cp) || change.cp < 5 || change.cp > 50))
           throw Error("Base CP must be a whole number from 5 to 50.");
-        if ("blade" in change && (+key >= 170 || !Number.isInteger(change.blade) ||
-            change.blade < 0 || change.blade >= 17))
-          throw Error("Use a Keyblade attack card and one of the 17 Keyblade actions.");
+        for (const field of ["blade","group"]) {
+          if (field in change && (+key >= 170 || !Number.isInteger(change[field]) ||
+              change[field] < 0 || change[field] >= 17))
+            throw Error("Choose a Keyblade card and one of the 17 Keyblade types.");
+        }
       }
     }
     return tune;
+  }
+
+  // GBA Sora, three Keyblade cards. Exact stack keys take priority over printed card kinds.
+  const sleights = ["Sliding Dash","Stun Impact","Blitz","Sonic Blade","Ars Arcanum",
+    "Ragnarok","Strike Raid","Zantetsuken"];
+  function resolve(a,b,c, learned) {
+    const total = a.value + b.value + c.value;
+    const same = a.group === b.group && b.group === c.group;
+    const distinct = a.kind !== b.kind && a.kind !== c.kind && b.kind !== c.kind;
+    if (total >= 10 && total <= 15 || total >= 20 && total <= 23) {
+      const slot = total >= 20 ? 1 : 0;
+      if (same && learned.has(sleights[slot])) return sleights[slot];
+      if (distinct && learned.has(sleights[slot+2])) return sleights[slot+2];
+      return null;
+    }
+    const name = total === 0 || total === 27 ? "Zantetsuken" :
+      total <= 6 ? "Ars Arcanum" : total <= 9 ? "Ragnarok" : total >= 24 ? "Strike Raid" : null;
+    return learned.has(name) ? name : null;
   }
 
   async function open(bytes) {
@@ -77,6 +110,7 @@ const Chain = (() => {
     };
     // CardDef in the US catalog. Read names and action IDs from the verified local file.
     const cardOffset = id => 0xf70ab0 + id * 52;
+    const stackKey = kind => view.getUint16(cardOffset(kind * 10) + 40,true);
     const action = kind => view.getUint32(cardOffset(kind * 10) + 36,true);
     const names = {};
     for (const kind of kinds) {
@@ -89,10 +123,11 @@ const Chain = (() => {
       const cp = view.getUint16(cardOffset(id) + 44,true);
       const change = tune.cards?.[id];
       const baseCP = change?.cp ?? cp;
+      const group = kind < 17 ? change?.group ?? kind : null;
       const blade = kind < 17 ? change?.blade ?? kind : null;
       // GetCardCpCost counts a normal zero as ten. Premium cards use base CP directly.
       const cost = n => n + Math.floor(n / 10) * ((id % 10 || 10) - 1);
-      return {id, kind, name:names[kind], value:id % 10, cp, baseCP, blade,
+      return {id, kind, name:names[kind], value:id % 10, cp, baseCP, blade, group,
         normal:cost(baseCP), original:cost(cp)};
     }
     function combo(tune, ids, reverse = false) {
@@ -110,6 +145,20 @@ const Chain = (() => {
         return {...row, attack, move:names[row.blade], frame:frames.sora[contact[slot]] - tune.sora,
           power:Math.round(power * (hit === 2 ? tune.finish : tune.opening) / 100)};
       });
+    }
+    function stack(tune, ids, learned = new Set(sleights)) {
+      const hits = combo(tune,ids);
+      const [a,b,c] = hits;
+      const best = new Map();
+      for (let id = 0; id < 170; id++) {
+        const third = card(tune,id);
+        const skill = resolve(a,b,third,learned);
+        if (!skill) continue;
+        const previous = best.get(skill);
+        if (!previous || third.normal < previous.normal) best.set(skill,third);
+      }
+      return {total:a.value + b.value + c.value, skill:resolve(a,b,c,learned),
+        choices:[...best].map(([skill,third]) => ({skill, third, cost:a.normal + b.normal + third.normal}))};
     }
     function plan(tune) {
       validate(tune);
@@ -136,7 +185,9 @@ const Chain = (() => {
       for (const id of [119,120,121,122,149,150,162,163])
         attack(id, [[0,"friends"], [4,"assistPush"]]);
       for (const key of Object.keys(tune.cards || {})) {
-        const row = +key, {cp, baseCP, blade, kind} = card(tune,row);
+        const row = +key, {cp, baseCP, blade, group, kind} = card(tune,row);
+        if (group !== null && group !== kind) changes.push({offset:cardOffset(row)+40, width:2,
+          field:"group", row, before:stackKey(kind), after:stackKey(group)});
         if (cp !== baseCP) changes.push({offset:cardOffset(row)+44, width:2,
           field:"cp", row, before:cp, after:baseCP});
         if (blade !== null && blade !== kind) changes.push({offset:cardOffset(row)+36, width:4,
@@ -163,12 +214,12 @@ const Chain = (() => {
       patch.push(69,79,70); // EOF
       return {copy, ips:Uint8Array.from(patch)};
     }
-    return {plan, build, frames, card, combo, names};
+    return {plan, build, frames, card, combo, stack, names};
   }
   function serialize(tune) {
     return JSON.stringify(validate(tune), null, 2) + "\n";
   }
-  return {size, controls, presets, validate, serialize, open};
+  return {size, controls, presets, sleights, resolve, validate, serialize, open};
 })();
 
 if (typeof module !== "undefined") module.exports = Chain;
@@ -183,6 +234,7 @@ if (typeof require === "function" && require.main === module) {
     const patches = Object.entries(styles).filter(([name]) => name !== "Original")
       .map(([name, tune]) => [name, game.build(tune).ips]);
     fs.mkdirSync(folder);
+    if (!recipe) fs.writeFileSync(path.join(folder,"CMC.json"),Chain.serialize(Chain.presets.CMC),{flag:"wx"});
     for (const [name, ips] of patches) {
       fs.writeFileSync(path.join(folder, name + ".ips"), ips, {flag:"wx"});
     }
