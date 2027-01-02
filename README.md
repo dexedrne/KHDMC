@@ -1,16 +1,27 @@
 # KHDMC
 
-KHDMC is a fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0) with Roxas May Cry and Friends May Cry combat profiles for Garry’s Mod.
+[**KHDMC Combat Tools 1.72.0**](tools/khdmc/README.md) · [Offline editors (2.7 MiB)][editors] · [Lua scripts (247 KiB)][scripts] · [Garry’s Mod addon](#install)
 
-**[Download KHDMC Combat Tools 1.72](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/KHDMC-Combat-Tools-1.72.0.zip)** · [Optional Garry’s Mod bridge](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/KHDMC-Combat-Tools-1.72.0-GMod.zip)
+![A golden key and drafting tools on a blueprint at sunset](tools/khdmc/cover.webp)
 
-[Modified Keyblades](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip) · [Standalone source and tests](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/KHDMC-Combat-Tools-1.72.0-Source.zip) · [Browse source](tools/khdmc)
+KHDMC includes standalone tools for combat modders and a Garry’s Mod fork of [GMODHearts 2.0.0](https://github.com/cristinathegamer056/GMODHearts/tree/v2.0.0). The editors run offline in a desktop browser.
 
-Extract the tools ZIP and choose an offline editor. All run without Garry’s Mod.
+| I want to… | Start here |
+| --- | --- |
+| Build or test a combo | [Choose an editor](tools/khdmc/README.md#choose-an-editor) or [run the Lua demo](tools/khdmc/README.md#try-a-combo-in-lua) |
+| Play Chain of Memories with direct attacks and magic | [Cards May Cry Action for GBA and iPhone](https://github.com/dexedrne/Cards-May-Cry#play) |
+| Edit cards, sleights and CP | [Classic GBA editor and patches][cards] · [Setup and settings](tools/khdmc/series/README.md#chain-of-memories-on-game-boy-advance) |
+| Play as Roxas, Xion, Axel or Kairi in Garry’s Mod | [KHDMC 0.16.0](#install) · [Optional editor bridge][bridge] |
+| Build tools or swap weapons | [Source and tests][source] · [Modified Keyblades][blades] |
 
-**[Cards May Cry 1.0 for Game Boy Advance](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/Cards-May-Cry-GBA-1.0.0.zip)** — Open Cards May Cry.html with a clean US Chain of Memories copy. Play attack cards 1, 2 and 3 separately for a quick combo. Stack 4, 5 and 6 across different Keyblades for Sliding Dash once learned. [How to play](tools/khdmc/series/Cards-May-Cry.txt)
+[editors]: https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/KHDMC-Combat-Tools-1.72.0.zip
+[scripts]: https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/KHDMC-Combat-Tools-1.72.0-Lua.zip
+[cards]: https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/KHDMC-Combat-Tools-1.72.0-Chain-GBA.zip
+[bridge]: https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/KHDMC-Combat-Tools-1.72.0-GMod.zip
+[source]: https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/KHDMC-Combat-Tools-1.72.0-Source.zip
+[blades]: https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.27.0/KHDMC-Combat-Tools-1.27.0-Keyblades.zip
 
-**[Chain of Memories for Game Boy Advance](https://github.com/dexedrne/KHDMC/releases/download/khdmc-tools-v1.72.0/KHDMC-Combat-Tools-1.72.0-Chain-GBA.zip)** — Includes Cards May Cry, Relay, Classic, Roxas and Friends. Open `Chain of Memories.html` to change card actions and costs, preview a combo or tune hit timing, launch and power. Requires a clean US B8CE copy. [Setup and settings](tools/khdmc/series/README.md#chain-of-memories-on-game-boy-advance).
+## Combat Tools
 
 **[Combat styles for the series](tools/khdmc/series/README.md)** — Choose a KH2 FM attack patch ([Classic][classic], [Roxas][roxas] or [Friends][friends]), install the [Days PC port mod][days] or map [Windows combat shortcuts][routes] for ten games. The shortcuts use moves you already have. They do not add movesets or party members.
 
